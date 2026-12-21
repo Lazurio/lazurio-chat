@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import indexHtml from "../index.html?raw";
+import manifest from "../public/manifest.webmanifest?raw";
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "./branding";
 import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./branding.logic";
 
@@ -8,6 +9,10 @@ it("names the web tab and accessible splash before the app loads", () => {
   expect(indexHtml.match(/<title>([^<]+)<\/title>/)?.[1]).toBe("Lazurio Chat");
   expect(indexHtml).toMatch(/role="group"\s+aria-label="Lazurio Chat splash screen"/);
   expect(indexHtml).toMatch(/<img[^>]+id="boot-shell-logo"[^>]+alt="Lazurio Chat"/);
+});
+
+it("uses the same name when the web app is installed", () => {
+  expect(JSON.parse(manifest)).toMatchObject({ name: APP_BASE_NAME, short_name: APP_BASE_NAME });
 });
 
 it("keeps the web name when the server reports a nightly build", () => {
