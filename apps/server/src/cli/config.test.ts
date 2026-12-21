@@ -28,12 +28,14 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import packageJson from "../../package.json" with { type: "json" };
 import { ServiceLauncherHostProcess } from "../cloud/serviceLauncherClient.ts";
 import {
+  SERVICE_ENV_FILE,
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_LAUNCHER_PROTOCOL,
 } from "../cloud/serviceProtocol.ts";
 import { deriveServerPaths } from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServerOwnership } from "../serverOwnership.ts";
+import { readServiceEnvironment } from "../serviceLauncher.ts";
 import { resolveLocalOrigin } from "../startupAccess.ts";
 import { resolveServerConfig } from "./config.ts";
 
@@ -470,6 +472,79 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     tailscaleServePort: Option.none<number>(),
     lan: Option.none<boolean>(),
   });
+
+  it.effect("keeps the web address and listener supplied by the service manager", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-config-" });
+      const origin = "https://t3code.sample.example.test";
+      const manager = {
+        T3CODE_HOME: baseDir,
+        T3CODE_HOST: "127.0.0.1",
+        T3CODE_PORT: "43719",
+        T3CODE_EXTERNAL_ORIGIN: origin,
+        T3CODE_NO_BROWSER: "true",
+      };
+      yield* fs.writeFileString(
+        NodePath.join(baseDir, SERVICE_ENV_FILE),
+        [
+          "T3CODE_EXTERNAL_ORIGIN=https://ignored.invalid",
+          "T3CODE_HOST=::1",
+          "T3CODE_PORT=41234",
+          "VITE_DEV_SERVER_URL=https://ignored.invalid",
+          "T3CODE_DEV_ALLOWED_ORIGINS=https://ignored.invalid",
+          "T3CODE_TAILSCALE_SERVE=true",
+        ].join("\n"),
+      );
+      const env = yield* Effect.promise(() => readServiceEnvironment(baseDir, manager));
+      assert.deepEqual(env, manager);
+      const standalone = yield* Effect.promise(() => readServiceEnvironment(baseDir, {}));
+      expect(standalone.T3CODE_EXTERNAL_ORIGIN).toBeUndefined();
+      expect(standalone.T3CODE_PORT).toBe("41234");
+
+      yield* Effect.promise(() =>
+        expect(
+          readServiceEnvironment(baseDir, { ...manager, T3CODE_EXTERNAL_ORIGIN: "" }),
+        ).rejects.toThrow("T3CODE_EXTERNAL_ORIGIN"),
+      );
+
+      const resolve = (input: Record<string, string>) =>
+        resolveServerConfig(
+          { ...minimalWebFlags(baseDir), port: Option.none(), baseDir: Option.none() },
+          Option.none(),
+          { startupPresentation: "headless", forceAutoBootstrapProjectFromCwd: false },
+        ).pipe(
+          Effect.provide(
+            Layer.merge(
+              NetService.layer,
+              ConfigProvider.layer(ConfigProvider.fromEnv({ env: input })),
+            ),
+          ),
+        );
+      expect(yield* resolve(manager)).toMatchObject({
+        host: "127.0.0.1",
+        port: 43719,
+        externalOrigin: origin,
+        stateDir: NodePath.join(baseDir, "userdata"),
+        noBrowser: true,
+        devAllowedOrigins: [],
+        tailscaleServeEnabled: false,
+      });
+      for (const invalid of [
+        "http://example.test",
+        origin + "/path",
+        origin + "?q",
+        origin + "#x",
+        "https://user@example.test",
+      ]) {
+        assert(
+          Result.isFailure(
+            yield* resolve({ ...manager, T3CODE_EXTERNAL_ORIGIN: invalid }).pipe(Effect.result),
+          ),
+        );
+      }
+    }),
+  );
 
   it.effect("binds, selects a port for and announces 127.0.0.1 when the host is localhost", () =>
     Effect.gen(function* () {
