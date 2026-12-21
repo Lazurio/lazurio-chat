@@ -185,6 +185,8 @@ export const AuthEnvironmentBootstrapTokenType =
 
 export const ServerAuthDescriptor = Schema.Struct({
   policy: ServerAuthPolicy,
+  /** Managed HTTPS origin for browser pairing. It grants no access. */
+  externalOrigin: Schema.optionalKey(TrimmedNonEmptyString),
   bootstrapMethods: Schema.Array(ServerAuthBootstrapMethod),
   sessionMethods: Schema.Array(ServerAuthSessionMethod),
   sessionCookieName: TrimmedNonEmptyString,

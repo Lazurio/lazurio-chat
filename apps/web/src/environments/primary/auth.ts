@@ -25,6 +25,7 @@ import {
 
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { runPrimaryHttp } from "../../lib/runtime";
+import { requestWebPairing } from "../../lazurio/webPairing";
 import { getMessages, msg } from "gt-react";
 
 const PrimaryEnvironmentRequestOperation = Schema.Literals([
@@ -338,7 +339,10 @@ async function bootstrapServerAuth(urlCredential: string | null): Promise<Server
     return { status: "authenticated" };
   }
 
-  const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();
+  const bootstrapCredential =
+    urlCredential ??
+    getDesktopBootstrapCredential() ??
+    (await requestWebPairing(currentSession.auth.externalOrigin));
   if (!bootstrapCredential) {
     return {
       status: "requires-auth",
