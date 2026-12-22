@@ -78,7 +78,13 @@ import {
 } from "@t3tools/contracts";
 import { resolveListedAncestorThreadRef } from "@t3tools/client-runtime/state/threads";
 
-import { ArrowUpLeftIcon, ChevronDownIcon, PlusIcon } from "lucide-react";
+import {
+  ArrowUpLeftIcon,
+  ChevronDownIcon,
+  PlusIcon,
+  SearchIcon,
+  SquarePenIcon,
+} from "lucide-react";
 import {
   memo,
   useEffect,
@@ -1137,9 +1143,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Hold dropped rows until server placement is confirmed; block another pickup from replacing the hold.
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
+  const drawerSearchButtonRef = useRef<HTMLButtonElement>(null);
+  const [drawerSearchOpen, setDrawerSearchOpen] = useState(false);
   const clearSearchHistoryRef = useRef<HTMLButtonElement>(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const drawerSearchVisible = drawerSearchOpen || threadSearchQuery.length > 0;
   const recentSearches = useSearchQueryHistoryStore((state) => state.queries);
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const [scrollActiveSearchResult, setScrollActiveSearchResult] = useState(true);
@@ -1735,6 +1744,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
     changeThreadSearch("");
   };
+  const toggleDrawerSearch = () => {
+    scrollSidebarToTop(sidebarContentRef.current);
+    if (drawerSearchVisible) {
+      clearThreadSearch();
+      setSearchFocused(false);
+      setDrawerSearchOpen(false);
+      drawerSearchButtonRef.current?.focus();
+      return;
+    }
+    // Focus within the tap so mobile browsers can open the keyboard.
+    flushSync(() => setDrawerSearchOpen(true));
+    threadSearchInputRef.current?.focus();
+  };
   const selectThreadSearchResult = (thread: EnvironmentThreadShell) => {
     useSearchQueryHistoryStore.getState().remember(threadSearchQuery);
     const ref = scopeThreadRef(thread.environmentId, thread.id);
@@ -1748,10 +1770,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
   const handleThreadSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape" && !showThreadList) {
+    if (event.key === "Escape" && (isMobile || !showThreadList)) {
       event.preventDefault();
       event.stopPropagation();
       if (isSearchingThreads) clearThreadSearch();
+      else if (isMobile) toggleDrawerSearch();
       else event.currentTarget.blur();
       return;
     }
@@ -3780,6 +3803,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           >
             <SidebarThreadHeader
               projectScope={isMobile ? projectScope : null}
+              showSearch={!isMobile || drawerSearchVisible}
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
@@ -4498,7 +4522,36 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
-      <SidebarChromeFooter isElectron={isElectron} />
+      <SidebarChromeFooter isElectron={isElectron}>
+        {isMobile && (
+          <>
+            <Button
+              size="xl-pill"
+              className="min-w-0 flex-1"
+              disabled={projects.length === 0}
+              onClick={handleNewThreadClick}
+              title={
+                newThreadShortcutLabel
+                  ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
+                  : undefined
+              }
+            >
+              <SquarePenIcon />
+              <span className="truncate">{gt`New chat`}</span>
+            </Button>
+            <Button
+              ref={drawerSearchButtonRef}
+              size="icon-xl"
+              variant={drawerSearchVisible ? "secondary" : "glass"}
+              aria-label={gt`Search threads`}
+              aria-pressed={drawerSearchVisible}
+              onClick={toggleDrawerSearch}
+            >
+              <SearchIcon />
+            </Button>
+          </>
+        )}
+      </SidebarChromeFooter>
     </SidebarFolderDrop>
   );
 }

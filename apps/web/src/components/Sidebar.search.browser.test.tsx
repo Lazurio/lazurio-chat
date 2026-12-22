@@ -37,12 +37,12 @@ const storageKey = "t3code:thread-search-history:v1";
 
 // Mounts the whole app on the second thread with `history` as the saved recent searches.
 // Each test mounts its own app: one long flow overran the per-test timeout on slow CI runners.
-async function openSearchApp(history: ReadonlyArray<string> = []) {
+async function openSearchApp(history: ReadonlyArray<string> = [], threads = [first, second]) {
   await using stack = new AsyncDisposableStack();
   const searchHistory = useSearchQueryHistoryStore.getState();
   searchHistory.clear();
   for (const query of history) searchHistory.remember(query);
-  stack.use(installFakeEnvironment([first, second]));
+  stack.use(installFakeEnvironment(threads));
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
@@ -176,23 +176,84 @@ it("keeps New chat and search above the scrolling project scope during search", 
   await expect.element(search).toHaveValue("search-");
 });
 
-it("widens the mobile header icon buttons' touch targets without covering each other", async () => {
+it("keeps a single New chat and search toggle at the bottom of the phone drawer", async () => {
   const touch = async (enabled: boolean) => {
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
   };
   await touch(true);
   await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
-  const { app } = await openSearchApp();
+  const threads = Array.from({ length: 12 }, (_, i) => threadWithHistory(`topic-${i}`, 1));
+  const { app, router } = await openSearchApp([], [first, second, ...threads]);
   await using _app = app;
   await page.viewport(390, 844);
   await page.getByRole("button", { name: "Toggle main sidebar" }).click();
-  const projectsLocator = page.getByRole("combobox", { name: "Projects" });
-  await expect.element(projectsLocator).toBeVisible();
-  const projects = projectsLocator.element();
-  const newThread = page.getByRole("button", { name: "New thread" }).element();
-  const hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest("button");
-  const box = newThread.getBoundingClientRect();
-  expect(hit(box.left + box.width / 2, box.bottom + 8)).toBe(newThread);
-  const edge = projects.getBoundingClientRect();
-  expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
+  const projects = page.getByRole("combobox", { name: "Projects" });
+  const newChat = page.getByRole("button", { name: "New chat", exact: true });
+  const toggle = page.getByRole("button", { name: "Search threads" });
+  const search = page.getByRole("combobox", { name: "Search threads" });
+  await expect.element(projects).toBeVisible();
+  await expect.element(newChat).toHaveLength(1);
+  await expect.element(toggle).toHaveLength(1);
+  await expect.element(search).not.toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
+
+  for (const [width, height] of [
+    [390, 844],
+    [320, 420],
+  ] as const) {
+    await page.viewport(width, height);
+    await vi.waitFor(() => {
+      const chat = newChat.element().getBoundingClientRect();
+      const button = toggle.element().getBoundingClientRect();
+      expect(chat.bottom).toBeGreaterThan(height - 32);
+      expect(chat.right).toBeLessThanOrEqual(button.left);
+      expect(button.right).toBeLessThanOrEqual(width);
+      for (const control of [projects, newChat, toggle]) {
+        const element = control.element();
+        const box = element.getBoundingClientRect();
+        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+        const hit = document.elementFromPoint(box.left + 2, box.top + box.height / 2);
+        expect(hit?.closest("button")).toBe(element);
+      }
+    });
+  }
+
+  const last = Array.from(document.querySelectorAll("[data-sidebar-row]")).at(-1)!;
+  const viewport = last.closest('[data-slot="scroll-area-viewport"]')!;
+  const top = newChat.element().getBoundingClientRect().top;
+  viewport.scrollTop = viewport.scrollHeight;
+  expect(viewport.scrollTop).toBeGreaterThan(0);
+  const bottom = viewport.getBoundingClientRect().bottom;
+  expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(bottom);
+  expect(bottom).toBeLessThanOrEqual(top);
+  expect(newChat.element().getBoundingClientRect().top).toBe(top);
+
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(viewport.scrollTop).toBe(0);
+  await expect.element(search).toHaveFocus();
+  await userEvent.fill(search, "search-");
+  const results = page.getByRole("listbox", { name: "Thread search results" });
+  await expect.element(results.getByRole("option")).toHaveLength(2);
+  await expect.element(projects).toBeVisible();
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect.element(search).not.toBeInTheDocument();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(search).toHaveFocus();
+  await expect.element(search).toHaveValue("");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(toggle).toHaveFocus();
+
+  const drafts: string[] = [];
+  const unsubscribe = router.history.subscribe(({ location }) => {
+    if (location.pathname.startsWith("/draft/")) drafts.push(location.pathname);
+  });
+  try {
+    await newChat.click();
+    await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+    expect(drafts).toHaveLength(1);
+  } finally {
+    unsubscribe();
+  }
 });
