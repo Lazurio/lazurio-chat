@@ -242,6 +242,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
     }),
   );
 
+  it.effect("keeps web analytics off by default even when policy permits it", () =>
+    Effect.gen(function* () {
+      const policy = {
+        schemaVersion: 1,
+        organization: "Example",
+        limits: { telemetry: true },
+      } as const;
+      for (const managed of [undefined, policy]) {
+        const batches = yield* sendFor(
+          1,
+          respondWithStatus(204),
+          recordTwentyEvents,
+          managed,
+          {},
+        ).pipe(Effect.provideService(HostProcess.Environment, {}));
+        assert.deepEqual(batches, []);
+      }
+    }),
+  );
+
   it.effect(
     "sends nothing when a managed policy turns telemetry off, despite the environment",
     () =>
