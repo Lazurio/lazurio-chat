@@ -133,6 +133,37 @@ describe("ssh tunnel scripts", () => {
     );
   });
 
+  it("stops before any default download when the SSH runtime is missing", () => {
+    const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+    try {
+      NodeFS.writeFileSync(
+        NodePath.join(home, "uname"),
+        `#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n`,
+        { mode: 0o755 },
+      );
+      for (const command of ["curl", "wget"]) {
+        NodeFS.writeFileSync(
+          NodePath.join(home, command),
+          '#!/bin/sh\n: > "$HOME/fetched"\nexit 22\n',
+          {
+            mode: 0o755,
+          },
+        );
+      }
+      const result = NodeChildProcess.spawnSync("sh", ["-s"], {
+        input: SshTunnel.buildRemoteT3RunnerScript(ARCHIVE),
+        encoding: "utf8",
+        env: { HOME: home, PATH: `${home}:/usr/bin:/bin` },
+      });
+      assert.equal(result.status, 1);
+      assert.isFalse(NodeFS.existsSync(NodePath.join(home, "fetched")));
+      assert.include(result.stderr, "no compatible SSH runtime download");
+      assert.include(result.stderr, ARCHIVE.archiveVersion);
+    } finally {
+      NodeFS.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it("names a mirror without its credentials when its download fails", () => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
     try {
@@ -160,6 +191,7 @@ describe("ssh tunnel scripts", () => {
       assert.notEqual(result.status, 0);
       assert.include(result.stderr, "mirror.example/t3");
       assert.notInclude(result.stderr, "mirror-secret");
+      assert.notInclude(result.stderr, "t3.codes");
     } finally {
       NodeFS.rmSync(root, { recursive: true, force: true });
     }
@@ -188,7 +220,12 @@ describe("ssh tunnel scripts", () => {
           { mode: 0o755 },
         );
         const runner = NodePath.join(root, "run-t3.sh");
-        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
+        NodeFS.writeFileSync(
+          runner,
+          SshTunnel.buildRemoteT3RunnerScript(
+            reuses ? ARCHIVE : { ...ARCHIVE, releaseBaseUrl: "https://mirror.example/t3" },
+          ),
+        );
         const result = NodeChildProcess.spawnSync("sh", [runner, "serve"], {
           encoding: "utf8",
           env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
