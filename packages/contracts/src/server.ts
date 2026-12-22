@@ -1123,6 +1123,8 @@ export const ServerConfig = Schema.Struct({
   keybindings: ResolvedKeybindingsConfig,
   issues: ServerConfigIssues,
   providers: ServerProviders,
+  /** Registered drivers, independent of configured instances and policy. Older servers omit this. */
+  providerDrivers: Schema.optionalKey(ForwardCompatibleArray(ProviderDriverKind)),
   availableEditors: ForwardCompatibleArray(EditorId),
   remoteOpenTargets: Schema.optionalKey(ForwardCompatibleArray(RemoteOpenTarget)),
   /** Hints only; verify each address answers as this environment. */

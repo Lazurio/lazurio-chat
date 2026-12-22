@@ -1,7 +1,7 @@
 import { ProviderDriverKind, type ManagedPolicySummary } from "@t3tools/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-import { canOfferProviders, isProviderOffered, managedInstanceLocks } from "./managedPolicy";
+import { managedInstanceLocks, providerAvailability } from "./managedPolicy";
 
 const codex = ProviderDriverKind.make("codex");
 
@@ -26,19 +26,18 @@ describe("managedInstanceLocks", () => {
   });
 });
 
-it("intersects the packaged drivers with policy without adding a fallback", () => {
+it("intersects the selected server registry with policy without adding a fallback", () => {
   const cursor = ProviderDriverKind.make("cursor");
   const onlyCursor = { ...policy, limits: { providers: { allowedDrivers: [cursor] as const } } };
-  try {
-    vi.stubEnv("VITE_LAZURIO_LINUX_X64", "1");
-    expect(isProviderOffered(undefined, cursor)).toBe(false);
-    expect(isProviderOffered(undefined, codex)).toBe(true);
-    expect(isProviderOffered(onlyCursor, cursor)).toBe(false);
-    expect(isProviderOffered(onlyCursor, codex)).toBe(false);
-    expect(canOfferProviders(onlyCursor)).toBe(false);
-    vi.stubEnv("VITE_LAZURIO_LINUX_X64", undefined);
-    expect(isProviderOffered(onlyCursor, cursor)).toBe(true);
-  } finally {
-    vi.unstubAllEnvs();
-  }
+  const beta = providerAvailability([codex], onlyCursor);
+  expect(beta.isOffered(cursor)).toBe(false);
+  expect(beta.isOffered(codex)).toBe(false);
+  expect(beta.canOfferProviders).toBe(false);
+  expect(
+    providerAvailability([ProviderDriverKind.make("unknown")], undefined).canOfferProviders,
+  ).toBe(false);
+  expect(providerAvailability([codex], undefined).isOffered(cursor)).toBe(false);
+  expect(providerAvailability([codex, cursor], onlyCursor).isOffered(cursor)).toBe(true);
+  expect(providerAvailability(undefined, onlyCursor).isOffered(cursor)).toBe(true);
+  expect(providerAvailability(undefined, onlyCursor).isOffered(codex)).toBe(false);
 });

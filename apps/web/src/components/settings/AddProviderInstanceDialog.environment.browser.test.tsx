@@ -1,4 +1,10 @@
-import { EnvironmentId, ProviderDriverKind, type AcpRegistrySearchAgent } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  type AcpRegistrySearchAgent,
+  type ServerConfig,
+} from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -86,6 +92,7 @@ vi.mock(import("./ProviderWizardAuthenticationStep"), async (original) => ({
   ),
 }));
 
+import { serverEnvironment } from "../../state/server";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
 
 const remoteEnvironmentId = EnvironmentId.make("remote-device");
@@ -135,6 +142,38 @@ function setup() {
 }
 
 describe("AddProviderInstanceDialog environment routing", () => {
+  it("resets the selected driver when switching between servers with different registries", async () => {
+    setup();
+    const codex = ProviderDriverKind.make("codex");
+    const cursor = ProviderDriverKind.make("cursor");
+    const regular = EnvironmentId.make("regular");
+    const config = Atom.family((id: EnvironmentId) =>
+      Atom.make({
+        providerDrivers: id === regular ? [cursor] : [codex],
+      } as unknown as ServerConfig),
+    );
+    using _config = vi
+      .spyOn(serverEnvironment, "configValueAtom")
+      .mockImplementation((id) => config(id!));
+    const onRegular = (
+      <AddProviderInstanceDialog
+        open
+        environmentId={regular}
+        environmentLabel="Regular"
+        onOpenChange={actions.onOpenChange}
+      />
+    );
+    await using screen = await render(onRegular);
+    expect(document.body.textContent).toContain("Grok Build");
+    expect(document.body.textContent).not.toContain("Sign in to Codex");
+    await screen.rerender(dialog());
+    expect(document.body.textContent).not.toContain("Grok Build");
+    expect(document.body.textContent).toContain("Sign in to Codex");
+    await screen.rerender(onRegular);
+    expect(document.body.textContent).toContain("Grok Build");
+    expect(document.body.textContent).not.toContain("Sign in to Codex");
+  });
+
   it("chooses an unused identity for another account without replacing configured instances", async () => {
     setup();
     settingsHooks.read.mockReturnValue({

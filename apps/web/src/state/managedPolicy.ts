@@ -4,6 +4,7 @@ import {
   type ManagedPolicySummary,
   type ProviderDriverKind,
 } from "@t3tools/contracts";
+import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { mSource, msg } from "gt-react";
@@ -33,18 +34,28 @@ export function useManagedPolicy(
   );
 }
 
-export const isDriverBundled = (driver: ProviderDriverKind) =>
-  driver !== "cursor" || import.meta.env.VITE_LAZURIO_LINUX_X64 !== "1";
-
-export function isProviderOffered(
-  policy: ManagedPolicySummary | undefined,
-  driver: ProviderDriverKind,
+// A saved instance can outlive its driver. Neither its presence nor its health describes the build.
+export function providerAvailability(
+  registered: readonly ProviderDriverKind[] | undefined,
+  managedPolicy: ManagedPolicySummary | undefined,
 ) {
-  return isDriverBundled(driver) && isManagedDriverAllowed(policy, driver);
+  const isRegistered = (driver: ProviderDriverKind) => registered?.includes(driver) ?? true;
+  const isOffered = (driver: ProviderDriverKind) =>
+    isRegistered(driver) && isManagedDriverAllowed(managedPolicy, driver);
+  return {
+    managedPolicy,
+    isRegistered,
+    isOffered,
+    canOfferProviders: providerClients.definitions.some(({ driverKind }) => isOffered(driverKind)),
+  };
 }
 
-export function canOfferProviders(policy: ManagedPolicySummary | undefined) {
-  return policy?.limits?.providers?.allowedDrivers?.some(isDriverBundled) ?? true;
+export function useProviderAvailability(environmentId: EnvironmentId | undefined) {
+  const registered = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId ?? null),
+    (config) => config?.providerDrivers,
+  );
+  return providerAvailability(registered, useManagedPolicy(environmentId));
 }
 
 export function usePrimaryManagedPolicy(): ManagedPolicySummary | undefined {

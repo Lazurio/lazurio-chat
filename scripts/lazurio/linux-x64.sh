@@ -12,8 +12,8 @@ test ! -e release-cli
 test ! -e apps/server/dist-exe
 test ! -e apps/server/dist/resource-monitor
 node scripts/update-release-package-versions.ts "$version"
-# Keep the web and server registries aligned with the runtime staged by stage.py.
-export VITE_LAZURIO_LINUX_X64=1
+# Keep the server registry aligned with the runtime staged by stage.py.
+export LAZURIO_LINUX_X64=1
 vp run --filter t3 build
 node apps/server/scripts/cli.ts build-exe
 cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml

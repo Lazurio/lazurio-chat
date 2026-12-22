@@ -100,7 +100,7 @@ import { Switch } from "../ui/switch";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
-import { canOfferProviders, isDriverBundled, useManagedPolicy } from "~/state/managedPolicy";
+import { useProviderAvailability } from "~/state/managedPolicy";
 import { ExpandableText } from "./ExpandableText";
 import { IntervalSecondsField } from "./IntervalSecondsField";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
@@ -583,9 +583,9 @@ export function EnvironmentProviderSettings({
   const gt = useGT();
   const registry = useContext(RegistryContext);
   const settings = useEnvironmentSettings(environmentId);
-  const managedPolicy = useManagedPolicy(environmentId);
+  const { managedPolicy, canOfferProviders } = useProviderAvailability(environmentId);
   // A policy that allows no provider leaves nothing to add.
-  const canAddProvider = !readOnly && canOfferProviders(managedPolicy);
+  const canAddProvider = !readOnly && canOfferProviders;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
   const canRefreshProviders = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
@@ -1368,7 +1368,8 @@ function ProviderInstanceRow({
       ? allProjects.filter((project) => project.environmentId === environmentId)
       : undefined;
   const instance = explicitInstance ?? { driver };
-  const driverOption = isDriverBundled(driver) ? providerClients.get(driver) : undefined;
+  const { isRegistered } = useProviderAvailability(environmentId);
+  const driverOption = isRegistered(driver) ? providerClients.get(driver) : undefined;
   const updateCandidate =
     liveProvider !== undefined &&
     (isProviderSettingsUpdateCandidate(liveProvider) ||
