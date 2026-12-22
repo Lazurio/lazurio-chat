@@ -10472,7 +10472,7 @@
   "0a390286be34ef82": "Enregistrement",
   "aa48b4d278b7fae5": "Modification dans la zone de saisie",
   "49414ffb9aed57ab": "Retirer de la file d’attente",
-  "de5c52c3f47ff209": "Envoyé par T3 Code",
+  "f9fe38beed6ed285": ["Envoyé par ", ["app"]],
   "ded43a280aed9f20": "Ouvrir le fil",
   "7635dd64bbbe10ec": "Ouvrir l’automatisation",
   "6f0e108a57a89d78": "Pull requests indisponibles",
@@ -13160,7 +13160,7 @@
   "4c55f95d7bf70897": "Impossible de lire les paramètres",
   "a88b5d1676f9a308": "Connexion en cours",
   "a57764994115b134": "Impossible de charger vos paramètres enregistrés.",
-  "ea18b97c64846a15": "T3 Code n’a pas pu confirmer cet espace de travail.",
+  "fc9772325a311915": [["app"], " n’a pas pu confirmer cet espace de travail."],
   "cc423ba542c74378": "Recharger",
   "148cf2b3cf1dc68a": "L’API du presse-papiers est indisponible lors de la copie du code de connexion.",
   "462408c0af7ee994": "Impossible de copier le code de connexion dans le presse-papiers.",
@@ -13398,12 +13398,10 @@
   "41c978af6006ea19": "Plus d’agents dans l’ACP Registry",
   "2e2db5059c528f47": "Parcourir",
   "53d6f3510e1d2505": "Importez vos projets",
-  "01c6bbc1f4d6794d": [
-    "T3 Code peut lire votre historique de sessions ",
-    {
-      "i": 1,
-      "v": "v"
-    },
+  "7f1c82c192ee0e82": [
+    ["app"],
+    " peut lire votre historique de sessions ",
+    ["sources"],
     " pour trouver les dossiers dans lesquels vous avez travaillé et leurs remotes git."
   ],
   "f38cfff76578bff1": "Trouver mes projets",

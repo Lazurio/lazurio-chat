@@ -385,6 +385,7 @@ it("reads no agent history until Find my projects is pressed, which can also all
   });
   await using _screen = await mountWelcome({ findProjects: false });
   expect(pageText()).toContain("Bring in your projects");
+  expect(pageText()).toContain("Lazurio Chat can read your Claude Code session history");
   expect(state.scan).not.toHaveBeenCalled();
 
   await click("Find my projects");
