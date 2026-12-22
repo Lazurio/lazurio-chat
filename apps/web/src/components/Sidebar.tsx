@@ -3729,6 +3729,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+  const projectScope =
+    projects.length > 0 || excludedIds.length > 0 ? (
+      <SidebarProjectScopeMenu
+        environments={environments}
+        excludedEnvironmentIds={excludedEnvironmentIds}
+        onChangeEnvironmentFilter={changeEnvironmentFilter}
+        scopeGroups={scopeGroups}
+        scopedProjectGroups={scopedProjectGroups}
+        projectScopeKeys={projectScopeKeys}
+        showProjectEnvironments={showProjectEnvironments}
+        primaryEnvironmentId={primaryEnvironmentId}
+        environmentMachineById={environmentMachineById}
+        keybindings={keybindings}
+        onSetProjectScopeKeys={setProjectScopeKeys}
+        onToggleProjectScopeKey={toggleProjectScopeKey}
+        onOpenProjectSettings={openProjectSettings}
+        onOpenAddProject={openAddProjectCommandPalette}
+      />
+    ) : null;
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
@@ -3760,25 +3779,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }}
           >
             <SidebarThreadHeader
-              hasProjects={projects.length > 0 || excludedIds.length > 0}
-              projectScope={
-                <SidebarProjectScopeMenu
-                  environments={environments}
-                  excludedEnvironmentIds={excludedEnvironmentIds}
-                  onChangeEnvironmentFilter={changeEnvironmentFilter}
-                  scopeGroups={scopeGroups}
-                  scopedProjectGroups={scopedProjectGroups}
-                  projectScopeKeys={projectScopeKeys}
-                  showProjectEnvironments={showProjectEnvironments}
-                  primaryEnvironmentId={primaryEnvironmentId}
-                  environmentMachineById={environmentMachineById}
-                  keybindings={keybindings}
-                  onSetProjectScopeKeys={setProjectScopeKeys}
-                  onToggleProjectScopeKey={toggleProjectScopeKey}
-                  onOpenProjectSettings={openProjectSettings}
-                  onOpenAddProject={openAddProjectCommandPalette}
-                />
-              }
+              projectScope={isMobile ? projectScope : null}
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
@@ -3798,6 +3799,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {!isMobile && projectScope}
           {showRecentSearches ? (
             <>
               <ul

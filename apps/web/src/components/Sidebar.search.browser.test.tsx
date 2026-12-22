@@ -154,7 +154,29 @@ it("shares recent searches across tabs and keeps them for the session when stora
   await expect.element(recent).not.toBeInTheDocument();
 });
 
-it("widens the header icon buttons' touch targets without covering each other", async () => {
+it("keeps New chat and search above the scrolling project scope during search", async () => {
+  const { app, search, results } = await openSearchApp();
+  await using _app = app;
+  const newChat = page.getByRole("button", { name: "New chat", exact: true });
+  const projects = page.getByRole("combobox", { name: "Projects" });
+  await expect.element(newChat).toBeVisible();
+  newChat.element().focus();
+  await userEvent.keyboard("{Tab}");
+  await expect.element(search).toHaveFocus();
+  await userEvent.fill(search, "search-");
+  await expect.element(results.getByRole("option")).toHaveLength(2);
+  await expect.element(projects).toBeVisible();
+  const viewport = projects.element().closest('[data-slot="scroll-area-viewport"]');
+  expect(viewport).not.toBeNull();
+  expect(viewport).not.toContainElement(newChat.element());
+  expect(viewport).not.toContainElement(search.element());
+  await projects.click();
+  await expect.element(projects).toHaveAttribute("aria-expanded", "true");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(search).toHaveValue("search-");
+});
+
+it("widens the mobile header icon buttons' touch targets without covering each other", async () => {
   const touch = async (enabled: boolean) => {
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
   };
@@ -162,6 +184,8 @@ it("widens the header icon buttons' touch targets without covering each other", 
   await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
   const { app } = await openSearchApp();
   await using _app = app;
+  await page.viewport(390, 844);
+  await page.getByRole("button", { name: "Toggle main sidebar" }).click();
   const projectsLocator = page.getByRole("combobox", { name: "Projects" });
   await expect.element(projectsLocator).toBeVisible();
   const projects = projectsLocator.element();
