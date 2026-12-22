@@ -62,5 +62,6 @@ const model = Command.make("model", {
 );
 
 export const lazurioCommand = Command.make("lazurio").pipe(
+  Command.withDescription("Inspect hosting capabilities and the managed project model."),
   Command.withSubcommands([capabilities, model]),
 );
