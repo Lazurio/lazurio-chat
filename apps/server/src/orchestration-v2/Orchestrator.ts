@@ -7034,6 +7034,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     events: ReadonlyArray<OrchestrationV2DomainEvent>,
   ) {
     if (!folders) return;
+    const created = new Set<ThreadId>();
     const ids = new Set(threadsStartingWork(events));
     for (const event of events) {
       if (
@@ -7049,11 +7050,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
       if (event.type === "thread.created" || event.type === "thread.metadata-updated") {
         yield* checkWorkspace(command, event.payload);
-        if (event.type === "thread.created") ids.delete(event.threadId);
+        if (event.type === "thread.created") created.add(event.threadId);
         else ids.add(event.threadId);
       }
     }
     for (const id of ids) {
+      // A first message can update metadata before the new thread has a stored projection.
+      if (created.has(id)) continue;
       const thread = yield* findThread(id);
       if (!thread)
         return yield* new OrchestratorDispatchError({

@@ -952,7 +952,12 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           commandId: CommandId.make("create-" + id),
         });
       }
-      const create = (id: ProjectId, key: string, worktreePath: string | null = null) =>
+      const create = (
+        id: ProjectId,
+        key: string,
+        worktreePath: string | null = null,
+        messageId?: MessageId,
+      ) =>
         orchestrator.dispatch({
           type: "thread.create",
           commandId: CommandId.make("thread-" + key),
@@ -966,6 +971,16 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           interactionMode: "default",
           branch: null,
           worktreePath,
+          ...(messageId === undefined
+            ? {}
+            : {
+                initialMessage: {
+                  messageId,
+                  text: "First message",
+                  attachments: [],
+                  workspaceStrategy: { type: "root" },
+                },
+              }),
         });
       yield* create(history, "older");
       const oldThread = ThreadId.make("older");
@@ -1008,6 +1023,16 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
         yield* Effect.flip(create(projectId, "outside", old));
         yield* Effect.flip(create(history, "new-history"));
         yield* Effect.flip(create(hidden, "new-buddy"));
+        const messageId = MessageId.make("managed-first-message");
+        yield* Effect.flip(create(history, "history-send", null, messageId));
+        yield* Effect.flip(create(projectId, "outside-send", old, messageId));
+        yield* create(projectId, "first-send", null, messageId);
+        const first = yield* orchestrator.getThreadProjection(ThreadId.make("first-send"));
+        assert.equal(first.thread.projectId, projectId);
+        assert.deepEqual(
+          first.runs.map((run) => run.userMessageId),
+          [messageId],
+        );
         const fork = (sourceThreadId: ThreadId, runId: RunId, key: string) =>
           orchestrator.dispatch({
             type: "thread.fork",
