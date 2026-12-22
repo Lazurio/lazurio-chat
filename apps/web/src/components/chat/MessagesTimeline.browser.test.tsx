@@ -1594,6 +1594,27 @@ describe("MessagesTimeline citations", () => {
   });
 });
 
+it("uses the web identity for server messages and created threads", async () => {
+  setup();
+  await using screen = await renderTimeline([
+    message("Review the changes", { createdBy: "agent", creationSource: "server" }),
+    {
+      kind: "event",
+      id: "created",
+      createdAt: CREATED_AT,
+      projectedItem: v2Item("thread_created", { targetThreadId: ThreadId.make("review") }),
+    },
+  ]);
+
+  await expect.element(screen.getByText("Sent by Lazurio Chat")).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: "Lazurio Chat" })).toBeInTheDocument();
+  const icon = screen.container.querySelector<HTMLImageElement>(
+    '[data-v2-item-type="thread_created"] img',
+  );
+  expect(icon?.getAttribute("src")).toBe("/favicon-32x32.png");
+  expect(icon?.alt).toBe("");
+});
+
 describe("MessagesTimeline automation prompts", () => {
   it("folds an automation prompt into a bubble titled by its task", async () => {
     setup({ scheduledTasks: [{ id: TASK_ID, title: "Nightly triage" }] });
