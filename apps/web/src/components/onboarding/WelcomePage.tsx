@@ -46,7 +46,7 @@ import { msg, T, useGT, useLocale, useMessages, Var, plural, part } from "gt-rea
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { TYPOGRAPHY_ADVANCED_STORAGE_KEY } from "../../appearanceFonts";
-import { MOBILE_APP_URL } from "../../branding";
+import { APP_BASE_NAME, MOBILE_APP_URL } from "../../branding";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
@@ -1010,10 +1010,7 @@ function FindProjectsSection({
             <T>Bring in your projects</T>
           </span>
           <span className="block text-xs text-muted-foreground">
-            <T>
-              T3 Code can read your <Var>{importSourcesLabel}</Var> session history to find the
-              folders you worked in, and their git remotes.
-            </T>
+            {gt`${{ app: APP_BASE_NAME }} can read your ${{ sources: importSourcesLabel }} session history to find the folders you worked in, and their git remotes.`}
           </span>
         </span>
         <Button size="sm" variant="outline" disabled={disabled} onClick={() => void find()}>
