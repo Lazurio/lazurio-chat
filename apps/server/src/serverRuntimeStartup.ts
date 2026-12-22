@@ -1,3 +1,5 @@
+import * as FileSystem from "effect/FileSystem";
+import { folders, managedMarker, validFolders } from "./lazurio/folder.ts";
 import {
   CommandId,
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
@@ -597,6 +599,25 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       importLegacyShells: runStartupPhase(
         "orchestration-v2.legacy-v1.import-shells",
         legacyV1ThreadImporter.reconcileShells.pipe(
+          Effect.tap(() =>
+            Effect.gen(function* () {
+              if (!folders) return;
+              const fs = yield* FileSystem.FileSystem;
+              const path = yield* Path.Path;
+              if (!(yield* validFolders(fs, path, folders)))
+                return yield* Effect.fail("Invalid managed Folder.");
+              yield* fs.makeDirectory(managedMarker(path, serverConfig.stateDir), {
+                recursive: true,
+              });
+              const projects = yield* ProjectService.ProjectService;
+              yield* projects.bootstrap({
+                commandId: CommandId.make(yield* random.uuidV4()),
+                projectId: ProjectId.make(yield* random.uuidV4()),
+                workspaceRoot: folders.root,
+                title: "Lazurio",
+              });
+            }),
+          ),
           Effect.tap((summary) =>
             summary.importedThreadCount === 0
               ? Effect.void
@@ -617,7 +638,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
           workerFiberRef: effectWorkerFiber,
         }),
       ),
-      autoBootstrap: (serverConfig.autoBootstrapProjectFromCwd
+      autoBootstrap: (!folders && serverConfig.autoBootstrapProjectFromCwd
         ? runStartupPhase(
             "welcome.autobootstrap",
             resolveAutoBootstrapWelcomeTargets.pipe(

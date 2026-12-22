@@ -1,3 +1,5 @@
+import { vi } from "vite-plus/test";
+import * as Hosting from "../lazurio/folder.ts";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -117,6 +119,31 @@ const requireRoot = Effect.gen(function* () {
   const scratch = yield* ManagedProjectFolders.ManagedProjectFolders;
   return Option.getOrThrow(yield* scratch.scratchRoot);
 });
+
+it.effect("does not allocate Scratch or a named project in a managed Folder", () =>
+  Effect.gen(function* () {
+    const mock = vi
+      .spyOn(Hosting, "folders", "get")
+      .mockReturnValue({ root: "/managed", buddy: undefined });
+    try {
+      yield* withScratch(({ baseDir }) =>
+        Effect.gen(function* () {
+          const managed = yield* ManagedProjectFolders.ManagedProjectFolders;
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          assert.isTrue(Option.isNone(yield* managed.scratchRoot));
+          assert.isTrue(Option.isNone(yield* managed.settledScratchRoot));
+          yield* Effect.flip(managed.ensureScratchProject);
+          yield* Effect.flip(managed.createNamedProject({ name: "Denied" }));
+          assert.isFalse(yield* fs.exists(ManagedProjectFolders.scratchFolderRoot(baseDir, path)));
+          assert.isFalse(yield* fs.exists(managed.namedProjectsRoot));
+        }),
+      );
+    } finally {
+      mock.mockRestore();
+    }
+  }),
+);
 
 it.effect("offers a Scratch folder when Git is not installed", () =>
   withScratch(

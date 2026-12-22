@@ -1,3 +1,4 @@
+import { folders } from "../lazurio/folder.ts";
 import { SourceControlProviderKind } from "@t3tools/contracts";
 import type {
   ProjectCloneSnapshot,
@@ -292,6 +293,10 @@ export const make = Effect.gen(function* () {
 
   const start: ProjectCloneTracker["Service"]["start"] = Effect.fn("ProjectCloneTracker.start")(
     function* (input, hooks) {
+      if (folders)
+        return yield* new OrchestrationDispatchCommandError({
+          message: "Cannot add a project in a managed Folder.",
+        });
       const prepared = yield* repositories.prepareClone(input);
       const startedAt = yield* nowIso;
       const snapshot: ProjectCloneSnapshot = {

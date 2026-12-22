@@ -112,6 +112,126 @@ function strictSecretReferencePaths(
 }
 
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings", (it) => {
+  it.effect(
+    "applies Lazurio recommendations only to an inherited or still managed project model",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const model = service.lazurioModel!;
+        const projectId = ProjectId.make("managed");
+        const other = ProjectId.make("other");
+        const first = {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "first",
+          options: [{ id: "reasoningEffort", value: "medium" }],
+        };
+        const next = { ...first, model: "next" };
+        yield* service.updateSettings({
+          defaultModelSelection: next,
+          projectSettingsOverrides: {
+            [projectId]: { defaultAutoPull: false },
+            [other]: { defaultModelSelection: first },
+          },
+        });
+        assert.deepEqual(yield* model(projectId), { version: 1, current: null, lastManaged: null });
+        yield* Effect.all([model(projectId, first), service.updateSettings({ favorites: [] })], {
+          concurrency: "unbounded",
+        });
+        assert.deepEqual(yield* model(projectId, next), {
+          version: 1,
+          current: next,
+          lastManaged: next,
+        });
+        const saved = yield* service.getSettings;
+        assert.deepEqual(saved.favorites, []);
+        assert.deepEqual(saved.projectSettingsOverrides[projectId], {
+          defaultAutoPull: false,
+          defaultModelSelection: next,
+        });
+        assert.deepEqual(saved.projectSettingsOverrides[other]?.defaultModelSelection, first);
+        assert.deepEqual(saved.defaultModelSelection, next);
+        // A settings save that explicitly confirms the same value still belongs to the user.
+        yield* service.updateSettings({
+          projectSettingsOverrides: { [projectId]: { defaultModelSelection: next } },
+        });
+        assert.deepEqual(yield* model(projectId, first), {
+          version: 1,
+          current: next,
+          lastManaged: null,
+          manual: true,
+        });
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect.each(["clear", "inherit", "custom"] as const)(
+    "preserves a manual %s between Lazurio recommendations",
+    (mode) =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const model = service.lazurioModel!;
+        const projectId = ProjectId.make("managed");
+        const first = { instanceId: ProviderInstanceId.make("codex"), model: "first" };
+        const custom = { ...first, options: [{ id: "reasoningEffort", value: "high" }] };
+        yield* model(projectId, first);
+        const choice = mode === "custom" ? custom : null;
+        yield* service.updateSettings({
+          projectSettingsOverrides: {
+            [projectId]: mode === "inherit" ? null : { defaultModelSelection: choice },
+          },
+        });
+        const manual = { version: 1, current: choice, lastManaged: null, manual: true } as const;
+        assert.deepEqual(yield* model(projectId), manual);
+        assert.deepEqual(yield* model(projectId, { ...first, model: "second" }), manual);
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect(
+    "distinguishes an explicit project choice before the first recommendation from no choice",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const model = service.lazurioModel!;
+        const projectId = ProjectId.make("managed");
+        const other = ProjectId.make("other");
+        const selection = { instanceId: ProviderInstanceId.make("codex"), model: "first" };
+        const fresh = { version: 1, current: null, lastManaged: null } as const;
+        assert.deepEqual(yield* model(projectId), fresh);
+        yield* model(other, selection);
+        yield* service.updateSettings({
+          projectSettingsOverrides: { [other]: null, [projectId]: { defaultAutoPull: false } },
+        });
+        assert.deepEqual(yield* model(projectId), fresh);
+        for (const current of [null, selection]) {
+          yield* service.updateSettings({
+            projectSettingsOverrides: { [projectId]: { defaultModelSelection: current } },
+          });
+          const expected = { ...fresh, current, manual: true } as const;
+          assert.deepEqual(yield* model(projectId), expected);
+          assert.deepEqual(yield* model(projectId, selection), expected);
+        }
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("does not bypass provider policy for Lazurio recommendations", () =>
+    Effect.gen(function* () {
+      const model = (yield* ServerSettingsModule.ServerSettingsService).lazurioModel!;
+      const projectId = ProjectId.make("managed");
+      const error = yield* Effect.flip(
+        model(projectId, { instanceId: ProviderInstanceId.make("codex"), model: "blocked" }),
+      );
+      assert.equal(error.operation, "use-disallowed-provider");
+      assert.isNull((yield* model(projectId)).current);
+    }).pipe(
+      Effect.provide(
+        layerServerSettings({
+          schemaVersion: 1,
+          organization: "Example",
+          limits: { providers: { allowedDrivers: [ProviderDriverKind.make("claudeAgent")] } },
+        }),
+      ),
+    ),
+  );
+
   it.effect("persists and revokes one Codex tool approval without losing another", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;

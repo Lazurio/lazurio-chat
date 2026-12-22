@@ -1,3 +1,4 @@
+import { folders, allowedWorkspace } from "../lazurio/folder.ts";
 import type { ResolvedTarget } from "../pullRequest/pullRequestTarget.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
@@ -702,6 +703,18 @@ const make = Effect.gen(function* () {
       ),
     );
 
+    if (
+      folders &&
+      (input.workspaceStrategy.type !== "root" ||
+        input.reusedWorktree !== undefined ||
+        !(yield* allowedWorkspace(fileSystem, folders.root, project, null)))
+    ) {
+      return yield* mapError(
+        input,
+        "resolve-project",
+        threadId,
+      )("Only the managed Folder can prepare work.");
+    }
     const reused = input.reusedWorktree;
     const tracked = input.workspaceStrategy.type === "worktree" || reused !== undefined;
     let createdWorktreePath: string | null = null;
@@ -1574,6 +1587,16 @@ const make = Effect.gen(function* () {
           }),
         ),
       );
+      if (
+        folders &&
+        (input.workspaceStrategy.type !== "root" ||
+          !(yield* allowedWorkspace(fileSystem, folders.root, project, null)))
+      ) {
+        return yield* mapError(
+          input,
+          "resolve-project",
+        )("Only the managed Folder can launch threads.");
+      }
       if (input.reuseExistingThread === true && input.threadId === undefined) {
         return yield* mapError(
           input,

@@ -1602,8 +1602,7 @@ function OpenCommandPaletteDialog(props: {
   if (projects.length > 0) {
     const activeProjectTitle =
       projectPickerEntries.find((entry) => entry.isPreferred)?.group.displayName ??
-      currentProject?.title ??
-      null;
+      (currentProject && isPickableProjectMember(currentProject) ? currentProject.title : null);
 
     if (activeProjectTitle) {
       actionItems.push({

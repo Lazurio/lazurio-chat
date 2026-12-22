@@ -1,3 +1,4 @@
+import { requireUnmanaged } from "../lazurio/folder.ts";
 import {
   AuthStandardClientScopes,
   CommandId,
@@ -437,7 +438,8 @@ const runProjectMutation = Effect.fn("runProjectMutation")(function* (
             >[0]),
         });
       }, Effect.mapError(projectCommandErrorFromServerAnswer)),
-      locally: Effect.promise(() => import("../orchestration-v2/runtimeLayer.ts")).pipe(
+      locally: requireUnmanaged(config.stateDir).pipe(
+        Effect.andThen(Effect.promise(() => import("../orchestration-v2/runtimeLayer.ts"))),
         Effect.flatMap(({ layerProjectService }) =>
           Effect.gen(function* () {
             const projects = yield* ProjectService.ProjectService;

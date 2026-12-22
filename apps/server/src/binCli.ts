@@ -1,3 +1,4 @@
+import type { lazurioCommand } from "./lazurio/cli.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -122,6 +123,7 @@ type LoadedCliSubcommand =
   | typeof environmentCommand
   | typeof mcpCommand
   | typeof browserCommand
+  | typeof lazurioCommand
   | typeof projectCommand
   | typeof threadCommand
   | typeof feedbackCommand
@@ -215,6 +217,11 @@ function makeSubcommandEntries(
       name: "browser",
       description: "Open pages in T3's browser and set it up on this host.",
       load: () => import("./cli/browser.ts").then((m) => m.browserCommand),
+    },
+    {
+      name: "lazurio",
+      description: "Inspect hosting capabilities and the managed project model.",
+      load: () => import("./lazurio/cli.ts").then((m) => m.lazurioCommand),
     },
     {
       name: "project",

@@ -22,6 +22,7 @@ interface NewThreadHandler {
   (
     projectRef: ScopedProjectRef,
     options?: {
+      fromContext?: boolean;
       branch?: string | null;
       worktreePath?: string | null;
       envMode?: DraftThreadEnvMode;
@@ -109,6 +110,5 @@ export async function startNewThreadFromContext(
     return false;
   }
 
-  await context.handleNewThread(projectRef);
-  return true;
+  return (await context.handleNewThread(projectRef, { fromContext: true })) !== null;
 }

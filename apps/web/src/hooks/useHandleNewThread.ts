@@ -106,8 +106,10 @@ export function createNewThreadHandler(router: AnyRouter) {
   };
 
   return (
-    projectRef: ScopedProjectRef,
+    requestedRef: ScopedProjectRef,
     options?: {
+      /** Only New chat may leave an archived context for the host's Folder. */
+      fromContext?: boolean;
       branch?: string | null;
       worktreePath?: string | null;
       envMode?: DraftThreadEnvMode;
@@ -126,8 +128,39 @@ export function createNewThreadHandler(router: AnyRouter) {
     const projectGroupingSettings = selectProjectGroupingSettings(getClientSettings());
     // Read at call time; status pushes replace the config map and would recreate every sidebar handler.
     const environmentServerConfigs = appAtomRegistry.get(environmentServerConfigsAtom);
-    const targetServerSettings =
-      environmentServerConfigs.get(projectRef.environmentId)?.settings ?? DEFAULT_SERVER_SETTINGS;
+    const config = environmentServerConfigs.get(requestedRef.environmentId);
+    const root = config?.lazurioManagedFolder;
+    const requested = projects.find(
+      (candidate) =>
+        candidate.id === requestedRef.projectId &&
+        candidate.environmentId === requestedRef.environmentId,
+    );
+    // Resolve the destination before touching a draft. Explicit requests (including
+    // prompt links) must never be redirected, even when only one project is open.
+    const archived = requested?.archivedAt != null;
+    if (archived && (!options?.fromContext || options.prompt !== undefined || !root)) {
+      return Promise.resolve(null);
+    }
+    const targets = archived
+      ? projects.filter(
+          (candidate) =>
+            candidate.environmentId === requestedRef.environmentId &&
+            candidate.archivedAt == null &&
+            !candidate.isScratch &&
+            candidate.workspaceRoot === root,
+        )
+      : [];
+    const project = archived ? targets[0] : requested;
+    if (
+      (archived && targets.length !== 1) ||
+      (options?.fromContext && !project) ||
+      (root && project?.workspaceRoot !== root)
+    ) {
+      return Promise.resolve(null);
+    }
+    const projectRef =
+      archived && project ? scopeProjectRef(project.environmentId, project.id) : requestedRef;
+    const targetServerSettings = config?.settings ?? DEFAULT_SERVER_SETTINGS;
     const {
       getComposerDraft,
       getDraftSessionByLogicalProjectKey,
@@ -174,11 +207,6 @@ export function createNewThreadHandler(router: AnyRouter) {
       carrySourceShell?.interactionMode ??
       carrySourceDraft?.interactionMode ??
       null;
-    const project = projects.find(
-      (candidate) =>
-        candidate.id === projectRef.projectId &&
-        candidate.environmentId === projectRef.environmentId,
-    );
     const projectSettings = resolveProjectSettings(
       targetServerSettings,
       project?.id ?? null,

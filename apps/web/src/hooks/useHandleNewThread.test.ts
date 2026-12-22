@@ -80,6 +80,9 @@ const testState = vi.hoisted(() => {
       draftSession = { ...draftSession, environmentId: "environment-primary" };
     },
     draftStore,
+    archived: false,
+    managedFolder: undefined as string | undefined,
+    targets: [] as { id: string; workspaceRoot: string; environmentId: string }[],
     get projectFileRead() {
       return projectFileRead;
     },
@@ -112,6 +115,9 @@ const testState = vi.hoisted(() => {
         startFromOrigin: false,
       },
     ) {
+      this.archived = false;
+      this.managedFolder = undefined;
+      this.targets = [];
       storedDraft = nextStoredDraft;
       openDraftRoute = null;
       openDraftGroup = undefined;
@@ -157,7 +163,10 @@ const testServerConfigs = () =>
         },
       },
     ],
-    ["environment-ssh", { settings: testState.targetSettings }],
+    [
+      "environment-ssh",
+      { settings: testState.targetSettings, lazurioManagedFolder: testState.managedFolder },
+    ],
   ]);
 
 vi.mock("../rpc/atomRegistry", () => ({
@@ -253,7 +262,10 @@ vi.mock("../state/entities", () => {
     defaultModelSelection: null,
   };
   return {
-    readProjects: () => [project],
+    readProjects: () => [
+      { ...project, archivedAt: testState.archived ? "2026-01-01T00:00:00Z" : null },
+      ...testState.targets,
+    ],
     readThreadShell: () => null,
     readThreadShells: () => [],
     useProjects: () => [],
@@ -278,6 +290,7 @@ vi.mock("../uiStateStore", () => ({
 }));
 vi.mock("./useSettings", () => ({ getClientSettings: () => ({}) }));
 
+import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import { readPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { resolveDefaultProjectRef, useNewThreadHandler } from "./useHandleNewThread";
 
@@ -370,6 +383,63 @@ describe("useNewThreadHandler with a thread group", () => {
     );
     const written = testState.draftStore.setLogicalProjectDraftThreadId.mock.lastCall?.[3];
     expect(written?.group).toEqual(reuses ? undefined : ask);
+  });
+});
+
+describe("new chat from archived history", () => {
+  const history = {
+    environmentId: "environment-ssh" as EnvironmentId,
+    projectId: "project-remote" as ProjectId,
+  };
+  const root = { environmentId: history.environmentId, id: "root", workspaceRoot: "/folder" };
+  const start = () =>
+    startNewThreadFromContext({
+      activeThread: history,
+      activeDraftThread: null,
+      defaultProjectRef: { ...history, projectId: root.id as ProjectId },
+      handleNewThread: useNewThreadHandler(),
+    });
+
+  it("uses only the host's active Folder in the same environment for New chat", async () => {
+    testState.reset(null);
+    testState.archived = true;
+    testState.managedFolder = root.workspaceRoot;
+    testState.targets = [root, { ...root, environmentId: "other" }];
+    expect(await start()).toBe(true);
+    expect(testState.draftStore.setLogicalProjectDraftThreadId.mock.lastCall?.[1]).toEqual({
+      environmentId: history.environmentId,
+      projectId: root.id,
+    });
+    expect(testState.draftStore.setPrompt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { name: "unmanaged", folder: undefined, targets: [root] },
+    { name: "missing", folder: root.workspaceRoot, targets: [] },
+    { name: "wrong root", folder: "/other", targets: [root] },
+    { name: "ambiguous", folder: root.workspaceRoot, targets: [root, { ...root, id: "second" }] },
+  ])("leaves drafts alone when the destination is $name", async ({ folder, targets }) => {
+    testState.reset(null);
+    testState.archived = true;
+    testState.managedFolder = folder;
+    testState.targets = targets;
+    testState.openEmptyDraft("draft-open");
+    expect(await start()).toBe(false);
+    expect(testState.router.navigate).not.toHaveBeenCalled();
+    expect(testState.draftStore.setLogicalProjectDraftThreadId).not.toHaveBeenCalled();
+    expect(testState.draftStore.setDraftThreadContext).not.toHaveBeenCalled();
+    expect(testState.draftStore.setPrompt).not.toHaveBeenCalled();
+  });
+
+  it("never redirects an explicit request with text to the managed Folder", async () => {
+    testState.reset(null);
+    testState.archived = true;
+    testState.managedFolder = root.workspaceRoot;
+    testState.targets = [root];
+    expect(await useNewThreadHandler()(history, { prompt: "Keep here" })).toBeNull();
+    expect(testState.router.navigate).not.toHaveBeenCalled();
+    expect(testState.draftStore.setLogicalProjectDraftThreadId).not.toHaveBeenCalled();
+    expect(testState.draftStore.setPrompt).not.toHaveBeenCalled();
   });
 });
 
