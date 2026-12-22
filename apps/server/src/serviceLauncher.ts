@@ -361,14 +361,28 @@ async function pathExists(target: string): Promise<boolean> {
 const MANAGED_SERVICE_ENV_NAMES = new Set([
   "PATH",
   "T3CODE_HOME",
+  "T3CODE_EXTERNAL_ORIGIN",
   "T3_BOOT_SERVICE_UNIT",
   SERVICE_LAUNCHER_CONTEXT_ENV,
+]);
+
+// Behind a gateway only the service manager chooses the listener and web origins.
+const GATEWAY_SERVICE_ENV_NAMES = new Set([
+  "T3CODE_HOST",
+  "T3CODE_PORT",
+  "T3CODE_TAILSCALE_SERVE",
+  "T3CODE_DEV_ALLOWED_ORIGINS",
+  "VITE_DEV_SERVER_URL",
 ]);
 
 export async function readServiceEnvironment(
   baseDir: string,
   inherited: NodeJS.ProcessEnv = process.env,
 ): Promise<NodeJS.ProcessEnv> {
+  // The server's config provider treats an empty variable as absent.
+  if (inherited.T3CODE_EXTERNAL_ORIGIN === "") {
+    throw new Error("T3CODE_EXTERNAL_ORIGIN cannot be empty.");
+  }
   const environment = { ...inherited };
   let contents: string;
   try {
@@ -379,11 +393,11 @@ export async function readServiceEnvironment(
   }
   // Windows PowerShell 5.1 saves UTF-8 with a byte order mark; the CLI's TextDecoder drops it too.
   if (contents.startsWith("\uFEFF")) contents = contents.slice(1);
+  const behindGateway = inherited.T3CODE_EXTERNAL_ORIGIN !== undefined;
   for (const [name, value] of Object.entries(NodeUtil.parseEnv(contents))) {
-    if (
-      /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) &&
-      !MANAGED_SERVICE_ENV_NAMES.has(name.toUpperCase())
-    ) {
+    const key = name.toUpperCase();
+    if (behindGateway && GATEWAY_SERVICE_ENV_NAMES.has(key)) continue;
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) && !MANAGED_SERVICE_ENV_NAMES.has(key)) {
       environment[name] = value;
     }
   }

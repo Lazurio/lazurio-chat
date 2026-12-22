@@ -88,6 +88,8 @@ export class ServerConfig extends Context.Service<
     readonly mode: RuntimeMode;
     readonly port: number;
     readonly host: string | undefined;
+    /** HTTPS origin supplied by the gateway operator, independent of the bind address. */
+    readonly externalOrigin?: string;
     /** Set when the host was defaulted to a private-network listener for the service. */
     readonly privateNetworkOnly?: boolean | undefined;
     readonly cwd: string;

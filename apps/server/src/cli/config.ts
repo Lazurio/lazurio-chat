@@ -76,6 +76,7 @@ const EnvServerConfig = Config.all({
   ),
   port: Config.Port("T3CODE_PORT").pipe(Config.option, Config.map(Option.getOrUndefined)),
   host: Config.String("T3CODE_HOST").pipe(Config.option, Config.map(Option.getOrUndefined)),
+  externalOrigin: Config.String("T3CODE_EXTERNAL_ORIGIN").pipe(Config.option),
   t3Home: Config.String("T3CODE_HOME").pipe(Config.option, Config.map(Option.getOrUndefined)),
   devUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option, Config.map(Option.getOrUndefined)),
   devAllowedOrigins: Config.String("T3CODE_DEV_ALLOWED_ORIGINS").pipe(
@@ -208,6 +209,15 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
   const env = yield* EnvServerConfig;
+  const externalOrigin = Option.getOrUndefined(env.externalOrigin);
+  if (externalOrigin !== undefined) {
+    const url = URL.parse(externalOrigin);
+    if (url?.protocol !== "https:" || url.origin !== externalOrigin) {
+      return yield* new CliError.UserError({
+        cause: "T3CODE_EXTERNAL_ORIGIN must be a canonical HTTPS origin without a path.",
+      });
+    }
+  }
   const normalizedFlags = {
     mode: flags.mode ?? Option.none(),
     port: flags.port ?? Option.none(),
@@ -456,6 +466,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     ...derivedPaths,
     serverTracePath,
     host,
+    ...(externalOrigin === undefined ? {} : { externalOrigin }),
     ...(privateNetworkOnly ? { privateNetworkOnly } : {}),
     staticDir,
     devUrl,
