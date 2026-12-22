@@ -138,6 +138,7 @@ const requireInput = Effect.fn("requireInput")(function* (inputPath: string, hin
 const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (input: {
   readonly repoRoot: string;
   readonly stageDir: string;
+  readonly lockedLinuxX64: boolean;
   readonly platform: BuildPlatform;
   readonly arch: BuildArch;
   readonly version: string;
@@ -196,7 +197,15 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
     yield* fs.copy(path.join(input.repoRoot, "patches"), path.join(input.stageDir, "patches"));
   }
 
-  const install = yield* resolveSpawnCommand("vp", [...STAGE_INSTALL_ARGS]);
+  if (input.lockedLinuxX64 && (input.platform !== "linux" || input.arch !== "x64")) {
+    return yield* new CliArchiveInputMissingError({
+      inputPath: "--locked-linux-x64",
+      hint: "This installation only supplies Linux x64 dependencies.",
+    });
+  }
+  const install = input.lockedLinuxX64
+    ? yield* resolveSpawnCommand("python3", [path.join(input.repoRoot, "scripts/lazurio/stage.py")])
+    : yield* resolveSpawnCommand("vp", [...STAGE_INSTALL_ARGS]);
   yield* runCommand(
     ChildProcess.make(install.command, install.args, {
       cwd: input.stageDir,
@@ -204,7 +213,7 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
       stdout: "inherit",
       stderr: "inherit",
     }),
-    "vp install --prod (cli archive runtime externals)",
+    "stage CLI runtime externals",
   );
 
   yield* pruneOnnxBindings(input.stageDir, input.platform, input.arch);
@@ -602,6 +611,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   readonly platform: BuildPlatform;
   readonly arch: BuildArch;
   readonly version: string;
+  readonly lockedLinuxX64: boolean;
   readonly outputDir: string;
   readonly resourceMonitorDir: Option.Option<string>;
   readonly notarySubmissionFile: Option.Option<string>;
@@ -653,6 +663,7 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   yield* stageRuntimeExternals({
     repoRoot,
     stageDir: contentDir,
+    lockedLinuxX64: input.lockedLinuxX64,
     platform: input.platform,
     arch: input.arch,
     version: input.version,
@@ -731,6 +742,7 @@ const command = Command.make(
     version: Flag.String("version").pipe(
       Flag.withDescription("Release version for the archive name."),
     ),
+    lockedLinuxX64: Flag.Boolean("locked-linux-x64").pipe(Flag.withDefault(false)),
     outputDir: Flag.String("output-dir").pipe(Flag.withDefault("release-cli")),
     resourceMonitorDir: Flag.String("resource-monitor-dir").pipe(
       Flag.withDescription(
