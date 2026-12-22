@@ -1,8 +1,25 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { cliArchiveTarCommand, newestCliReleaseVersion, parseChecksums } from "./cliRelease.ts";
+import {
+  CLI_RELEASES_PAGE_URL,
+  cliArchiveTarCommand,
+  cliReleaseAssetUrl,
+  cliReleaseDownloadBaseUrl,
+  newestCliReleaseVersion,
+  parseChecksums,
+} from "./cliRelease.ts";
 
 describe("cliRelease", () => {
+  it("keeps the release page and downloads on the same publisher across versions", () => {
+    const releases = "https://github.com/Lazurio/lazurio-chat/releases";
+    expect(CLI_RELEASES_PAGE_URL).toBe(releases);
+    for (const version of ["0.1.17-lazurio.1", "99.0.0"]) {
+      const base = `${releases}/download/v${version}`;
+      expect(cliReleaseDownloadBaseUrl(version)).toBe(base);
+      expect(cliReleaseAssetUrl(version, "SHA256SUMS")).toBe(`${base}/SHA256SUMS`);
+    }
+  });
+
   it("parses sha256sum output including binary-mode markers", () => {
     const checksums = parseChecksums(
       [
