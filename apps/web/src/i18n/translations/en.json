@@ -12876,7 +12876,7 @@
   "4c55f95d7bf70897": "Could not read settings",
   "a88b5d1676f9a308": "Still connecting",
   "a57764994115b134": "Your saved settings could not be loaded.",
-  "ea18b97c64846a15": "T3 Code could not confirm this workspace.",
+  "fc9772325a311915": [["app"], " could not confirm this workspace."],
   "cc423ba542c74378": "Reload",
   "148cf2b3cf1dc68a": "Clipboard API is unavailable while copying the sign-in code.",
   "462408c0af7ee994": "Failed to copy the sign-in code to the clipboard.",
@@ -13110,12 +13110,10 @@
   "41c978af6006ea19": "More agents in the ACP Registry",
   "2e2db5059c528f47": "Browse",
   "53d6f3510e1d2505": "Bring in your projects",
-  "01c6bbc1f4d6794d": [
-    "T3 Code can read your ",
-    {
-      "i": 1,
-      "v": "v"
-    },
+  "7f1c82c192ee0e82": [
+    ["app"],
+    " can read your ",
+    ["sources"],
     " session history to find the folders you worked in, and their git remotes."
   ],
   "f38cfff76578bff1": "Find my projects",

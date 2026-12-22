@@ -6,6 +6,7 @@ import { Atom } from "effect/reactivity";
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
 
+import { APP_BASE_NAME } from "../../branding";
 import { environmentCatalog } from "../../connection/catalog";
 import {
   ensureClientSettingsHydrated,
@@ -248,7 +249,7 @@ function FirstRunRecovery({
         <p className="mt-2 text-sm text-muted-foreground">
           {settingsReadFailed
             ? gt`Your saved settings could not be loaded.`
-            : gt`T3 Code could not confirm this workspace.`}
+            : gt`${{ app: APP_BASE_NAME }} could not confirm this workspace.`}
         </p>
         <Button
           className="mt-5"
