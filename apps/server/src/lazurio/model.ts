@@ -41,5 +41,16 @@ export function recommendation(
     previous === undefined
       ? value === undefined
       : lastManaged !== null && Equal.equals(lastManaged, value);
-  return { writable, response: { version: 1 as const, current: value ?? null, lastManaged } };
+  // An explicit project override (even null) predates management, or a settings
+  // save retired our receipt. A missing override or a policy mismatch alone proves nothing.
+  const manual = previous === undefined ? value !== undefined : previous.selection === null;
+  return {
+    writable,
+    response: {
+      version: 1 as const,
+      current: value ?? null,
+      lastManaged,
+      ...(manual ? { manual: true as const } : {}),
+    },
+  };
 }

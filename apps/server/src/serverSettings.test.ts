@@ -158,6 +158,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           version: 1,
           current: next,
           lastManaged: null,
+          manual: true,
         });
       }).pipe(Effect.provide(layerServerSettings())),
   );
@@ -178,11 +179,36 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             [projectId]: mode === "inherit" ? null : { defaultModelSelection: choice },
           },
         });
-        assert.deepEqual(yield* model(projectId, { ...first, model: "second" }), {
-          version: 1,
-          current: choice,
-          lastManaged: null,
+        const manual = { version: 1, current: choice, lastManaged: null, manual: true } as const;
+        assert.deepEqual(yield* model(projectId), manual);
+        assert.deepEqual(yield* model(projectId, { ...first, model: "second" }), manual);
+      }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect(
+    "distinguishes an explicit project choice before the first recommendation from no choice",
+    () =>
+      Effect.gen(function* () {
+        const service = yield* ServerSettingsModule.ServerSettingsService;
+        const model = service.lazurioModel!;
+        const projectId = ProjectId.make("managed");
+        const other = ProjectId.make("other");
+        const selection = { instanceId: ProviderInstanceId.make("codex"), model: "first" };
+        const fresh = { version: 1, current: null, lastManaged: null } as const;
+        assert.deepEqual(yield* model(projectId), fresh);
+        yield* model(other, selection);
+        yield* service.updateSettings({
+          projectSettingsOverrides: { [other]: null, [projectId]: { defaultAutoPull: false } },
         });
+        assert.deepEqual(yield* model(projectId), fresh);
+        for (const current of [null, selection]) {
+          yield* service.updateSettings({
+            projectSettingsOverrides: { [projectId]: { defaultModelSelection: current } },
+          });
+          const expected = { ...fresh, current, manual: true } as const;
+          assert.deepEqual(yield* model(projectId), expected);
+          assert.deepEqual(yield* model(projectId, selection), expected);
+        }
       }).pipe(Effect.provide(layerServerSettings())),
   );
 

@@ -879,6 +879,7 @@ export const LazurioModelResponse = Schema.Struct({
   version: Schema.Literal(1),
   current: Schema.NullOr(ModelSelection),
   lastManaged: Schema.NullOr(ModelSelection),
+  manual: Schema.optionalKey(Schema.Literal(true)),
 });
 
 class EnvironmentProjectsHttpApi extends HttpApiGroup.make("projects")
