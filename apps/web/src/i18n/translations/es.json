@@ -21473,7 +21473,6 @@
   "5d79960ab601b701": "Elegir atajo",
   "2fbd421139ce3c29": "Atrás",
   "c4828c33d09ed09c": "Adelante",
-  "18600b36873c0a35": "Inicio de T3 Code",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -21548,7 +21547,9 @@
   "67f766e89d72d0c8": "Desagrupar hilos",
   "fff4e0dabbb7668d": "Nuevo hilo en el grupo",
   "3054a3b9fe618eeb": ["En el grupo ", ["name"]],
+  "a959d634705a5dc5": "Nuevo chat",
   "689aaab6a2ebc383": ["Nuevo hilo (", ["shortcut"], ")"],
+  "7b50568dcea631f1": ["Nuevo chat (", ["shortcut"], ")"],
   "ec7b0cdfbad3781b": "Búsquedas recientes",
   "864ca44018ff0359": "Borrar historial de búsqueda",
   "fb3e47fd490abb12": "Borrar búsqueda de hilos",

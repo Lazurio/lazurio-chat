@@ -38,7 +38,7 @@ import {
   ComboboxTrigger,
 } from "../ui/combobox";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
-import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
+import { SidebarHeaderButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
 
@@ -270,7 +270,7 @@ export function SidebarProjectScopeMenu({
     >
       <ComboboxTrigger
         render={
-          <SidebarHeaderIconButton
+          <SidebarHeaderButton
             label={
               filtered
                 ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`

@@ -10,12 +10,11 @@ import {
 
 import { cn } from "~/lib/utils";
 import { Button } from "../ui/button";
-import { SidebarInput, SidebarMenuButton } from "../ui/sidebar";
+import { SidebarInput, SidebarMenuButton, useSidebarMobile } from "../ui/sidebar";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { textDirection } from "~/textDirection";
 
 export interface SidebarThreadHeaderProps {
-  hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
   newThreadDisabled: boolean;
@@ -34,7 +33,6 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
-  hasProjects,
   projectScope,
   onNewThread,
   newThreadDisabled,
@@ -56,13 +54,48 @@ export function SidebarThreadHeader({
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
   const activeResultExists =
     activeSearchResultIndex >= 0 && activeSearchResultIndex < searchResultCount;
-  const newThreadLabel = newThreadShortcutLabel
-    ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
-    : gt`New thread`;
+  const { isMobile } = useSidebarMobile();
+  const label = isMobile ? gt`New thread` : gt`New chat`;
+  const newThreadLabel = !newThreadShortcutLabel
+    ? label
+    : isMobile
+      ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
+      : gt`New chat (${{ shortcut: newThreadShortcutLabel }})`;
+
+  const newThreadButton = (
+    <SidebarHeaderButton
+      label={label}
+      variant={isMobile ? "default" : "primary"}
+      tooltip={
+        showNewThreadInProjectHint ? (
+          <span className="flex flex-col gap-0.5">
+            <span>{newThreadLabel}</span>
+            <span className="text-muted-foreground">
+              {newThreadInProjectShortcutLabel
+                ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+                : gt`New thread in current project: Shift+click`}
+            </span>
+          </span>
+        ) : (
+          newThreadLabel
+        )
+      }
+      disabled={newThreadDisabled}
+      onClick={onNewThread}
+    >
+      <SquarePenIcon />
+    </SidebarHeaderButton>
+  );
 
   return (
-    <div className="isolate flex items-center gap-1">
-      <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
+    <div className={cn("isolate flex gap-1", isMobile ? "items-center" : "flex-col")}>
+      {!isMobile && newThreadButton}
+      <div
+        className={cn(
+          "flex h-8 min-w-0 items-center gap-2 rounded-md py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70",
+          isMobile ? "flex-1 px-2" : "px-(--sidebar-row-content-inset) not-pointer-fine:h-11",
+        )}
+      >
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
         <SidebarInput
           ref={searchInputRef}
@@ -102,35 +135,17 @@ export function SidebarThreadHeader({
           </Button>
         ) : null}
       </div>
-      <div className="flex shrink-0 items-center">
-        {hasProjects ? projectScope : null}
-        <SidebarHeaderIconButton
-          label={gt`New thread`}
-          tooltip={
-            showNewThreadInProjectHint ? (
-              <span className="flex flex-col gap-0.5">
-                <span>{newThreadLabel}</span>
-                <span className="text-muted-foreground">
-                  {newThreadInProjectShortcutLabel
-                    ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
-                    : gt`New thread in current project: Shift+click`}
-                </span>
-              </span>
-            ) : (
-              newThreadLabel
-            )
-          }
-          disabled={newThreadDisabled}
-          onClick={onNewThread}
-        >
-          <SquarePenIcon />
-        </SidebarHeaderIconButton>
-      </div>
+      {isMobile && (
+        <div className="flex shrink-0 items-center">
+          {projectScope}
+          {newThreadButton}
+        </div>
+      )}
     </div>
   );
 }
 
-export function SidebarHeaderIconButton({
+export function SidebarHeaderButton({
   label,
   tooltip = label,
   className,
@@ -145,24 +160,33 @@ export function SidebarHeaderIconButton({
   ComponentProps<typeof SidebarMenuButton>,
   "children" | "className" | "tooltip" | "isActive" | "aria-label"
 >) {
+  const { isMobile } = useSidebarMobile();
   return (
     <SharedTooltipTrigger
       render={
         <SidebarMenuButton
-          size="icon"
+          size={isMobile ? "icon" : "default"}
           type="button"
           aria-label={label}
           {...rest}
-          className={cn("relative size-7 shrink-0 not-pointer-fine:overflow-visible", className)}
+          className={cn(
+            "relative shrink-0",
+            isMobile ? "size-7 not-pointer-fine:overflow-visible" : "not-pointer-fine:h-11",
+            className,
+          )}
         />
       }
       label={tooltip}
     >
       {children}
-      <span
-        aria-hidden
-        className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
-      />
+      {isMobile ? (
+        <span
+          aria-hidden
+          className="absolute left-1/2 top-1/2 -z-10 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
+        />
+      ) : (
+        <span>{label}</span>
+      )}
     </SharedTooltipTrigger>
   );
 }
