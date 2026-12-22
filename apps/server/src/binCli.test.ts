@@ -58,3 +58,12 @@ it.effect("runCliWith renders full subcommand help for `t3 --help true service`"
     assert.include(output, "status");
   }).pipe(Effect.provide(Layer.merge(CliTestLayer, Layer.fresh(TestConsole.layer)))),
 );
+
+it.effect("triage help describes diagnosis without offering to file an issue", () =>
+  Effect.gen(function* () {
+    yield* runCliWith(["triage", "--help"], { version: "0.0.0" });
+    const output = (yield* TestConsole.logLines).map(String).join("\n");
+    assert.include(output, "Investigate");
+    assert.notMatch(output, /file (a|an)|report (a|an)|GitHub/i);
+  }).pipe(Effect.provide(Layer.merge(CliTestLayer, Layer.fresh(TestConsole.layer)))),
+);
