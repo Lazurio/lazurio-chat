@@ -324,7 +324,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
+  children,
 }: {
+  children: ReactNode;
   isElectron: boolean;
 }) {
   return (
@@ -334,8 +336,11 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
-      <div className={cn(isElectron && "drag-region")}>
+      <div
+        className={cn(isElectron && "drag-region", children && "flex flex-wrap items-center gap-2")}
+      >
         <SidebarUtilityMenu />
+        {children}
       </div>
     </SidebarFooter>
   );
