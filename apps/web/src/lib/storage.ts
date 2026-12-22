@@ -107,8 +107,9 @@ export function createDeferredStorage<TValue>(
       resolvedStorage.removeItem(name);
     },
     flush: () => {
+      if (!writePending()) return false;
       debouncedSetItem.cancel();
-      return writePending();
+      return true;
     },
   };
 }
