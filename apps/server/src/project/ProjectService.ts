@@ -1,3 +1,4 @@
+import { folders, validFolders } from "../lazurio/folder.ts";
 import {
   CommandId,
   isListedThreadLineage,
@@ -640,7 +641,7 @@ export const make = Effect.gen(function* () {
           ),
         );
 
-  const create: ProjectService["Service"]["create"] = Effect.fn("ProjectService.create")(
+  const createInternal: ProjectService["Service"]["create"] = Effect.fn("ProjectService.create")(
     function* (input) {
       yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
       const workspaceRoot = yield* normalizeWorkspaceRoot({
@@ -678,6 +679,16 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  const refused = (projectId: ProjectId) =>
+    Effect.fail(
+      new ProjectInvalidError({
+        projectId,
+        detail: "The managed Folder determines the active project.",
+      }),
+    );
+  const create: ProjectService["Service"]["create"] = (input) =>
+    folders ? refused(input.projectId) : createInternal(input);
+
   const update: ProjectService["Service"]["update"] = Effect.fn("ProjectService.update")(
     function* (input) {
       const existing = yield* readRow(input.projectId);
@@ -685,6 +696,15 @@ export const make = Effect.gen(function* () {
         return yield* new ProjectNotFoundError({ projectId: input.projectId });
       }
       const previousRoot = existing.value.workspaceRoot;
+      if (
+        folders &&
+        (previousRoot !== folders.root ||
+          input.archived === true ||
+          (input.title !== undefined && input.title !== "Lazurio") ||
+          (input.workspaceRoot !== undefined && input.workspaceRoot !== previousRoot))
+      ) {
+        return yield* refused(input.projectId);
+      }
       if (input.workspaceRoot !== undefined && input.workspaceRoot !== previousRoot) {
         yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
       }
@@ -815,6 +835,41 @@ export const make = Effect.gen(function* () {
 
   const bootstrap: ProjectService["Service"]["bootstrap"] = Effect.fn("ProjectService.bootstrap")(
     function* (input) {
+      if (folders) {
+        if (
+          input.workspaceRoot !== folders.root ||
+          !(yield* validFolders(fileSystem, path, folders)) ||
+          input.title !== "Lazurio"
+        )
+          return yield* refused(input.projectId);
+        // Keep the original project IDs and transcripts. Repeated starts emit no changes.
+        const rows = yield* projects
+          .list()
+          .pipe(
+            Effect.mapError(
+              (cause) => new ProjectOperationError({ operation: "list-projects", cause }),
+            ),
+          );
+        const roots = rows.filter((row) => row.workspaceRoot === input.workspaceRoot);
+        if (roots.length > 1) return yield* refused(input.projectId);
+        for (const row of rows) {
+          const root = row === roots[0];
+          if (
+            row.workspaceRoot === folders.buddy ||
+            (root ? row.archivedAt === null && row.title === "Lazurio" : row.archivedAt !== null)
+          )
+            continue;
+          yield* commit({
+            type: "project.meta.update",
+            commandId: CommandId.make(input.commandId + ":" + row.projectId),
+            projectId: row.projectId,
+            archived: !root,
+            ...(root ? { title: "Lazurio" } : {}),
+          });
+        }
+        if (roots[0]) return { project: yield* readCommitted(roots[0].projectId), created: false };
+        return { project: yield* createInternal(input), created: true };
+      }
       const existing = yield* getByWorkspaceRoot(input.workspaceRoot);
       if (Option.isSome(existing)) return { project: existing.value, created: false };
       return { project: yield* create(input), created: true };
@@ -955,6 +1010,7 @@ export const make = Effect.gen(function* () {
   const deleteProject: ProjectService["Service"]["delete"] = Effect.fn("ProjectService.delete")(
     function* (input) {
       const { projectId } = input;
+      if (folders) return yield* refused(projectId);
       // Read deleted rows so retries replay receipts and other command ids fail as not found.
       const existing = yield* readRow(projectId, { includeDeleted: true });
       if (Option.isNone(existing)) {
@@ -1008,11 +1064,10 @@ export const make = Effect.gen(function* () {
     return yield* Effect.forEach(shells, enrichShell, { concurrency: 16 });
   });
 
-  const listRows = projects
-    .list()
-    .pipe(
-      Effect.mapError((cause) => new ProjectOperationError({ operation: "list-projects", cause })),
-    );
+  const listRows = projects.list().pipe(
+    Effect.map((rows) => rows.filter((row) => row.workspaceRoot !== folders?.buddy)),
+    Effect.mapError((cause) => new ProjectOperationError({ operation: "list-projects", cause })),
+  );
 
   const snapshot = Effect.gen(function* () {
     const rows = yield* listRows;

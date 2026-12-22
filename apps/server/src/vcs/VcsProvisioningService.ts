@@ -1,3 +1,5 @@
+import * as FileSystem from "effect/FileSystem";
+import { folders } from "../lazurio/folder.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -37,11 +39,21 @@ function resolveRequestedKind(
 
 /** @public */
 export const make = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
   const registry = yield* VcsDriverRegistry.VcsDriverRegistry;
 
   const initRepository: VcsProvisioningService["Service"]["initRepository"] = Effect.fn(
     "VcsProvisioningService.initRepository",
   )(function* (input) {
+    const resolved = folders
+      ? yield* fs.realPath(input.cwd).pipe(Effect.orElseSucceed(() => undefined))
+      : undefined;
+    if (folders && (!resolved || resolved === folders.root || resolved === folders.buddy))
+      return yield* new VcsUnsupportedOperationError({
+        operation: "VcsProvisioningService.initRepository",
+        kind: input.kind ?? "git",
+        detail: "Cannot initialize a repository at a managed root.",
+      });
     const kind = yield* resolveRequestedKind(input.kind);
     const driver = yield* registry.get(kind);
     return yield* driver.initRepository(input);

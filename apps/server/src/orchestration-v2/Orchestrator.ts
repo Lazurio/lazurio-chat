@@ -1,3 +1,4 @@
+import { folders, allowedWorkspace } from "../lazurio/folder.ts";
 import { graphemeSegmenter } from "../utils/graphemePrefix.ts";
 
 import type {
@@ -7006,6 +7007,40 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const checkWorkspace = Effect.fn("orchestrationV2.checkWorkspace")(function* (
+    command: OrchestrationV2ServerCommand,
+    thread: OrchestrationV2AppThread,
+  ) {
+    const row = yield* projects.get(thread.projectId).pipe(mapDispatchError(command));
+    if (!(yield* allowedWorkspace(fileSystem, Option.getOrUndefined(row), thread.worktreePath))) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Only the managed Folder can start work.",
+      });
+    }
+  });
+
+  // Check final events, including creations produced by delegation or a link.
+  const checkWorkspaces = Effect.fn("orchestrationV2.checkWorkspaces")(function* (
+    command: OrchestrationV2ServerCommand,
+    events: ReadonlyArray<OrchestrationV2DomainEvent>,
+  ) {
+    if (!folders) return;
+    const ids = new Set(threadsStartingWork(events));
+    for (const event of events) {
+      if (event.type === "thread.created" || event.type === "thread.metadata-updated") {
+        yield* checkWorkspace(command, event.payload);
+        if (event.type === "thread.created") ids.delete(event.threadId);
+        else ids.add(event.threadId);
+      }
+    }
+    for (const id of ids) {
+      const thread = yield* findThread(id);
+      if (thread) yield* checkWorkspace(command, thread);
+    }
+  });
+
   const refuseAboveRuntimeModeCeiling = Effect.fn(
     "orchestrationV2.dispatch.refuseAboveRuntimeModeCeiling",
   )(function* (
@@ -7060,6 +7095,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+    if (folders) yield* checkWorkspace(command, sourceProjection.thread);
     // Read under the source's lock; validate the modes copied here, not an earlier read.
     yield* refuseAboveDispatchModeLimit(command, command.sourceThreadId, sourceProjection.thread);
     if (sourceProjection.thread.deletedAt !== null) {
@@ -19062,6 +19098,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
 
     const plan = yield* dispatchOnce(command, cascadeIds, pendingRestartStop).pipe(
+      Effect.tap((planned) => checkWorkspaces(command, planned.events)),
       Effect.tap((planned) => refuseAboveRuntimeModeCeiling(command, planned.events)),
       Effect.filterOrFail(
         (planned) =>

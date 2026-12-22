@@ -1,3 +1,4 @@
+import { folders } from "../lazurio/folder.ts";
 import {
   CommandId,
   GitCommandError,
@@ -285,14 +286,16 @@ const make = Effect.gen(function* () {
     // A failed git check (say, a timeout on a busy machine) is not an answer; ask again next time.
     Exit.match({ onSuccess: () => Duration.infinity, onFailure: () => Duration.zero }),
   );
-  const scratchProbe = probe.pipe(
-    Effect.catchCause((cause) =>
-      Cause.hasInterrupts(cause)
-        ? Effect.interrupt
-        : Effect.succeed(Result.fail(new ScratchUnavailableError({ baseDir: config.baseDir }))),
-    ),
-    Effect.onInterrupt(() => invalidate),
-  );
+  const scratchProbe = folders
+    ? Effect.succeed(Result.fail(new ScratchUnavailableError({ baseDir: config.baseDir })))
+    : probe.pipe(
+        Effect.catchCause((cause) =>
+          Cause.hasInterrupts(cause)
+            ? Effect.interrupt
+            : Effect.succeed(Result.fail(new ScratchUnavailableError({ baseDir: config.baseDir }))),
+        ),
+        Effect.onInterrupt(() => invalidate),
+      );
   // A symlinked scratch folder lets the No project live at either the link or its target.
   const scratchProjectRoot = (root: string) =>
     fileSystem.realPath(root).pipe(

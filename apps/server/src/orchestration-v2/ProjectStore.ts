@@ -1,3 +1,4 @@
+import { folders } from "../lazurio/folder.ts";
 import {
   type ApplicationProjectEvent,
   IsoDateTime,
@@ -335,7 +336,11 @@ export const make = Effect.gen(function* () {
         ...(options?.workspaceRoots === undefined
           ? {}
           : { workspaceRoots: options.workspaceRoots }),
-      }).pipe(Effect.map((rows) => rows.map(toShell)));
+      }).pipe(
+        Effect.map((rows) =>
+          rows.filter((row) => row.workspaceRoot !== folders?.buddy).map(toShell),
+        ),
+      );
     }),
   });
 });

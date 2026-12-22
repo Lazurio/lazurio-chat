@@ -1,3 +1,4 @@
+import { folders, allowedWorkspace } from "../lazurio/folder.ts";
 import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
 import {
   classifyCodexManagedError,
@@ -967,6 +968,22 @@ export const layer: Layer.Layer<
         return;
       }
       captureStartingRun(run);
+      // Recovered turns may predate the Folder. Refuse before restoring a checkout or running setup.
+      if (folders) {
+        const row = yield* projects.get(projection.thread.projectId);
+        if (
+          !(yield* allowedWorkspace(
+            fileSystem,
+            Option.getOrUndefined(row),
+            projection.thread.worktreePath,
+          ))
+        ) {
+          return yield* new ProviderTurnStartError({
+            runId,
+            cause: "This thread is outside the managed Folder.",
+          });
+        }
+      }
       const rootNode = projection.nodes.find((candidate) => candidate.id === run.rootNodeId);
       const attempt = projection.attempts.find((candidate) => candidate.id === run.activeAttemptId);
       const providerThread = projection.providerThreads.find(
