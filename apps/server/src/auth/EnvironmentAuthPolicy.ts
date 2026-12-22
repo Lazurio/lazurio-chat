@@ -20,8 +20,9 @@ export class EnvironmentAuthPolicy extends Context.Service<
 
 /** The auth policy a server started with `config` runs under. */
 export function resolveServerAuthPolicy(
-  config: Pick<ServerConfig.ServerConfig["Service"], "mode" | "host">,
+  config: Pick<ServerConfig.ServerConfig["Service"], "mode" | "host" | "externalOrigin">,
 ): ServerAuthPolicy {
+  if (config.mode === "web" && config.externalOrigin !== undefined) return "remote-reachable";
   if (isRemoteReachableHost(config.host)) return "remote-reachable";
   return config.mode === "desktop" ? "desktop-managed-local" : "loopback-browser";
 }
@@ -41,6 +42,9 @@ export const make = Effect.gen(function* () {
 
   const descriptor: ServerAuthDescriptor = {
     policy,
+    ...(config.mode === "web" && config.externalOrigin !== undefined
+      ? { externalOrigin: config.externalOrigin }
+      : {}),
     bootstrapMethods,
     sessionMethods: ["browser-session-cookie", "bearer-access-token", "dpop-access-token"],
     serverUpdateScope: AuthEnvironmentMaintainScope,

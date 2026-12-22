@@ -135,6 +135,106 @@ describe("resolveInitialServerAuthGateState", () => {
     vi.restoreAllMocks();
   });
 
+  const origin = "https://t3code.workspace.example";
+  const gatewayAuth = {
+    ...LOOPBACK_AUTH,
+    policy: "remote-reachable",
+    externalOrigin: origin,
+  } as const;
+  const pairingUrl = origin + "/.lazurio/chat/pairing";
+  const answer = {
+    kind: "chat-pairing",
+    credential: "TEST23456789",
+    expiresAt: "2099-01-01T00:00:00.000Z",
+  };
+
+  function mockPairing(body: unknown, status = 200, url = pairingUrl) {
+    const response = Response.json(body, { status });
+    Object.defineProperty(response, "url", { value: url });
+    return vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+  }
+
+  it("pairs a fresh Lazurio web session once on the handed-off HTTPS origin", async () => {
+    const page = installTestBrowser(origin);
+    const pairing = mockPairing(answer);
+    const api = await installAuthApi({
+      session: sequence(unauthenticatedSession(gatewayAuth), authenticatedSession(gatewayAuth)),
+      browserSession: () => Effect.succeed(browserSession(["orchestration:read"])),
+    });
+    const { resolveInitialServerAuthGateState: enter } = await import("./environments/primary");
+
+    await expect(Promise.all([enter(), enter()])).resolves.toEqual([
+      { status: "authenticated" },
+      { status: "authenticated" },
+    ]);
+    expect(pairing).toHaveBeenCalledExactlyOnceWith(
+      pairingUrl,
+      expect.objectContaining({
+        mode: "same-origin",
+        credentials: "same-origin",
+        redirect: "error",
+        cache: "no-store",
+      }),
+    );
+    expect(api.calls.browserSession).toEqual([{ credential: answer.credential }]);
+    expect(api.calls.session).toBe(2);
+    expect(page.location.href).toBe(origin + "/");
+  });
+
+  it.each([
+    { status: 403, body: null },
+    { status: 409, body: { kind: "blocked" } },
+    { status: 200, body: { ...answer, expiresAt: "2000-01-01T00:00:00Z" } },
+    { status: 200, body: { ...answer, extra: true } },
+    { status: 200, body: answer, url: "https://other.example/.lazurio/chat/pairing" },
+  ])(
+    "leaves the gate closed on an invalid pairing response (%#)",
+    async ({ status, body, url }) => {
+      installTestBrowser(origin);
+      const pairing = mockPairing(body, status, url);
+      const api = await installAuthApi({ session: () => unauthenticatedSession(gatewayAuth) });
+      const { resolveInitialServerAuthGateState: enter } = await import("./environments/primary");
+      expect((await enter()).status).toBe("requires-auth");
+      expect(pairing).toHaveBeenCalledTimes(1);
+      expect(api.calls.browserSession).toEqual([]);
+    },
+  );
+
+  it.each(["http", "desktop", "configured", "unmanaged", "other origin"])(
+    "does not request web pairing for %s",
+    async (host) => {
+      const page = installTestBrowser(host === "http" ? "http://localhost/" : origin);
+      if (host === "configured") vi.stubEnv("VITE_HTTP_URL", "https://other.example");
+      if (host === "desktop") {
+        page.desktopBridge = {
+          getLocalEnvironmentBootstraps: () => [],
+        } as unknown as DesktopBridge;
+      }
+      const pairing = mockPairing(answer);
+      const auth =
+        host === "unmanaged"
+          ? LOOPBACK_AUTH
+          : {
+              ...gatewayAuth,
+              externalOrigin:
+                host === "other origin" ? "https://other.example" : page.location.origin,
+            };
+      await installAuthApi({ session: () => unauthenticatedSession(auth) });
+      const { resolveInitialServerAuthGateState: enter } = await import("./environments/primary");
+      expect((await enter()).status).toBe("requires-auth");
+      expect(pairing).not.toHaveBeenCalled();
+    },
+  );
+
+  it("skips pairing when the web session is already authenticated", async () => {
+    installTestBrowser(origin);
+    const pairing = mockPairing(answer);
+    await installAuthApi({ session: () => authenticatedSession(gatewayAuth) });
+    const { resolveInitialServerAuthGateState: enter } = await import("./environments/primary");
+    expect((await enter()).status).toBe("authenticated");
+    expect(pairing).not.toHaveBeenCalled();
+  });
+
   it("reuses an in-flight silent bootstrap attempt", async () => {
     const nextSession = sequence(
       unauthenticatedSession(DESKTOP_AUTH),

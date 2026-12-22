@@ -47,12 +47,31 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       ),
     );
 
+    it.effect("reports the managed HTTPS origin even when the web listener is local", () =>
+      Effect.gen(function* () {
+        const policy = yield* EnvironmentAuthPolicy.EnvironmentAuthPolicy;
+        const descriptor = yield* policy.getDescriptor();
+        expect(descriptor.policy).toBe("remote-reachable");
+        expect(descriptor.externalOrigin).toBe("https://t3code.workspace.example");
+        expect(descriptor.bootstrapMethods).toEqual(["one-time-token"]);
+      }).pipe(
+        Effect.provide(
+          layerEnvironmentAuthPolicy({
+            mode: "web",
+            host: "127.0.0.1",
+            externalOrigin: "https://t3code.workspace.example",
+          }),
+        ),
+      ),
+    );
+
     it.effect("uses loopback-browser policy for loopback web hosts", () =>
       Effect.gen(function* () {
         const policy = yield* EnvironmentAuthPolicy.EnvironmentAuthPolicy;
         const descriptor = yield* policy.getDescriptor();
 
         expect(descriptor.policy).toBe("loopback-browser");
+        expect(descriptor.externalOrigin).toBeUndefined();
         expect(descriptor.bootstrapMethods).toEqual(["one-time-token"]);
         expect(descriptor.serverUpdateScope).toBe("environment:maintain");
         expect(descriptor.sessionCookieName).toMatch(/^t3_session_3773_[a-f0-9]{12}$/);
