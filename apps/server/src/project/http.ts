@@ -1,5 +1,10 @@
+import { folders, canonicalDirectory } from "../lazurio/folder.ts";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import { ServerSettingsService } from "../serverSettings.ts";
 import {
   AuthOrchestrationReadScope,
+  AuthSettingsWriteScope,
   EnvironmentHttpApi,
   requiredScopesForProjectMutation,
 } from "@t3tools/contracts";
@@ -39,10 +44,42 @@ export const layer = HttpApiBuilder.group(
   "projects",
   Effect.fnUntraced(function* (handlers) {
     const projects = yield* ProjectService.ProjectService;
+    const settings = yield* ServerSettingsService;
+    const fs = yield* FileSystem.FileSystem;
     const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
     const projectClones = yield* ProjectCloneTracker.ProjectCloneTracker;
 
     return handlers
+      .handle(
+        "lazurioModel",
+        Effect.fn("environment.projects.lazurioModel")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          const session = yield* requireEnvironmentScope(AuthSettingsWriteScope);
+          const root = folders?.root;
+          if (
+            session.subject !== "cli" ||
+            root === undefined ||
+            !settings.lazurioModel ||
+            (args.payload !== null && args.payload.folder !== root) ||
+            !(yield* canonicalDirectory(fs, root))
+          ) {
+            return yield* failEnvironmentInvalidRequest("invalid_command");
+          }
+          const project = yield* startup
+            .enqueueCommand(projects.getByWorkspaceRoot(root))
+            .pipe(Effect.catch(failProjectMutation));
+          if (
+            Option.isNone(project) ||
+            project.value.archivedAt !== null ||
+            project.value.workspaceRoot !== root
+          ) {
+            return yield* failEnvironmentInvalidRequest("invalid_command");
+          }
+          return yield* settings
+            .lazurioModel(project.value.id, args.payload?.selection)
+            .pipe(Effect.catch(() => failEnvironmentInvalidRequest("invalid_command")));
+        }),
+      )
       .handle(
         "snapshot",
         Effect.fn("environment.projects.snapshot")(function* (args) {

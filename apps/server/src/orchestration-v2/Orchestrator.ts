@@ -7012,7 +7012,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     thread: OrchestrationV2AppThread,
   ) {
     const row = yield* projects.get(thread.projectId).pipe(mapDispatchError(command));
-    if (!(yield* allowedWorkspace(fileSystem, Option.getOrUndefined(row), thread.worktreePath))) {
+    if (
+      !(yield* allowedWorkspace(
+        fileSystem,
+        folders?.root,
+        Option.getOrUndefined(row),
+        thread.worktreePath,
+      ))
+    ) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
@@ -7029,6 +7036,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (!folders) return;
     const ids = new Set(threadsStartingWork(events));
     for (const event of events) {
+      if (
+        event.type === "run.created" &&
+        event.payload.workspacePreparation &&
+        event.payload.workspacePreparation.type !== "root"
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Cannot prepare a different Folder.",
+        });
+      }
       if (event.type === "thread.created" || event.type === "thread.metadata-updated") {
         yield* checkWorkspace(command, event.payload);
         if (event.type === "thread.created") ids.delete(event.threadId);
@@ -7037,7 +7055,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     for (const id of ids) {
       const thread = yield* findThread(id);
-      if (thread) yield* checkWorkspace(command, thread);
+      if (!thread)
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Cannot verify the thread workspace.",
+        });
+      yield* checkWorkspace(command, thread);
     }
   });
 

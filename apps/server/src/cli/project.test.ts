@@ -260,6 +260,29 @@ it.effect("renames and removes a project added through a symlink by its real fol
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
+it.effect(
+  "refuses offline project mutations and a model call against a different distribution",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped();
+      const config = yield* makeConfig(baseDir);
+      yield* fs.makeDirectory(NodePath.join(config.stateDir, "lazurio-managed"), {
+        recursive: true,
+      });
+      yield* Effect.flip(runCli(["project", "add", baseDir, "--base-dir", baseDir]));
+      assert.isFalse(yield* fs.exists(config.settingsPath));
+      const state = yield* makePersistedServerRuntimeState({
+        config: { host: "127.0.0.1", devUrl: undefined },
+        port: 3773,
+      });
+      yield* persistServerRuntimeState({ path: config.serverRuntimeStatePath, state });
+      const before = yield* fs.readDirectory(config.stateDir);
+      yield* Effect.flip(runCli(["lazurio", "model", "--base-dir", baseDir]));
+      assert.deepEqual(yield* fs.readDirectory(config.stateDir), before);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 it.effect("does not send a token to whatever took over a dead server's port", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

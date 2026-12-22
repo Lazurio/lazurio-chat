@@ -1,3 +1,4 @@
+import * as Hosting from "../lazurio/folder.ts";
 import { FetchHttpClient } from "effect/http";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -925,6 +926,112 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
           assert.isFalse(yield* fileSystem.exists(filePath(shared)));
         }
       }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("keeps history and admits new threads and forks only in the managed Folder", () =>
+    Effect.gen(function* () {
+      const projects = yield* ProjectService.ProjectService;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const buddy = yield* fs.makeTempDirectoryScoped();
+      const old = yield* fs.makeTempDirectoryScoped();
+      const projectId = ProjectId.make("managed-root");
+      const history = ProjectId.make("managed-history");
+      const hidden = ProjectId.make("managed-buddy");
+      for (const [id, workspaceRoot] of [
+        [projectId, root],
+        [history, old],
+        [hidden, buddy],
+      ] as const) {
+        yield* projects.create({
+          projectId: id,
+          workspaceRoot,
+          title: "Before",
+          commandId: CommandId.make("create-" + id),
+        });
+      }
+      const create = (id: ProjectId, key: string, worktreePath: string | null = null) =>
+        orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("thread-" + key),
+          createdBy: "user",
+          creationSource: "web",
+          threadId: ThreadId.make(key),
+          projectId: id,
+          title: key,
+          modelSelection,
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+          branch: null,
+          worktreePath,
+        });
+      yield* create(history, "older");
+      const oldThread = ThreadId.make("older");
+      const oldRun = yield* writeHtmlRenderRun({ threadId: oldThread, key: "older", ordinal: 1 });
+      const before = yield* projections.getThread(oldThread);
+      const mock = vi.spyOn(Hosting, "folders", "get").mockReturnValue({ root, buddy });
+      try {
+        for (const n of [1, 2]) {
+          const result = yield* projects.bootstrap({
+            workspaceRoot: root,
+            title: "Lazurio",
+            projectId: ProjectId.make("new-" + n),
+            commandId: CommandId.make("bootstrap-" + n),
+          });
+          assert.equal(result.project.id, projectId);
+          assert.equal(result.project.title, "Lazurio");
+          const visible = (yield* projects.snapshot).projects;
+          assert.isFalse(visible.some((p) => p.id === hidden));
+          assert.deepEqual(
+            visible.filter((p) => p.archivedAt === null).map((p) => p.id),
+            [projectId],
+          );
+        }
+        for (const id of [projectId, history, hidden]) {
+          yield* Effect.flip(
+            projects.update({
+              projectId: id,
+              commandId: CommandId.make("archive-" + id),
+              archived: id !== history,
+            }),
+          );
+          yield* Effect.flip(
+            projects.delete({
+              projectId: id,
+              commandId: CommandId.make("delete-" + id),
+              force: true,
+            }),
+          );
+        }
+        yield* Effect.flip(create(projectId, "outside", old));
+        yield* Effect.flip(create(history, "new-history"));
+        yield* Effect.flip(create(hidden, "new-buddy"));
+        const fork = (sourceThreadId: ThreadId, runId: RunId, key: string) =>
+          orchestrator.dispatch({
+            type: "thread.fork",
+            commandId: CommandId.make("fork-" + key),
+            sourceThreadId,
+            targetThreadId: ThreadId.make(key),
+            sourcePoint: { type: "run", runId },
+            createdBy: "user",
+            creationSource: "web",
+          });
+        yield* Effect.flip(fork(oldThread, oldRun.runId, "from-history"));
+        assert.deepEqual(yield* projections.getThread(oldThread), before);
+        assert.isNull(yield* projections.findThread(ThreadId.make("from-history")));
+        yield* create(projectId, "active");
+        const active = ThreadId.make("active");
+        const run = yield* writeHtmlRenderRun({ threadId: active, key: "active", ordinal: 1 });
+        yield* fork(active, run.runId, "child");
+        const child = yield* projections.getThread(ThreadId.make("child"));
+        assert.equal(child.projectId, projectId);
+        assert.isNull(child.worktreePath);
+      } finally {
+        mock.mockRestore();
+      }
+    }),
   );
 
   it.effect("waits for an in-flight thread update before planning deletion", () =>

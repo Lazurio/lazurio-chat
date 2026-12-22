@@ -1,4 +1,5 @@
-import { folders } from "./lazurio/folder.ts";
+import * as FileSystem from "effect/FileSystem";
+import { folders, managedMarker, validFolders } from "./lazurio/folder.ts";
 import {
   CommandId,
   DEFAULT_AUTOMATIC_GIT_FETCH_INTERVAL,
@@ -601,6 +602,13 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
           Effect.tap(() =>
             Effect.gen(function* () {
               if (!folders) return;
+              const fs = yield* FileSystem.FileSystem;
+              const path = yield* Path.Path;
+              if (!(yield* validFolders(fs, path, folders)))
+                return yield* Effect.fail("Invalid managed Folder.");
+              yield* fs.makeDirectory(managedMarker(path, serverConfig.stateDir), {
+                recursive: true,
+              });
               const projects = yield* ProjectService.ProjectService;
               yield* projects.bootstrap({
                 commandId: CommandId.make(yield* random.uuidV4()),

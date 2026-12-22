@@ -313,15 +313,17 @@ const make = Effect.gen(function* () {
       ? scratchProjectRoot(probed.success).pipe(Effect.asSome)
       : Effect.succeedNone;
   const scratchRoot = scratchProbe.pipe(Effect.flatMap(rootFromProbe));
-  const settledScratchRoot = probe.pipe(
-    // oxlint-disable-next-line t3code/no-unbounded-retry -- the scratch folder can appear at any time; backs off to a minute until the scope closes
-    Effect.retry({ schedule: settledProbeRetry }),
-    Effect.orElseSucceed(() =>
-      Result.fail(new ScratchUnavailableError({ baseDir: config.baseDir })),
-    ),
-    Effect.onInterrupt(() => invalidate),
-    Effect.flatMap(rootFromProbe),
-  );
+  const settledScratchRoot = folders
+    ? Effect.succeedNone
+    : probe.pipe(
+        // oxlint-disable-next-line t3code/no-unbounded-retry -- the scratch folder can appear at any time; backs off to a minute until the scope closes
+        Effect.retry({ schedule: settledProbeRetry }),
+        Effect.orElseSucceed(() =>
+          Result.fail(new ScratchUnavailableError({ baseDir: config.baseDir })),
+        ),
+        Effect.onInterrupt(() => invalidate),
+        Effect.flatMap(rootFromProbe),
+      );
 
   const makeScratchFolder = (folder: string) =>
     fileSystem
@@ -494,6 +496,11 @@ const make = Effect.gen(function* () {
   const createNamedProject: ManagedProjectFolders["Service"]["createNamedProject"] = Effect.fn(
     "ManagedProjectFolders.createNamedProject",
   )(function* (input) {
+    if (folders)
+      return yield* new NamedProjectCreateError({
+        workspaceRoot: namedProjectsRoot,
+        cause: "Cannot add a project in a managed Folder.",
+      });
     const workspaceRoot = yield* claimNamedFolder(input.name);
     const removeFolder = fileSystem
       .remove(workspaceRoot, { recursive: true })

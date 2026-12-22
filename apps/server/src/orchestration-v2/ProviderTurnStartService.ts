@@ -974,6 +974,7 @@ export const layer: Layer.Layer<
         if (
           !(yield* allowedWorkspace(
             fileSystem,
+            folders.root,
             Option.getOrUndefined(row),
             projection.thread.worktreePath,
           ))

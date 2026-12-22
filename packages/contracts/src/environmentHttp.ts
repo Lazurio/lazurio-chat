@@ -1,3 +1,4 @@
+import { ModelSelection } from "./modelSelection.ts";
 import {
   SpeechSynthesisProvider,
   SpeechSynthesisRequest,
@@ -870,7 +871,25 @@ class EnvironmentOrchestrationHttpApi extends HttpApiGroup.make("orchestration")
     }).middleware(EnvironmentAuthenticatedAuth),
   ) {}
 
+export const LazurioModelRequest = Schema.Struct({
+  folder: Schema.String,
+  selection: ModelSelection,
+});
+export const LazurioModelResponse = Schema.Struct({
+  version: Schema.Literal(1),
+  current: Schema.NullOr(ModelSelection),
+  lastManaged: Schema.NullOr(ModelSelection),
+});
+
 class EnvironmentProjectsHttpApi extends HttpApiGroup.make("projects")
+  .add(
+    HttpApiEndpoint.post("lazurioModel", "/api/projects/lazurio/model", {
+      headers: OptionalBearerHeaders,
+      payload: Schema.NullOr(LazurioModelRequest),
+      success: LazurioModelResponse,
+      error: EnvironmentProjectMutationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
   .add(
     HttpApiEndpoint.get("snapshot", "/api/projects", {
       headers: OptionalBearerHeaders,
