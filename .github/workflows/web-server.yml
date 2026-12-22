@@ -1,0 +1,44 @@
+name: Web and server
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: >-
+      github.repository == 'Lazurio/lazurio-chat' &&
+      github.repository_id == '1506094744' &&
+      github.event.repository.visibility == 'public' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: web-server-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.14.0'
+          package-manager-cache: false
+      - name: Install dependencies
+        run: |
+          npm install --global --ignore-scripts --no-audit --no-fund pnpm@12.26.0
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Test web startup and server access policy
+        run: |
+          pnpm --dir apps/web exec vp test run --project unit src/authBootstrap.test.ts src/branding.test.ts
+          pnpm --dir apps/server run test src/auth/EnvironmentAuthPolicy.test.ts src/cli/config.test.ts
+      - name: Build the server with its web client
+        run: |
+          pnpm exec vp run --filter t3 build
+          test -s apps/server/dist/bin.mjs
+          test -s apps/server/dist/client/index.html
