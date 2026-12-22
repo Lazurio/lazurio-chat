@@ -317,6 +317,13 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
 }
 
+// A phone can suspend the tab before the debounce fires and discard it without beforeunload.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") composerDebouncedStorage.flush();
+  });
+}
+
 export const PersistedComposerImageAttachment = Schema.Struct({
   id: Schema.String,
   name: Schema.String,

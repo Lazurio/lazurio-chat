@@ -667,6 +667,26 @@ describe("composerDraftStore context persistence", () => {
     const seedSettings = (uploader: DraftActions) =>
       uploader.setRuntimeMode(threadRef, "approval-required");
 
+    it("saves the last edit before a hidden tab can be discarded", async () => {
+      const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+      vi.stubGlobal("document", page);
+      const editor = (await openStore()).getState();
+      editor.setPrompt(threadRef, "last edit");
+      const write = vi.spyOn(sharedStorage, "setItem");
+      page.dispatchEvent(new Event("visibilitychange"));
+      expect(write).not.toHaveBeenCalled();
+
+      page.visibilityState = "hidden";
+      page.dispatchEvent(new Event("visibilitychange"));
+      expect(write).toHaveBeenCalledTimes(1);
+      const restored = (await openStore()).getState();
+      expect(restored.getComposerDraft(threadRef)?.prompt).toBe("last edit");
+      const other = scopeThreadRef(OTHER_TEST_ENVIRONMENT_ID, threadRef.threadId);
+      expect(restored.getComposerDraft(other)).toBeNull();
+      await vi.advanceTimersByTimeAsync(300);
+      expect(write).toHaveBeenCalledTimes(1);
+    });
+
     it("keeps the first image the other tab saved when this tab edits the prompt", async () => {
       const editor = await openEditorBeforeUpload(seedText);
       editor.setPrompt(threadRef, "edited draft");
@@ -1971,6 +1991,19 @@ describe("createDeferredStorage", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("keeps the scheduled write when an early flush cannot serialize yet", () => {
+    const base = createMockStorage();
+    const storage = createDeferredStorage(
+      base,
+      vi.fn<(value: string) => string | null>(serialize).mockReturnValueOnce(null),
+    );
+    storage.setItem("key", "draft");
+    expect(storage.flush()).toBe(false);
+    expect(base.setItem).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(base.setItem).toHaveBeenCalledWith("key", "s:draft");
   });
 
   it("flush serializes and writes the pending value immediately", () => {
