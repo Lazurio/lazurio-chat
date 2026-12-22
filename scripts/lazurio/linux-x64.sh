@@ -4,10 +4,13 @@ set -euo pipefail
 version=${1:?expected a stable version}
 [[ $version =~ ^0\.1\.17-lazurio\.[1-9][0-9]*$ ]]
 [[ $(uname -sm) == 'Linux x86_64' ]]
+umask 022
 export PATH="$PWD/node_modules/.bin:$PATH"
 export NODE_LICENSE=${NODE_LICENSE:-"$(dirname "$(command -v node)")/../LICENSE"}
 test -s "$NODE_LICENSE"
 test ! -e release-cli
+test ! -e apps/server/dist-exe
+test ! -e apps/server/dist/resource-monitor
 node scripts/update-release-package-versions.ts "$version"
 vp run --filter t3 build
 node apps/server/scripts/cli.ts build-exe
