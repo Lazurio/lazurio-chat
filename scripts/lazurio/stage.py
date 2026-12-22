@@ -45,6 +45,8 @@ def stage(name, version, modules):
 
 # The archive script also requests the exact platform package for fff.
 for name, spec in json.loads(Path("package.json").read_text())["dependencies"].items():
+    if name == "@cursor/sdk":
+        continue
     stage(name, server.get(name, {}).get("version", spec), root / "apps/server/node_modules")
 
 shutil.copyfile(root / "LICENSE", "LICENSE")

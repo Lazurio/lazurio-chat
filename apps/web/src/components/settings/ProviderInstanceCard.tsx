@@ -50,7 +50,7 @@ import { SecretSourceInput, type SecretSource } from "./SecretSourceInput";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Switch } from "../ui/switch";
 import { ManagedControl, ManagedNotice } from "../ManagedPolicy";
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { isDriverBundled, managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
 import { disallowedProviderMessage, isManagedDriverAllowed } from "@t3tools/contracts";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import type {
@@ -1307,6 +1307,7 @@ export function ProviderInstanceCard({
               checked={enabled}
               disabled={
                 instance.driver === "grok" ||
+                !isDriverBundled(instance.driver) ||
                 readOnly ||
                 (projectOverride !== undefined && !canWriteSettings)
               }

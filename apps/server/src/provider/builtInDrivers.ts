@@ -16,6 +16,10 @@ import type {
 } from "@t3tools/provider-core/server/driver";
 import { KiroDriver, type KiroDriverEnv } from "@t3tools/provider-kiro/server";
 
+declare const __LAZURIO_LINUX_X64__: boolean;
+const cursorDrivers =
+  typeof __LAZURIO_LINUX_X64__ !== "undefined" && __LAZURIO_LINUX_X64__ ? [] : [CursorDriver];
+
 export type BuiltInDriversEnv =
   | AcpRegistryDriverEnv
   | AntigravityDriverEnv
@@ -31,7 +35,7 @@ export type BuiltInDriversEnv =
 export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv>> = [
   CodexDriver,
   ClaudeDriver,
-  CursorDriver,
+  ...cursorDrivers,
   FxDriver,
   OpenCodeDriver,
   AntigravityDriver,
@@ -60,5 +64,5 @@ export const BUILT_IN_USAGE_DRIVERS: ReadonlyArray<
   OpenCodeDriver,
   MuseDriver,
   AntigravityDriver,
-  CursorDriver,
+  ...cursorDrivers,
 ];

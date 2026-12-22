@@ -1,4 +1,9 @@
-import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@t3tools/contracts";
+import {
+  isManagedDriverAllowed,
+  type EnvironmentId,
+  type ManagedPolicySummary,
+  type ProviderDriverKind,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { mSource, msg } from "gt-react";
@@ -26,6 +31,20 @@ export function useManagedPolicy(
   return useAtomValue(
     environmentId == null ? EMPTY_MANAGED_POLICY_ATOM : managedPolicyAtomFamily(environmentId),
   );
+}
+
+export const isDriverBundled = (driver: ProviderDriverKind) =>
+  driver !== "cursor" || import.meta.env.VITE_LAZURIO_LINUX_X64 !== "1";
+
+export function isProviderOffered(
+  policy: ManagedPolicySummary | undefined,
+  driver: ProviderDriverKind,
+) {
+  return isDriverBundled(driver) && isManagedDriverAllowed(policy, driver);
+}
+
+export function canOfferProviders(policy: ManagedPolicySummary | undefined) {
+  return policy?.limits?.providers?.allowedDrivers?.some(isDriverBundled) ?? true;
 }
 
 export function usePrimaryManagedPolicy(): ManagedPolicySummary | undefined {

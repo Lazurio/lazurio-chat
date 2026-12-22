@@ -24,7 +24,6 @@ import {
   AuthTerminalOperateScope,
   CommandId,
   AuthOrchestrationOperateScope,
-  isManagedDriverAllowed,
   ProviderDriverKind,
   ThreadId,
   withProviderUsageAccess,
@@ -93,6 +92,7 @@ import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/e
 import {
   managedInstanceLocks,
   managedTelemetryOffMessage,
+  isProviderOffered,
   useManagedPolicy,
 } from "../../state/managedPolicy";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -556,7 +556,7 @@ function useWelcomeAgents(environmentId: EnvironmentId) {
     providers,
     serverConfig,
     ...groupWelcomeAgents(providers, serverConfig?.settings, agentName, (provider) =>
-      isManagedDriverAllowed(managedPolicy, provider.driver),
+      isProviderOffered(managedPolicy, provider.driver),
     ),
   };
 }
@@ -606,7 +606,7 @@ function AgentsSection({
     setMoreOpen(true);
   }
   const showMore = moreOpen ?? false;
-  const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
+  const acpAllowed = isProviderOffered(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
   const settings = serverConfig?.settings;
   const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, settings);
   const setupModeLocked = (provider: ServerProvider) =>

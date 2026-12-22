@@ -315,7 +315,7 @@ import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCita
 import { Button } from "../ui/button";
 import { closeOpenPopups } from "../ui/open-popups";
 import { Spinner } from "../ui/spinner";
-import { useManagedPolicy } from "../../state/managedPolicy";
+import { canOfferProviders, useManagedPolicy } from "../../state/managedPolicy";
 import { hasProviderSetup } from "./ProviderStatusBanner";
 import { type AppModelOption, getAppModelOptionsForInstance } from "../../modelSelection";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
@@ -1269,8 +1269,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // from caching the mode options, and the footer then re-renders on every keystroke.
   const managedPolicy = useManagedPolicy(environmentId);
   // Same gate as Settings: a policy that allows no provider leaves nothing to add.
-  const canAddProvider =
-    canManageProviders && managedPolicy?.limits?.providers?.allowedDrivers?.length !== 0;
+  const canAddProvider = canManageProviders && canOfferProviders(managedPolicy);
   const runtimeModeLimitsFor = runtimeModeLimitsTarget(
     environmentId,
     draftRuntimeModeLimitsInstance(selectedProviderEntry?.instanceId, multipleModelSelections),
