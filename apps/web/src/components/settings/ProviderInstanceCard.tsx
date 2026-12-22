@@ -50,7 +50,7 @@ import { SecretSourceInput, type SecretSource } from "./SecretSourceInput";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Switch } from "../ui/switch";
 import { ManagedControl, ManagedNotice } from "../ManagedPolicy";
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { managedInstanceLocks, useProviderAvailability } from "../../state/managedPolicy";
 import { disallowedProviderMessage, isManagedDriverAllowed } from "@t3tools/contracts";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import type {
@@ -933,7 +933,7 @@ export function ProviderInstanceCard({
   const displayName =
     instance.displayName?.trim() || driverOption?.label || String(instance.driver);
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
-  const managedPolicy = useManagedPolicy(environmentId);
+  const { managedPolicy, isRegistered } = useProviderAvailability(environmentId);
   const instanceLocks = managedInstanceLocks(managedPolicy, instance.driver, m);
   const managedDriverReason = isManagedDriverAllowed(managedPolicy, instance.driver)
     ? undefined
@@ -1307,6 +1307,7 @@ export function ProviderInstanceCard({
               checked={enabled}
               disabled={
                 instance.driver === "grok" ||
+                !isRegistered(instance.driver) ||
                 readOnly ||
                 (projectOverride !== undefined && !canWriteSettings)
               }

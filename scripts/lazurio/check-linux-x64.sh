@@ -30,6 +30,10 @@ for file in LICENSE.node client/third-party-licenses.json lib/libatomic.so.1.LIC
   node_modules/@transcribe-cpp/linux-x64-cpu-vulkan/libtranscribe.so; do
   test -s "$runtime/$file"
 done
+if compgen -G "$runtime/node_modules/@cursor/sdk*" > /dev/null; then
+  echo "Unexpected Cursor SDK in archive" >&2
+  exit 1
+fi
 exe="$runtime/t3"
 test "$("$exe" --version)" = "t3 v$version"
 echo "$version" > "$runtime/.install-complete"

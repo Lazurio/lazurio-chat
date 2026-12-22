@@ -234,6 +234,7 @@ import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErr
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
 import * as SecretCheck from "./secrets/SecretCheck.ts";
 import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
+import { BUILT_IN_DRIVERS } from "./provider/builtInDrivers.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
@@ -2371,6 +2372,7 @@ export const layerServerConfigWsRpc = (options: {
           keybindings: keybindingsConfig.keybindings,
           issues: keybindingsConfig.issues,
           providers,
+          providerDrivers: BUILT_IN_DRIVERS.map((driver) => driver.driverKind),
           ...discovery,
           observability: {
             logsDirectoryPath: config.logsDir,

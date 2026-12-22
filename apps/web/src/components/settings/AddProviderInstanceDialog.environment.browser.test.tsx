@@ -1,4 +1,11 @@
-import { EnvironmentId, ProviderDriverKind, type AcpRegistrySearchAgent } from "@t3tools/contracts";
+import { RegistryContext } from "@effect/atom-react";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  type AcpRegistrySearchAgent,
+  type ServerConfig,
+} from "@t3tools/contracts";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -86,6 +93,7 @@ vi.mock(import("./ProviderWizardAuthenticationStep"), async (original) => ({
   ),
 }));
 
+import { serverEnvironment } from "../../state/server";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
 
 const remoteEnvironmentId = EnvironmentId.make("remote-device");
@@ -135,6 +143,87 @@ function setup() {
 }
 
 describe("AddProviderInstanceDialog environment routing", () => {
+  it("resets the selected driver when switching between servers with different registries", async () => {
+    setup();
+    const codex = ProviderDriverKind.make("codex");
+    const cursor = ProviderDriverKind.make("cursor");
+    const regular = EnvironmentId.make("regular");
+    const config = Atom.family((id: EnvironmentId) =>
+      Atom.make({
+        providerDrivers: id === regular ? [cursor] : [codex],
+      } as unknown as ServerConfig),
+    );
+    using _config = vi
+      .spyOn(serverEnvironment, "configValueAtom")
+      .mockImplementation((id) => config(id!));
+    const onRegular = (
+      <AddProviderInstanceDialog
+        open
+        environmentId={regular}
+        environmentLabel="Regular"
+        onOpenChange={actions.onOpenChange}
+      />
+    );
+    await using screen = await render(onRegular);
+    expect(document.body.textContent).toContain("Grok Build");
+    expect(document.body.textContent).not.toContain("Sign in to Codex");
+    await screen.rerender(dialog());
+    expect(document.body.textContent).not.toContain("Grok Build");
+    expect(document.body.textContent).toContain("Sign in to Codex");
+    await screen.rerender(onRegular);
+    expect(document.body.textContent).toContain("Grok Build");
+    expect(document.body.textContent).not.toContain("Sign in to Codex");
+  });
+
+  it.each(["cursor", "none", "policy"])(
+    "closes the draft when the same environment withdraws the selected driver (%s)",
+    async (change) => {
+      setup();
+      using stack = new DisposableStack();
+      const registry = stack.adopt(AtomRegistry.make(), (value) => value.dispose());
+      const drivers = (...kinds: string[]) =>
+        ({
+          providerDrivers: kinds.map((kind) => ProviderDriverKind.make(kind)),
+        }) as unknown as ServerConfig;
+      const config = Atom.make(drivers("codex", "cursor")).pipe(Atom.keepAlive);
+      using _config = vi.spyOn(serverEnvironment, "configValueAtom").mockReturnValue(config);
+      const wizard = <RegistryContext value={registry}>{dialog()}</RegistryContext>;
+      await using screen = await render(wizard);
+      await click("Configure manually");
+      await type("#add-provider-label", "Private Codex draft");
+      const updated: ServerConfig =
+        change === "policy"
+          ? {
+              ...drivers("codex", "cursor"),
+              managedPolicy: {
+                organization: "Example",
+                lockedSettings: [],
+                limits: { providers: { allowedDrivers: [ProviderDriverKind.make("cursor")] } },
+              },
+            }
+          : change === "none"
+            ? drivers()
+            : drivers("cursor");
+      await act(async () => registry.set(config, updated));
+      expect(actions.onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+      expect(settingsHooks.mutate).not.toHaveBeenCalled();
+
+      // The parent unmounts on close. Reopen when a driver is available again.
+      await screen.rerender(null);
+      if (change === "none") registry.set(config, drivers("codex"));
+      await screen.rerender(wizard);
+      expect(document.body.textContent).toContain(
+        change === "none" ? "Sign in to Codex" : "Grok Build",
+      );
+      await click(change === "none" ? "Configure manually" : "Next");
+      expect(input("#add-provider-label").value).not.toBe("Private Codex draft");
+      await click("Back");
+      await click("Cancel");
+      expect(actions.onOpenChange).toHaveBeenCalledTimes(2);
+      expect(actions.onOpenChange).toHaveBeenLastCalledWith(false);
+    },
+  );
+
   it("chooses an unused identity for another account without replacing configured instances", async () => {
     setup();
     settingsHooks.read.mockReturnValue({

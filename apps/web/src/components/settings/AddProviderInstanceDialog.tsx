@@ -4,7 +4,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import {
@@ -21,7 +21,6 @@ import {
   type EnvironmentId,
   type ProviderInstanceConfig,
   type ProviderInstanceEnvironmentVariable,
-  isManagedDriverAllowed,
 } from "@t3tools/contracts";
 
 import {
@@ -31,7 +30,7 @@ import {
 
 import { cn } from "../../lib/utils";
 import { normalizeProviderAccentColor } from "../../providerInstances";
-import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
+import { managedInstanceLocks, useProviderAvailability } from "../../state/managedPolicy";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
 import { Dialog } from "../ui/dialog";
@@ -156,7 +155,12 @@ interface AddProviderInstanceDialogProps {
   readonly offerChatGptAccount?: boolean;
 }
 
-export function AddProviderInstanceDialog({
+export function AddProviderInstanceDialog(props: AddProviderInstanceDialogProps) {
+  // A draft account and its selected driver belong to one environment.
+  return <ProviderWizard key={props.environmentId} {...props} />;
+}
+
+function ProviderWizard({
   open,
   environmentId,
   environmentLabel,
@@ -175,14 +179,12 @@ export function AddProviderInstanceDialog({
   const [wizardStep, setWizardStep] = useState(0);
   const [addingChatGptAccount, setAddingChatGptAccount] = useState(false);
   // Drivers the administrator's policy leaves out are not offered at all.
-  const managedPolicy = useManagedPolicy(environmentId);
+  const { managedPolicy, isOffered } = useProviderAvailability(environmentId);
   const featuredDriverOptions = FEATURED_DRIVER_OPTIONS.filter((option) =>
-    isManagedDriverAllowed(managedPolicy, option.driverKind),
+    isOffered(option.driverKind),
   );
-  const moreDriverOptions = MORE_DRIVER_OPTIONS.filter((option) =>
-    isManagedDriverAllowed(managedPolicy, option.driverKind),
-  );
-  const acpRegistryAllowed = isManagedDriverAllowed(managedPolicy, ACP_REGISTRY_DRIVER_KIND);
+  const moreDriverOptions = MORE_DRIVER_OPTIONS.filter((option) => isOffered(option.driverKind));
+  const acpRegistryAllowed = isOffered(ACP_REGISTRY_DRIVER_KIND);
   const [driver, setDriver] = useState<ProviderDriverKind>(
     () =>
       (featuredDriverOptions[0] ?? moreDriverOptions[0])?.driverKind ??
@@ -446,6 +448,13 @@ export function AddProviderInstanceDialog({
     if (isAcpRegistry) void handleSave();
     else navigateToStep(wizardStep + 1);
   };
+
+  const driverOffered = isOffered(driver);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A server update can remove the dialog without a close event. Notify its owner to discard the draft.
+  useEffect(() => {
+    if (open && !driverOffered) onOpenChange(false);
+  }, [open, driverOffered, onOpenChange]);
+  if (!driverOffered) return null;
 
   if (addingChatGptAccount) {
     return (

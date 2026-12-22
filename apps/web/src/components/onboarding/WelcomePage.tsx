@@ -24,7 +24,6 @@ import {
   AuthTerminalOperateScope,
   CommandId,
   AuthOrchestrationOperateScope,
-  isManagedDriverAllowed,
   ProviderDriverKind,
   ThreadId,
   withProviderUsageAccess,
@@ -93,6 +92,7 @@ import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../../state/e
 import {
   managedInstanceLocks,
   managedTelemetryOffMessage,
+  useProviderAvailability,
   useManagedPolicy,
 } from "../../state/managedPolicy";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -551,12 +551,13 @@ function terminalCommandFor(provider: ServerProvider, serverConfig: WelcomeServe
 function useWelcomeAgents(environmentId: EnvironmentId) {
   const providers = useAtomValue(environmentProvidersIgnoringCheckedAtAtom(environmentId));
   const serverConfig = useAtomValue(welcomeServerConfigAtom(environmentId));
-  const managedPolicy = serverConfig?.managedPolicy;
+  const { isOffered } = useProviderAvailability(environmentId);
   return {
+    acpAllowed: isOffered(ACP_REGISTRY_DRIVER_KIND),
     providers,
     serverConfig,
     ...groupWelcomeAgents(providers, serverConfig?.settings, agentName, (provider) =>
-      isManagedDriverAllowed(managedPolicy, provider.driver),
+      isOffered(provider.driver),
     ),
   };
 }
@@ -580,7 +581,7 @@ function AgentsSection({
   // The project scan only reads agents that are on, so turning one on can find more history.
   readonly onImportSourceEnabled: () => void;
 }) {
-  const { serverConfig, checking, readyCount, firstClass, found, available } =
+  const { serverConfig, checking, readyCount, firstClass, found, available, acpAllowed } =
     useWelcomeAgents(environmentId);
   const gt = useGT();
   const m = useMessages();
@@ -606,7 +607,6 @@ function AgentsSection({
     setMoreOpen(true);
   }
   const showMore = moreOpen ?? false;
-  const acpAllowed = isManagedDriverAllowed(serverConfig?.managedPolicy, ACP_REGISTRY_DRIVER_KIND);
   const settings = serverConfig?.settings;
   const stateOf = (provider: ServerProvider) => welcomeAgentState(provider, settings);
   const setupModeLocked = (provider: ServerProvider) =>

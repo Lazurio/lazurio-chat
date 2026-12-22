@@ -4332,6 +4332,11 @@ it.effect(
       if (decodedCompactBootstrap.type !== "compactSnapshot") {
         return yield* Effect.die("Expected compactSnapshot after wire round-trip");
       }
+      // Registration is independent of the three instances in this snapshot.
+      assert.include(
+        decodedCompactBootstrap.config.providerDrivers ?? [],
+        ProviderDriverKind.make("acpRegistry"),
+      );
       assert.deepEqual(decodedCompactBootstrap.config.keybindings, []);
       assert.equal(decodedCompactBootstrap.config.keybindingsOverridesOnly, true);
       assert.equal(

@@ -1,4 +1,10 @@
-import type { EnvironmentId, ManagedPolicySummary, ProviderDriverKind } from "@t3tools/contracts";
+import {
+  isManagedDriverAllowed,
+  type EnvironmentId,
+  type ManagedPolicySummary,
+  type ProviderDriverKind,
+} from "@t3tools/contracts";
+import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { mSource, msg } from "gt-react";
@@ -26,6 +32,30 @@ export function useManagedPolicy(
   return useAtomValue(
     environmentId == null ? EMPTY_MANAGED_POLICY_ATOM : managedPolicyAtomFamily(environmentId),
   );
+}
+
+// A saved instance can outlive its driver. Neither its presence nor its health describes the build.
+export function providerAvailability(
+  registered: readonly ProviderDriverKind[] | undefined,
+  managedPolicy: ManagedPolicySummary | undefined,
+) {
+  const isRegistered = (driver: ProviderDriverKind) => registered?.includes(driver) ?? true;
+  const isOffered = (driver: ProviderDriverKind) =>
+    isRegistered(driver) && isManagedDriverAllowed(managedPolicy, driver);
+  return {
+    managedPolicy,
+    isRegistered,
+    isOffered,
+    canOfferProviders: providerClients.definitions.some(({ driverKind }) => isOffered(driverKind)),
+  };
+}
+
+export function useProviderAvailability(environmentId: EnvironmentId | undefined) {
+  const registered = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId ?? null),
+    (config) => config?.providerDrivers,
+  );
+  return providerAvailability(registered, useManagedPolicy(environmentId));
 }
 
 export function usePrimaryManagedPolicy(): ManagedPolicySummary | undefined {

@@ -1,7 +1,7 @@
 import { ProviderDriverKind, type ManagedPolicySummary } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { managedInstanceLocks } from "./managedPolicy";
+import { managedInstanceLocks, providerAvailability } from "./managedPolicy";
 
 const codex = ProviderDriverKind.make("codex");
 
@@ -24,4 +24,20 @@ describe("managedInstanceLocks", () => {
     expect(locks && [...locks.environmentNames]).toEqual(["OPENAI_BASE_URL", "HTTPS_PROXY"]);
     expect(locks?.reason).toBe("Managed by Example Corp.");
   });
+});
+
+it("intersects the selected server registry with policy without adding a fallback", () => {
+  const cursor = ProviderDriverKind.make("cursor");
+  const onlyCursor = { ...policy, limits: { providers: { allowedDrivers: [cursor] as const } } };
+  const beta = providerAvailability([codex], onlyCursor);
+  expect(beta.isOffered(cursor)).toBe(false);
+  expect(beta.isOffered(codex)).toBe(false);
+  expect(beta.canOfferProviders).toBe(false);
+  expect(
+    providerAvailability([ProviderDriverKind.make("unknown")], undefined).canOfferProviders,
+  ).toBe(false);
+  expect(providerAvailability([codex], undefined).isOffered(cursor)).toBe(false);
+  expect(providerAvailability([codex, cursor], onlyCursor).isOffered(cursor)).toBe(true);
+  expect(providerAvailability(undefined, onlyCursor).isOffered(cursor)).toBe(true);
+  expect(providerAvailability(undefined, onlyCursor).isOffered(codex)).toBe(false);
 });

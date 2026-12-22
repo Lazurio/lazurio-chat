@@ -10,7 +10,7 @@ bash scripts/lazurio/check-linux-x64.sh 0.1.17-lazurio.1
 
 This example version is a test input. The output under `release-cli/` is unsigned. The inner directory and executable retain the installer protocol. The check runs the packaged CLI with a temporary home, isolated network and recording substitutes for systemd. It does not test a real restart. Keep managed updates off and use only the selected distribution's data root. A sensitive policy with `limits.sessionApprovals` currently fails validation.
 
-The optional archive flag uses the installed Linux dependencies from the lockfile instead of resolving ranges again. It rejects conflicting versions when flattening. Revisit this adapter when upstream supports locked staging. Keep the license notices and review redistribution rights, including the Cursor SDK terms, before distribution.
+The optional archive flag uses the installed Linux dependencies from the lockfile instead of resolving ranges again. It rejects conflicting versions when flattening. Revisit this adapter when upstream supports locked staging. This package omits the Cursor SDK and its exclusive dependencies pending redistribution clearance. It does not offer Grok Build. Saved instances remain unavailable for existing threads. Keep the license notices and review redistribution rights before distribution.
 
 ## Release proposal only
 
