@@ -5,18 +5,22 @@ on:
     inputs:
       version: {type: string, required: true}
       source_sha: {type: string, required: true}
+      upstream_tag: {type: string, required: true}
+      upstream_sha: {type: string, required: true}
 
 permissions:
   contents: read
 concurrency: lazurio-chat-release
+# The reviewer reads the first run step's environment from the verify job log.
 env:
   VERSION: ${{ inputs.version }}
-  TAG: chat-v${{ inputs.version }}
-  ASSET: lazurio-chat-${{ inputs.version }}-linux-x64.tar.gz
-  GH_REPO: Lazurio/lazurio-chat
+  SOURCE_SHA: ${{ inputs.source_sha }}
+  UPSTREAM_TAG: ${{ inputs.upstream_tag }}
+  UPSTREAM_SHA: ${{ inputs.upstream_sha }}
 
 jobs:
-  build:
+  verify:
+    name: Verify source and version
     if: >-
       false &&
       github.repository == 'Lazurio/lazurio-chat' &&
@@ -24,100 +28,169 @@ jobs:
       github.event.repository.visibility == 'public' &&
       github.ref == 'refs/heads/main' && inputs.source_sha == github.sha
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
+      - name: Match the dispatch to the reviewed source record
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^0\.1\.17-lazurio\.[1-9][0-9]*$ ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$SOURCE_SHA" = "$GITHUB_SHA"
+          test "$UPSTREAM_TAG" = v0.1.17
+          test "$UPSTREAM_SHA" = 7d83e0cad934e53da313b1e4e410695d9706669d
+      - &check_source
+        name: Require current main, stable upstream and a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW_REF" = 'Lazurio/lazurio-chat/.github/workflows/lazurio-release.yml@refs/heads/main'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$SOURCE_SHA"
+          test "$(gh api "repos/pingdotgg/t3code/releases/tags/$UPSTREAM_TAG" \
+            --jq 'select(.draft == false and .prerelease == false) | .tag_name')" = "$UPSTREAM_TAG"
+          git init --bare "$RUNNER_TEMP/upstream"
+          git -C "$RUNNER_TEMP/upstream" fetch --no-tags --depth=1 --filter=tree:0 \
+            https://github.com/pingdotgg/t3code.git "refs/tags/$UPSTREAM_TAG"
+          test "$(git -C "$RUNNER_TEMP/upstream" rev-parse 'FETCH_HEAD^{commit}')" = "$UPSTREAM_SHA"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > prior
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> prior
+          while read -r previous; do
+            [[ "$previous" =~ ^chat-v[0-9]+\.[0-9]+\.[0-9]+-lazurio\.[1-9][0-9]*$ ]]
+            test "$previous" != "chat-v$VERSION"
+            printf '%s\n' "$previous" "chat-v$VERSION" | sort -VC
+          done < prior
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Require the reviewed source and upstream base
+      - name: Verify ancestry in the project history
         run: |
-          [[ "$VERSION" =~ ^0\.1\.17-lazurio\.[1-9][0-9]*$ ]]
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
-          git merge-base --is-ancestor 7d83e0cad934e53da313b1e4e410695d9706669d HEAD
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git merge-base --is-ancestor "$UPSTREAM_SHA" "$SOURCE_SHA"
+
+  build:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env: &package
+      ASSET: lazurio-chat-${{ inputs.version }}-linux-x64.tar.gz
+      TAG: chat-v${{ inputs.version }}
+      GH_REPO: Lazurio/lazurio-chat
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.tested.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '26.14.0'
           package-manager-cache: false
       - name: Build and verify the runtime
+        id: tested
+        shell: bash
         run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           sudo apt-get update
           sudo apt-get install -y bubblewrap patchelf python3-yaml
           npm install --global --ignore-scripts --no-audit --no-fund pnpm@12.26.0
           pnpm install --frozen-lockfile --ignore-scripts
           bash scripts/lazurio/linux-x64.sh "$VERSION"
+          digest=$(sha256sum "release-cli/$ASSET" | cut -d' ' -f1)
           bash scripts/lazurio/check-linux-x64.sh "$VERSION"
           node scripts/smoke-cli-archive.ts --archive "release-cli/$ASSET" --expect-version "$VERSION"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+          cd release-cli
+          printf '%s  %s\n' "$digest" "$ASSET" | cmp - SHA256SUMS
+          sha256sum --check SHA256SUMS
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          printf '%s %s %s bytes %s\n' "$SOURCE_SHA" "$ASSET" "$(stat -c %s "$ASSET")" "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: linux-x64
-          path: release-cli/
+          path: release-cli/${{ env.ASSET }}
           if-no-files-found: error
 
-  attest:
-    needs: build
+  publish:
+    needs: [verify, build]
     runs-on: ubuntu-24.04
-    environment: lazurio-chat-provenance
+    timeout-minutes: 45
+    environment: lazurio-chat-release
+    env: *package
     permissions:
       contents: read
       attestations: write
       id-token: write
     steps:
+      - name: Require protected release configuration
+        env:
+          RELEASE_CONTROL: ${{ vars.LAZURIO_CHAT_RELEASE_CONTROL }}
+          APP_ID: ${{ vars.LAZURIO_RELEASE_APP_ID }}
+          APP_KEY_PRESENT: ${{ secrets.LAZURIO_RELEASE_APP_PRIVATE_KEY != '' }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+        run: |
+          test "$RELEASE_CONTROL" = reviewed-v1
+          [[ "$APP_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$APP_KEY_PRESENT" = true
+          [[ "$ARTIFACT" =~ ^[1-9][0-9]*$ ]]
+      - *check_source
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          name: linux-x64
-      - name: Check approved commit and exact subject
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: release-cli
+      - name: Match the only archive to the tested digest
+        working-directory: release-cli
         env:
-          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
-          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          sha256sum "$ASSET" | cmp - SHA256SUMS
+          set -euo pipefail
+          shopt -s dotglob nullglob
+          files=(*)
+          test "${#files[@]}" = 1
+          test "${files[0]}" = "$ASSET"
+          test -s "$ASSET"
+          test -f "$ASSET"
+          test ! -L "$ASSET"
+          [[ "$TESTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$TESTED_SHA256" "$ASSET" > SHA256SUMS
+          sha256sum --check SHA256SUMS
       - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a
         with:
-          subject-path: ${{ env.ASSET }}
-
-  publish:
-    needs: attest
-    runs-on: ubuntu-24.04
-    environment: lazurio-chat-release
-    permissions:
-      contents: read
-      attestations: read
-    steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
-        with:
-          name: linux-x64
-      - name: Require independent approval of the tested bytes and this workflow
+          subject-path: release-cli/${{ env.ASSET }}
+      - name: Verify the publisher and exact source
         env:
           GH_TOKEN: ${{ github.token }}
-          APPROVED_SHA256: ${{ vars.CHAT_APPROVED_SHA256 }}
         run: |
-          sha256sum "$ASSET" | cmp - SHA256SUMS
-          test "$(cut -d' ' -f1 SHA256SUMS)" = "$APPROVED_SHA256"
-          gh attestation verify "$ASSET" --repo "$GH_REPO" --source-digest "$GITHUB_SHA" \
-            --signer-workflow "$GH_REPO/.github/workflows/lazurio-release.yml"
+          gh attestation verify "release-cli/$ASSET" --repo "$GH_REPO" --source-digest "$SOURCE_SHA" \
+            --source-ref refs/heads/main --signer-workflow "$GH_REPO/.github/workflows/lazurio-release.yml"
+      - name: Block release pending independent signed-package checks
+        run: |
+          echo 'No approved proof of cross-distribution QA for these signed bytes.' >&2
+          exit 1
       - id: publisher
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
         with:
-          app-id: ${{ vars.CHAT_RELEASE_APP_ID }}
-          private-key: ${{ secrets.CHAT_RELEASE_APP_PRIVATE_KEY }}
+          app-id: ${{ vars.LAZURIO_RELEASE_APP_ID }}
+          private-key: ${{ secrets.LAZURIO_RELEASE_APP_PRIVATE_KEY }}
           owner: Lazurio
           repositories: lazurio-chat
           permission-contents: write
       - name: Create a new tag and release without replacing existing assets
+        working-directory: release-cli
         env:
           GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          TESTED_SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
-          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
-          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' > prior
-          while read -r previous; do
-            [[ "$previous" =~ ^chat-v[0-9]+\.[0-9]+\.[0-9]+-lazurio\.[1-9][0-9]*$ ]]
-            test "$previous" != "$TAG"
-            printf '%s\n' "$previous" "$TAG" | sort -VC
-          done < prior
-          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
-          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          set -euo pipefail
+          printf '%s  %s\n' "$TESTED_SHA256" "$ASSET" | cmp - SHA256SUMS
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$SOURCE_SHA"
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA"
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE_SHA"
           gh release create "$TAG" --verify-tag --title "Lazurio Chat (Beta) $VERSION" \
-            --notes "Unofficial fork based on the T3 Code source code. Source $GITHUB_SHA." \
+            --notes "Unofficial fork based on the T3 Code source code. Source $SOURCE_SHA." \
             "$ASSET" SHA256SUMS
