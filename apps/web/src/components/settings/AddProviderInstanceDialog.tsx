@@ -4,7 +4,7 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 import {
@@ -449,7 +449,12 @@ function ProviderWizard({
     else navigateToStep(wizardStep + 1);
   };
 
-  if (!isOffered(driver)) return null;
+  const driverOffered = isOffered(driver);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- A server update can remove the dialog without a close event. Notify its owner to discard the draft.
+  useEffect(() => {
+    if (open && !driverOffered) onOpenChange(false);
+  }, [open, driverOffered, onOpenChange]);
+  if (!driverOffered) return null;
 
   if (addingChatGptAccount) {
     return (
