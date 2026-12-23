@@ -31,7 +31,7 @@ const testState = vi.hoisted(() => {
   let draftHasExplicitModelPick = false;
   const router = {
     state: {
-      location: { href: "/", state: {} as { shellMore?: number } },
+      location: { href: "/", state: {} as { shellMore?: string } },
       matches: [{ params: {} }],
     },
     history: { back: vi.fn() },
@@ -361,7 +361,7 @@ describe("useNewThreadHandler", () => {
   it("closes the shell's tools over the empty draft that is already open", async () => {
     testState.reset(null);
     testState.openEmptyDraft("draft-open");
-    testState.router.state.location.state = { shellMore: 1 };
+    testState.router.state.location.state = { shellMore: "access" };
 
     await useNewThreadHandler()({
       environmentId: "environment-ssh",

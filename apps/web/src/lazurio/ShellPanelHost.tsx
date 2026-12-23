@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 
+import { forgetShellAccessMark, shellAccessMark } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
 
 // Served by the Environment on the page's own origin. Chat reads nothing else of the shell.
@@ -35,17 +36,23 @@ export function ShellPanelHost({
   readonly children: ReactNode;
   readonly load?: () => Promise<unknown>;
 }) {
-  const [panel, setPanel] = useState<number | null>(null);
+  const [panel, setPanel] = useState<string | null>(null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the shell script, which loads after the app
   useEffect(() => {
     let stopped = false;
     let unsubscribe: (() => void) | undefined;
-    let connection = 0;
-    let ready = false;
-    void load()
-      .then((shell) => {
-        if (stopped || !offersPanel(shell)) return;
+    let shell: ShellWithPanel | undefined;
+    const disconnect = () => {
+      unsubscribe?.();
+      unsubscribe = undefined;
+      setPanel(null);
+    };
+    const connect = () => {
+      if (stopped || !shell || unsubscribe) return;
+      // Not ready before the first `true` is still loading. After it, access was lost.
+      let ready = false;
+      try {
         unsubscribe = shell.subscribePanel((value) => {
           const next =
             !stopped &&
@@ -54,18 +61,31 @@ export function ShellPanelHost({
             customElements.get("lazurio-profile") !== undefined;
           if (next === ready) return;
           ready = next;
-          if (next) connection += 1;
-          setPanel(next ? connection : null);
+          if (!next) forgetShellAccessMark();
+          setPanel(next ? shellAccessMark() : null);
         });
-      })
-      .catch(() => {
+      } catch {
         stopped = true;
         setPanel(null);
-      });
+      }
+    };
+    // A page restored from the browser's cache starts over, like one that loads again.
+    window.addEventListener("pagehide", disconnect);
+    window.addEventListener("pageshow", connect);
+    void load().then(
+      (loaded) => {
+        if (offersPanel(loaded)) shell = loaded;
+        connect();
+      },
+      () => {
+        // Without the shell the standalone layout stays.
+      },
+    );
     return () => {
       stopped = true;
-      unsubscribe?.();
-      setPanel(null);
+      window.removeEventListener("pagehide", disconnect);
+      window.removeEventListener("pageshow", connect);
+      disconnect();
     };
   }, [load]);
 

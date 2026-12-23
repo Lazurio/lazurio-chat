@@ -15,23 +15,28 @@ const loadFakeShell = async (): Promise<unknown> => ({
 });
 const sizes = { wide: [1280, 800], phone: [390, 844] } as const;
 
-/** The app's own layout around a stand-in chat, inside the host the shipped app leaves out. */
+/**
+ * The app's own layout around a stand-in chat, inside the host the shipped app leaves out. Another
+ * `visit` starts the host over on the same history, as a reload or a return from an app does.
+ */
+const layout = (load: () => Promise<unknown>, visit = 1) => (
+  <ShellPanelHost key={visit} load={load}>
+    <AppSidebarLayout>
+      <SidebarInset>
+        <header className="flex h-(--workspace-topbar-height) justify-end">
+          <ShellChatOptions />
+        </header>
+        <textarea aria-label="Message" className="mt-auto" />
+      </SidebarInset>
+    </AppSidebarLayout>
+  </ShellPanelHost>
+);
+
 async function openLayout(size: keyof typeof sizes, load = loadFakeShell) {
   fakeShell.resetShell();
   const [width, height] = sizes[size];
   await page.viewport(width, height);
-  const screen = await render(
-    <ShellPanelHost load={load}>
-      <AppSidebarLayout>
-        <SidebarInset>
-          <header className="flex h-(--workspace-topbar-height) justify-end">
-            <ShellChatOptions />
-          </header>
-          <textarea aria-label="Message" className="mt-auto" />
-        </SidebarInset>
-      </AppSidebarLayout>
-    </ShellPanelHost>,
-  );
+  const screen = await render(layout(load));
   await message.fill("unsent words");
   return screen;
 }
@@ -154,6 +159,46 @@ it("opens the tools from More on a phone and comes back to the message", async (
   await act(() => fakeShell.setShell({ ready: true }));
   await expect.element(more).toBeVisible();
   await expect.element(tools).not.toBeInTheDocument();
+});
+
+it("keeps More closed after lost access when the page loads again", async () => {
+  await using screen = await openLayout("phone");
+  const more = bottom.getByRole("button", { name: "More" });
+  await more.click();
+  await expect.element(tools).toBeVisible();
+  await act(() => fakeShell.setShell({ ready: false }));
+  await act(() => fakeShell.setShell({ ready: true }));
+
+  await screen.rerender(layout(loadFakeShell, 2));
+  await expect.element(more).toBeVisible();
+  await expect.element(tools).not.toBeInTheDocument();
+  await expect.element(message).toBeVisible();
+
+  // More opened since then is found again on the way back from an app, and the old one is not.
+  await more.click();
+  await expect.element(tools).toBeVisible();
+  await screen.rerender(layout(loadFakeShell, 3));
+  await expect.element(tools).toBeVisible();
+  screen.router!.history.back();
+  await expect.element(tools).not.toBeInTheDocument();
+  await expect.element(message).toBeVisible();
+  screen.router!.history.back();
+  await expect.element(more).toBeVisible();
+  await expect.element(tools).not.toBeInTheDocument();
+});
+
+it("keeps More open while the shell checks a page restored from the browser's cache", async () => {
+  await using _screen = await openLayout("phone");
+  await bottom.getByRole("button", { name: "More" }).click();
+  await expect.element(tools).toBeVisible();
+
+  await act(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  await act(() => fakeShell.setShell({ ready: false }));
+  await act(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect.element(tools).not.toBeInTheDocument();
+  await act(() => fakeShell.setShell({ ready: true }));
+  await expect.element(tools).toBeVisible();
+  expect(fakeShell.shellListeners()).toBe(1);
 });
 
 it("reaches the profile and More from the phone's header and drawer", async () => {

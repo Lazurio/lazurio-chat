@@ -192,12 +192,12 @@ it("leaves Ctrl+Shift+E to the shell only while it draws its panel", async () =>
   const scriptKeybindings = compileResolvedKeybindingsConfig([
     { key: "ctrl+shift+e", command: "script.sample.run" },
   ]);
-  const chat = (panel: number | null) => (
+  const chat = (panel: string | null) => (
     <ShellPanel value={panel}>
       <Chat composerKeys={[]} scriptKeybindings={scriptKeybindings} scriptsRan={scriptsRan} />
     </ShellPanel>
   );
-  await using screen = await render(chat(1), options);
+  await using screen = await render(chat("access"), options);
   await userEvent.keyboard("{Control>}{Shift>}e{/Shift}{/Control}");
   expect(scriptsRan).toEqual([]);
 
