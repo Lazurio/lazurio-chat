@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run from the root of a disposable source tree with frozen dependencies.
 set -euo pipefail
-version=${1:?expected a stable version}
-[[ $version =~ ^0\.1\.17-lazurio\.[1-9][0-9]*$ ]]
+version=${1:?expected a stable or preview version}
+[[ $version =~ ^0\.1\.17-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
 [[ $(uname -sm) == 'Linux x86_64' ]]
 umask 022
 export PATH="$PWD/node_modules/.bin:$PATH"

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # No fallback to a host installation. The entire writable filesystem disappears on exit.
 set -euo pipefail
-version=${1:?expected a stable version}
-[[ $version =~ ^0\.1\.17-lazurio\.[1-9][0-9]*$ ]]
+version=${1:?expected a stable or preview version}
+[[ $version =~ ^0\.1\.17-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
 asset="lazurio-chat-$version-linux-x64.tar.gz"
 (cd release-cli && sha256sum --check SHA256SUMS)
 exec bwrap --die-with-parent --unshare-all --new-session --clearenv \
