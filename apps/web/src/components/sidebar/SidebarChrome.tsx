@@ -45,6 +45,7 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ShellProfile } from "~/lazurio/shellPanel";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -341,6 +342,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
       >
         <SidebarUtilityMenu />
         {children}
+        <ShellProfile />
       </div>
     </SidebarFooter>
   );

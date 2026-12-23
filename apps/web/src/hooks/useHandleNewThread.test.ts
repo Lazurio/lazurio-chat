@@ -31,9 +31,10 @@ const testState = vi.hoisted(() => {
   let draftHasExplicitModelPick = false;
   const router = {
     state: {
-      location: { href: "/" },
+      location: { href: "/", state: {} as { shellMore?: number } },
       matches: [{ params: {} }],
     },
+    history: { back: vi.fn() },
     navigate: vi.fn(async (request: { readonly params: { readonly draftId: string } }) => {
       router.state.location.href = `/draft/${request.params.draftId}`;
     }),
@@ -138,6 +139,8 @@ const testState = vi.hoisted(() => {
         defaultRuntimeMode: "full-access",
       };
       router.state.location.href = "/";
+      router.state.location.state = {};
+      router.history.back.mockClear();
       router.navigate.mockClear();
       draftStore.setDraftThreadContext.mockClear();
       draftStore.setLogicalProjectDraftThreadId.mockClear();
@@ -352,6 +355,21 @@ describe("useNewThreadHandler", () => {
       "draft-open",
       "Read the playbook. ",
     );
+    expect(testState.router.history.back).not.toHaveBeenCalled();
+  });
+
+  it("closes the shell's tools over the empty draft that is already open", async () => {
+    testState.reset(null);
+    testState.openEmptyDraft("draft-open");
+    testState.router.state.location.state = { shellMore: 1 };
+
+    await useNewThreadHandler()({
+      environmentId: "environment-ssh",
+      projectId: "project-remote",
+    } as never);
+
+    expect(testState.router.navigate).not.toHaveBeenCalled();
+    expect(testState.router.history.back).toHaveBeenCalledOnce();
   });
 });
 
