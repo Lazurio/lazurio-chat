@@ -1292,7 +1292,7 @@
       "plural",
       {
         "one": ["Přečten ", ["count"], " průvodce pro review"],
-        "few": ["Přečteny ", ["count"], " průvodce pro review"],
+        "few": ["Přečteni ", ["count"], " průvodci pro review"],
         "many": ["Přečteno ", ["count"], " průvodce pro review"],
         "other": ["Přečteno ", ["count"], " průvodců pro review"]
       }
@@ -7592,7 +7592,7 @@
   "abd95723403df0ca": ["Nové vlákno v projektu ", ["project"]],
   "7ad1ff3a368cfe88": "Nové vlákno v projektu…",
   "571ffaa4bc0b1432": "Nové vlákno bez projektu",
-  "9a9813c9ac981d18": "Prověřit issue",
+  "9a9813c9ac981d18": "Prošetřit problém",
   "6ff43492dc27cf70": "Agent prošetří problém s aplikací Lazurio Chat",
   "f6386ab1adfc0f0a": "Najít v aktuálním vlákně",
   "0a11016604287688": "Najít na stránce v prohlížeči",
@@ -9707,11 +9707,11 @@
   "c45575c537bfaa12": ["Stahování aktualizace (", ["percent"], " %)"],
   "2a93fc6963cb16d8": "Stahování aktualizace",
   "0290bf8141e1211f": ["Instalace verze ", ["version"], " selhala. Kliknutím to zkuste znovu."],
-  "4028a06ca7011326": "Aktualizace je stažená. Kliknutím restartujete T3 Code a nainstalujete aktualizaci.",
+  "4028a06ca7011326": "Aktualizace je stažená. Kliknutím restartujete aplikaci a nainstalujete aktualizaci.",
   "37c66d57c4c2cc2d": [
     "Aktualizace ",
     ["version"],
-    " je stažená. Kliknutím restartujete T3 Code a nainstalujete aktualizaci."
+    " je stažená. Kliknutím restartujete aplikaci a nainstalujete aktualizaci."
   ],
   "048f1619c9b7a71d": "Aktualizace selhala",
   "b80079f025b79057": [
@@ -12091,7 +12091,7 @@
   "9700c9049eca60f7": "Související vlákna",
   "a0670e2dc3d3c7af": ["Otevřít v prostředí ", ["label"]],
   "658f0fb266dfb29d": "Nepodařilo se otevřít nadřazené vlákno",
-  "7e2cba596d81ca14": "Nadřazené vlákno bylo smazáno",
+  "7e2cba596d81ca14": "Nadřazené vlákno je smazané",
   "d31763024acacb68": [
     "Delegováno z prostředí ",
     ["label"],
@@ -14709,10 +14709,10 @@
     ["app"],
     " může číst historii vašich relací (",
     ["sources"],
-    ") a zjistit tak, ve kterých složkách pracujete a jaké mají vzdálené repozitáře Git."
+    ") a najít tak dříve používané složky a jejich vzdálené repozitáře Git."
   ],
   "f38cfff76578bff1": "Najít moje projekty",
-  "1c90379ba4454864": "Zobrazovat také moje statistiky využití těchto agentů. Při kontrole limitů může T3 Code číst jejich přihlašovací údaje",
+  "1c90379ba4454864": "Zobrazovat také moje statistiky využití těchto agentů. Při kontrole limitů může aplikace číst jejich přihlašovací údaje",
   "2b05cda909713662": [
     "Hledají se projekty ve vaší historii (",
     {
@@ -15560,7 +15560,7 @@
     ]
   ],
   "05035d87854acd71": "Nepodařilo se předat k review",
-  "2fd347b1a1b8416b": "Převod na návrh se nezdařil",
+  "2fd347b1a1b8416b": "Nepodařilo se převést na návrh",
   "6ed41d97f2d789a6": [
     "Nepodařilo se zavřít tento ",
     [
@@ -15960,7 +15960,7 @@
   "d2b16acc2521e9f2": "Průvodce ukáže jednotlivé části změny v pořadí, v jakém je vhodné kód číst. Upozorní na rozhodnutí, která může učinit jen správce.",
   "67a00ee3872d64a9": "Tento průvodce se přepisuje. Až bude nový připravený, dostanete upozornění.",
   "2039a182936c952f": "Napsáno před posledním pushem.",
-  "89fe22755a8eca0f": "Tohoto průvodce se nepodařilo přepsat. Zkontrolujte model pro průvodce pro review v Nastavení → Správa verzí.",
+  "89fe22755a8eca0f": "Tohoto průvodce se nepodařilo přepsat. Zkontrolujte model pro průvodce pro review v Nastavení → Správa verzí a issues.",
   "d951ede18d88ab8c": "Přepsat",
   "7adad5c4beaec7e8": ["Štítky se nepodařilo přidat: ", ["names"]],
   "105c3b2b04dec440": ["Štítky se nepodařilo odebrat: ", ["names"]],
@@ -18952,7 +18952,7 @@
       "count",
       "plural",
       {
-        "=0": "Žádná odchozí",
+        "=0": "0 odchozích propojení",
         "one": [0, " odchozí propojení"],
         "few": [0, " odchozí propojení"],
         "many": [0, " odchozího propojení"],
@@ -21282,7 +21282,7 @@
         {
           "t": "span",
           "i": 5,
-          "c": "a"
+          "c": "·"
         },
         {
           "i": 6,
@@ -21297,7 +21297,7 @@
         {
           "t": "span",
           "i": 8,
-          "c": "checkout:"
+          "c": "·"
         },
         {
           "i": 9,
@@ -21329,7 +21329,7 @@
         {
           "t": "span",
           "i": 5,
-          "c": "a"
+          "c": "·"
         },
         {
           "i": 6,
@@ -21361,7 +21361,7 @@
         {
           "t": "span",
           "i": 5,
-          "c": "a"
+          "c": "·"
         },
         {
           "i": 6,
@@ -21376,7 +21376,7 @@
         {
           "t": "span",
           "i": 8,
-          "c": "checkout:"
+          "c": "·"
         },
         {
           "i": 9,
@@ -21408,7 +21408,7 @@
         {
           "t": "span",
           "i": 5,
-          "c": "a"
+          "c": "·"
         },
         {
           "i": 6,
@@ -22553,7 +22553,7 @@
   "824b47498a6fd7e9": "nejde o soubor tématu",
   "7a2b539828c691b0": "nepodařilo se nainstalovat",
   "b37109831b42ad8c": "nezdařilo se",
-  "f3a5f4bcd1a42c23": "Téma bylo přidáno, ale nepodařilo se ho vybrat. Zkuste to znovu.",
+  "f3a5f4bcd1a42c23": "Téma se přidalo, ale nepodařilo se ho vybrat. Zkuste to znovu.",
   "2d5c2ae988aab0e2": "Tento soubor tématu není platný.",
   "e0dba26c06830eb7": "Vybrat soubory",
   "7a0519cb192a9918": "Načítání…",
@@ -22606,9 +22606,9 @@
     ]
   ],
   "3d5a80b3632103bb": "Komunitní barevné téma pro váš editor.",
-  "f02a82691ebf5309": ["Zobrazit zdroj tématu ", ["name"]],
-  "7db56829d11fb697": ["Aktualizace tématu ", ["name"]],
-  "1edeca56924fd717": ["Instalace tématu ", ["name"]],
+  "f02a82691ebf5309": ["Zobrazit zdroj rozšíření ", ["name"]],
+  "7db56829d11fb697": ["Aktualizace sady témat ", ["name"]],
+  "1edeca56924fd717": ["Instalace sady témat ", ["name"]],
   "ea5bf68561e439e3": "Aktualizace…",
   "99e00c68ff416064": "Instalace…",
   "b2fa8f0ed78a0d2f": "Hledat komunitní témata",
@@ -22618,7 +22618,7 @@
   "6fec51ceec4ac4c9": "Hledání témat…",
   "527534aec969c018": "Nenalezena žádná podporovaná open-source témata",
   "4ca87c4e87b59c95": [
-    "Aktualizovat téma „",
+    "Aktualizovat sadu témat „",
     {
       "i": 1,
       "v": "v"
@@ -23368,7 +23368,7 @@
   "4789486105d5b4aa": "model api api klíč openai openrouter anthropic ollama lm studio vlastní koncový bod základní url názvy vláken zprávy commitů",
   "ba742ef27be1950e": "Interval kontroly stavu",
   "17705d2a5c2f4986": "obnovit dostupnost verze stav ověření modely sondy na pozadí sekundy vypnuto",
-  "d0a704131bf21945": "nástroje tools mcp server přidat upravit odebrat přihlásit odhlásit oauth brána gateway konektor token odvolat odebrat",
+  "d0a704131bf21945": "nástroje tools mcp server přidat upravit odebrat přihlásit odhlásit oauth brána gateway konektor token odvolat zneplatnit",
   "152ac21fae301582": "import mcp servery claude codex grok cursor kiro antigravity konfigurace",
   "9218dce2812c9f0d": "povolit zakázat zapnout otevřít ovládat náhled nástroje relace přepsání projektu",
   "81aca3de1b2118ca": "hostitelé zařízení ssh vzdálený mac mini klíč identity připojení eas expo cloud simlock pool brána lokální simulátory",
@@ -23702,7 +23702,7 @@
   "374dac09151d4578": "Čeká",
   "aca5896600bf173e": "Momentálně máte přepnuto na jinou větev.",
   "f3e8ac2b1320c301": [
-    "Předchozí poskytovatel: ",
+    "Historie předání – ",
     {
       "i": 1,
       "v": "v"
@@ -25233,7 +25233,7 @@
   ],
   "b30e4bab74bac872": "Tato změna nemá žádné soubory k prohlídce.",
   "8a7fde7c3ead39fc": "Průvodce pro review je připraven",
-  "6d7f7e9d1c304fbf": "Průvodce pro review selhal",
+  "6d7f7e9d1c304fbf": "Nepodařilo se napsat průvodce pro review",
   "3c0251c48f1b09b1": "Otevřít průvodce",
   "f105ebba00bd4f07": "Nepodařilo se zahájit psaní průvodce pro review",
   "60b223a4ed49fb07": "Klíč tohoto počítače se změnil. Obnovte zobrazení a porovnejte kód znovu.",
