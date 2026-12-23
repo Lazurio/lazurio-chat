@@ -1965,10 +1965,10 @@
       "count",
       "plural",
       {
-        "one": ["Zkontrolovány motivy ", ["count"], "krát"],
-        "few": ["Zkontrolovány motivy ", ["count"], "krát"],
-        "many": ["Zkontrolovány motivy ", ["count"], "krát"],
-        "other": ["Zkontrolovány motivy ", ["count"], "krát"]
+        "one": ["Zkontrolována témata ", ["count"], "krát"],
+        "few": ["Zkontrolována témata ", ["count"], "krát"],
+        "many": ["Zkontrolována témata ", ["count"], "krát"],
+        "other": ["Zkontrolována témata ", ["count"], "krát"]
       }
     ]
   ],
@@ -1977,10 +1977,10 @@
       "count",
       "plural",
       {
-        "one": [["count"], " pokus zkontrolovat motivy"],
-        "few": [["count"], " pokusy zkontrolovat motivy"],
-        "many": [["count"], " pokusu zkontrolovat motivy"],
-        "other": [["count"], " pokusů zkontrolovat motivy"]
+        "one": [["count"], " pokus zkontrolovat témata"],
+        "few": [["count"], " pokusy zkontrolovat témata"],
+        "many": [["count"], " pokusu zkontrolovat témata"],
+        "other": [["count"], " pokusů zkontrolovat témata"]
       }
     ]
   ],
@@ -1989,10 +1989,10 @@
       "count",
       "plural",
       {
-        "one": ["Nastaven motiv ", ["count"], "krát"],
-        "few": ["Nastaven motiv ", ["count"], "krát"],
-        "many": ["Nastaven motiv ", ["count"], "krát"],
-        "other": ["Nastaven motiv ", ["count"], "krát"]
+        "one": ["Nastaveno téma ", ["count"], "krát"],
+        "few": ["Nastaveno téma ", ["count"], "krát"],
+        "many": ["Nastaveno téma ", ["count"], "krát"],
+        "other": ["Nastaveno téma ", ["count"], "krát"]
       }
     ]
   ],
@@ -2001,10 +2001,10 @@
       "count",
       "plural",
       {
-        "one": [["count"], " pokus nastavit motiv"],
-        "few": [["count"], " pokusy nastavit motiv"],
-        "many": [["count"], " pokusu nastavit motiv"],
-        "other": [["count"], " pokusů nastavit motiv"]
+        "one": [["count"], " pokus nastavit téma"],
+        "few": [["count"], " pokusy nastavit téma"],
+        "many": [["count"], " pokusu nastavit téma"],
+        "other": [["count"], " pokusů nastavit téma"]
       }
     ]
   ],
@@ -6224,12 +6224,12 @@
       "status",
       "select",
       {
-        "completed": "Přečteny motivy",
-        "declined": "Odmítnuto přečtení motivů",
-        "failed": "Nepodařilo se přečíst motivy",
-        "inProgress": "Čtení motivů",
-        "other": "Čtení motivů",
-        "stopped": "Zastaveno čtení motivů"
+        "completed": "Přečtena témata",
+        "declined": "Odmítnuto přečtení témat",
+        "failed": "Nepodařilo se přečíst témata",
+        "inProgress": "Čtení témat",
+        "other": "Čtení témat",
+        "stopped": "Zastaveno čtení témat"
       }
     ]
   ],
@@ -6238,12 +6238,12 @@
       "status",
       "select",
       {
-        "completed": "Nastaven motiv",
-        "declined": "Odmítnuto nastavení motivu",
-        "failed": "Nepodařilo se nastavit motiv",
-        "inProgress": "Nastavování motivu",
-        "other": "Nastavování motivu",
-        "stopped": "Zastaveno nastavování motivu"
+        "completed": "Nastaveno téma",
+        "declined": "Odmítnuto nastavení tématu",
+        "failed": "Nepodařilo se nastavit téma",
+        "inProgress": "Nastavování tématu",
+        "other": "Nastavování tématu",
+        "stopped": "Zastaveno nastavování tématu"
       }
     ]
   ],
@@ -6719,8 +6719,8 @@
   "5c45e4a749201072": "Požádat o propojení prostředí",
   "a8522353343a1b62": "Zapomenout propojené prostředí",
   "4dd1e2dd1d52ded5": "Aktualizovat předvolby prostředí",
-  "ed540e076c53684e": "Číst motivy",
-  "d2adc348f98c2ee6": "Nastavit motiv",
+  "ed540e076c53684e": "Číst témata",
+  "d2adc348f98c2ee6": "Nastavit téma",
   "97c5edf5963a188d": "Vypsat MCP servery",
   "eb9a5eca00ab1289": "Nastavit MCP server",
   "8c543c73a3b7c3f5": "Odebrat MCP server",
@@ -6908,21 +6908,21 @@
   "b493dfbf4be54572": "Soubor se nepodařilo zobrazit",
   "1526b2291263031f": "Odkaz se nepodařilo otevřít.",
   "0e9bcadb0926d4dd": "Nepodařilo se otevřít Nastavení systému.",
-  "1fa5fc7da32a345d": "Open VSX vrátil poškozené podrobnosti motivu.",
+  "1fa5fc7da32a345d": "Open VSX vrátil poškozené podrobnosti tématu.",
   "c2e3c3c3b63ea680": "Open VSX odpovídal příliš dlouho.",
   "027f403ccd41459f": "Vyhledávání Open VSX je momentálně nedostupné.",
   "4d61476f04edf4a9": "Open VSX vrátil neočekávaně velkou odpověď.",
   "2e694fc04d46f45a": "Open VSX vrátil nečitelnou odpověď.",
   "84f1da06fe6a969e": "Open VSX vrátil nečitelnou odpověď vyhledávání.",
-  "ec69f8d97868d1c4": "Podrobnosti motivu z Open VSX nejsou dostupné.",
+  "ec69f8d97868d1c4": "Podrobnosti tématu z Open VSX nejsou dostupné.",
   "6319cbefc79efd83": "Open VSX vrátil neočekávaně velkou odpověď s podrobnostmi.",
   "ebae9b409a1fa046": "Open VSX vrátil neočekávaně velký manifest.",
   "2d4b659296aa63ad": "Manifest rozšíření",
-  "f6984f01415c7949": "Open VSX vrátil nečitelné podrobnosti motivu.",
-  "97bc0c1adce990b6": "Podrobnosti motivu z Open VSX nejsou momentálně dostupné.",
+  "f6984f01415c7949": "Open VSX vrátil nečitelné podrobnosti tématu.",
+  "97bc0c1adce990b6": "Podrobnosti tématu z Open VSX nejsou momentálně dostupné.",
   "b1af34ecfb358375": [["description"], " není platný JSON."],
-  "d7c1bbca6cd628f4": "Cesta k motivu není bezpečná relativní cesta v balíčku.",
-  "ce1beeedeb1b46a6": "Cesta k motivu vede mimo balíček rozšíření.",
+  "d7c1bbca6cd628f4": "Cesta k tématu není bezpečná relativní cesta v balíčku.",
+  "ce1beeedeb1b46a6": "Cesta k tématu vede mimo balíček rozšíření.",
   "9c16b6c4dda2ddbd": "Balíček tohoto rozšíření nemá adresář ZIP.",
   "8960d0b3fbb841c4": "Balíček tohoto rozšíření má neplatný adresář ZIP.",
   "037fb626ffb2a749": "Balíček tohoto rozšíření obsahuje příliš mnoho souborů.",
@@ -6932,24 +6932,24 @@
   "1c56b4b9364b22d4": [["description"], " v balíčku rozšíření chybí."],
   "95745db4630ee73f": [["description"], " má nečitelná metadata velikosti."],
   "9d8ceefbe758be27": [["description"], ": soubor je příliš velký."],
-  "331d927b0401fd43": "Vložené soubory motivu jsou vnořené příliš hluboko.",
-  "a9fea5530c531a91": "Vložené soubory motivu na sebe odkazují v kruhu.",
-  "fecee82bdd64ccc9": "Toto rozšíření odkazuje na příliš mnoho souborů motivu.",
-  "91c6c1ad2a9d6a9c": "Tento motiv z Open VSX se nepodařilo stáhnout.",
-  "4af9ddcb8e34d86e": "Toto rozšíření s motivem je příliš velké, než aby šlo bezpečně importovat.",
+  "331d927b0401fd43": "Vložené soubory tématu jsou vnořené příliš hluboko.",
+  "a9fea5530c531a91": "Vložené soubory tématu na sebe odkazují v kruhu.",
+  "fecee82bdd64ccc9": "Toto rozšíření odkazuje na příliš mnoho souborů tématu.",
+  "91c6c1ad2a9d6a9c": "Toto téma z Open VSX se nepodařilo stáhnout.",
+  "4af9ddcb8e34d86e": "Toto rozšíření s tématem je příliš velké, než aby šlo bezpečně importovat.",
   "a70a730797ff0829": "Toto rozšíření z Open VSX nemá čitelný manifest.",
   "1c63acc81dd47294": "Manifest tohoto rozšíření z Open VSX je příliš velký.",
-  "7f5db54c4b687546": "Toto rozšíření neobsahuje žádné barevné motivy.",
-  "89d828d37f0323e9": "Toto rozšíření obsahuje příliš mnoho barevných motivů, než aby šlo bezpečně importovat.",
-  "75c450c2fa57ab13": "Tento motiv z Open VSX nemá čitelný kontrolní součet.",
+  "7f5db54c4b687546": "Toto rozšíření neobsahuje žádná barevná témata.",
+  "89d828d37f0323e9": "Toto rozšíření obsahuje příliš mnoho barevných témat, než aby šlo bezpečně importovat.",
+  "75c450c2fa57ab13": "Toto téma z Open VSX nemá čitelný kontrolní součet.",
   "0e3160abf579fbe3": "Odpověď s kontrolním součtem z Open VSX je neplatná.",
-  "d714ff16813afa89": "Tento motiv z Open VSX má neplatný kontrolní součet.",
-  "5567f39cde88160b": "Tento motiv z Open VSX neprošel kontrolou integrity.",
+  "d714ff16813afa89": "Toto téma z Open VSX má neplatný kontrolní součet.",
+  "5567f39cde88160b": "Toto téma z Open VSX neprošlo kontrolou integrity.",
   "4d514e1225a5edba": "Balíček tohoto rozšíření z Open VSX se nepodařilo otevřít.",
-  "fa5e7cd6b78fa81f": "Balíček tohoto rozšíření neodpovídá vybranému motivu z Open VSX.",
+  "fa5e7cd6b78fa81f": "Balíček tohoto rozšíření neodpovídá vybranému tématu z Open VSX.",
   "db8f903a7fe7f4bc": "Balíček tohoto rozšíření neodpovídá uvedené licenci.",
-  "1e04834c2ea257b5": "Jeden nebo více barevných motivů v tomto rozšíření se nepodařilo bezpečně importovat.",
-  "c6b2ce032370ce8d": "Toto rozšíření nemá žádné kompatibilní barevné motivy.",
+  "1e04834c2ea257b5": "Jedno nebo více barevných témat v tomto rozšíření se nepodařilo bezpečně importovat.",
+  "c6b2ce032370ce8d": "Toto rozšíření nemá žádná kompatibilní barevná témata.",
   "e6923dd37872e51a": "Šedá",
   "f49d6ba6c406a5f7": "Červená",
   "0785d19a6f4077ec": "Oranžová",
@@ -7065,40 +7065,40 @@
     "“ musí být zapsaná přímo jako barva CSS, například oklch(0.62 0.2 280)."
   ],
   "ec673a27667357eb": [
-    "Nepodařilo se načíst knihovnu motivů z úložiště pod klíčem ",
+    "Nepodařilo se načíst knihovnu témat z úložiště pod klíčem ",
     ["storageKey"],
     "."
   ],
   "91e4ed7a746704a2": [
-    "Nepodařilo se uložit knihovnu motivů do úložiště pod klíčem ",
+    "Nepodařilo se uložit knihovnu témat do úložiště pod klíčem ",
     ["storageKey"],
     "."
   ],
-  "3d51a008799623ef": ["ID motivu „", ["id"], "“ je vyhrazené."],
-  "63a53ebbfb2181da": ["Motiv s názvem „", ["label"], "“ je již nainstalován."],
-  "bf63e0d9bf073911": ["Motiv „", ["label"], "“ není nainstalován."],
-  "bae9cdecaafbce8c": "Kolekce motivů nemůže být prázdná.",
-  "394d2bba8dd9a14b": "Tato kolekce motivů je neplatná.",
-  "f37e463f2a53cc01": "Vaše nainstalované motivy se během stahování tohoto balíčku změnily. Zkuste to znovu.",
-  "d5dfb268e502f3b3": "Barvy motivu musí být objekty.",
-  "dd60a46ac888eaea": ["„", ["role"], "“ není podporovaná role barvy motivu."],
-  "8a864eb35972718e": "Přidejte do souboru motivu aspoň jednu roli barvy.",
-  "e2d0451ba6d5d4b9": ["Hodnota „", ["name"], "“ v motivu musí být zapsaná přímo jako barva CSS."],
-  "3dd8c94d9649c4fd": "Soubory motivu musí obsahovat objekt JSON.",
+  "3d51a008799623ef": ["ID tématu „", ["id"], "“ je vyhrazené."],
+  "63a53ebbfb2181da": ["Téma s názvem „", ["label"], "“ je již nainstalované."],
+  "bf63e0d9bf073911": ["Téma „", ["label"], "“ není nainstalované."],
+  "bae9cdecaafbce8c": "Kolekce témat nemůže být prázdná.",
+  "394d2bba8dd9a14b": "Tato kolekce témat je neplatná.",
+  "f37e463f2a53cc01": "Vaše nainstalovaná témata se během stahování tohoto balíčku změnila. Zkuste to znovu.",
+  "d5dfb268e502f3b3": "Barvy tématu musí být objekty.",
+  "dd60a46ac888eaea": ["„", ["role"], "“ není podporovaná role barvy tématu."],
+  "8a864eb35972718e": "Přidejte do souboru tématu aspoň jednu roli barvy.",
+  "e2d0451ba6d5d4b9": ["Hodnota „", ["name"], "“ v tématu musí být zapsaná přímo jako barva CSS."],
+  "3dd8c94d9649c4fd": "Soubory tématu musí obsahovat objekt JSON.",
   "707881616f159f66": [
-    "Tento soubor motivu používá nepodporovanou verzi. Očekává se verze ",
+    "Tento soubor tématu používá nepodporovanou verzi. Očekává se verze ",
     ["version"],
     "."
   ],
-  "5b6419104919e4c6": "Soubory motivu musí mít název (nejvýše 48 znaků).",
-  "fca3d4d32e9d71cf": "Soubory motivu musí mít vzhled „light“ nebo „dark“.",
-  "5333882d6c788a59": "Soubory motivu musí obsahovat objekt colors.",
-  "0e8dde6012141c76": "ID motivů smí obsahovat pouze malá písmena, číslice a spojovníky.",
-  "1b5616c4e07395de": "Kolekce motivů musí mít platné id a label.",
-  "ba7d611583efec3f": ["CSS motivu musí být text o délce nejvýše ", ["max"], " znaků."],
-  "2824b01c94cdc642": "Varianty motivu musí být zapsané jako objekt.",
-  "cae547f9f04e2b93": "Varianty motivu se smí jmenovat jen „light“ nebo „dark“.",
-  "52655ea85f8fb5ab": ["Varianty motivu nesmí opakovat základní vzhled „", ["appearance"], "“."],
+  "5b6419104919e4c6": "Soubory tématu musí mít název (nejvýše 48 znaků).",
+  "fca3d4d32e9d71cf": "Soubory tématu musí mít vzhled „light“ nebo „dark“.",
+  "5333882d6c788a59": "Soubory tématu musí obsahovat objekt colors.",
+  "0e8dde6012141c76": "ID témat smí obsahovat pouze malá písmena, číslice a spojovníky.",
+  "1b5616c4e07395de": "Kolekce témat musí mít platné id a label.",
+  "ba7d611583efec3f": ["CSS tématu musí být text o délce nejvýše ", ["max"], " znaků."],
+  "2824b01c94cdc642": "Varianty tématu musí být zapsané jako objekt.",
+  "cae547f9f04e2b93": "Varianty tématu se smí jmenovat jen „light“ nebo „dark“.",
+  "52655ea85f8fb5ab": ["Varianty tématu nesmí opakovat základní vzhled „", ["appearance"], "“."],
   "353b3edce762f5cc": "Vypnuto",
   "6218c3fb8624cbcd": "Pouze oznámení",
   "763ad513af5fa9d2": "Pouze zvuk",
@@ -7124,9 +7124,9 @@
   "33097b99f6ffff3b": "Soubor není na tomto počítači dostupný.",
   "5e082ee6394012c0": "Soubor nelze přetáhnout",
   "e053282fe38fdc95": "Neshoda verzí. Zkuste sjednotit klienta a server na stejnou verzi T3 Code.",
-  "5a9071da109c45cb": "Tento soubor motivu není platný JSON.",
-  "891e0ec4c7b45484": "Motiv VS Code",
-  "a7bcc4ed3e4e3383": "Tento motiv VS Code nemá barvu „editor.background“, takže není z čeho vytvořit paletu.",
+  "5a9071da109c45cb": "Tento soubor tématu není platný JSON.",
+  "891e0ec4c7b45484": "Téma VS Code",
+  "a7bcc4ed3e4e3383": "Toto téma VS Code nemá barvu „editor.background“, takže není z čeho vytvořit paletu.",
   "d8c6ecae71665200": "Tento projekt nastavuje worktree vlastním příkazem, jehož současnou podobu zatím nikdo neschválil. Toto připojení ho nemůže schválit: schvalte ho z klienta, který může používat terminál.",
   "10daa080e8af2b4c": "Příkaz pro rozvržení worktree se nepodařilo schválit.",
   "97b85134b9d73306": "Responzivní",
@@ -7570,7 +7570,7 @@
   "775104da56d9c000": "Zadejte cestu (např. ~/projects/my-app)",
   "68c3690b2351b448": "Zadejte URL pro klonování Gitem",
   "5b6e3b63f0dad1df": ["Zadejte repozitář ", ["source"], " (", ["hint"], ")"],
-  "f24a9891c7178b0b": "Změnit motiv",
+  "f24a9891c7178b0b": "Změnit téma",
   "aecd9dc9516169d2": "Výběr souboru",
   "864582083b8105a8": "Hledat v obsahu projektu",
   "80cd3498537b75c5": "Paleta příkazů",
@@ -7718,12 +7718,12 @@
   "0462710704f77d56": "Systémový",
   "4aba6b8ab9dc0484": "Světlý",
   "cfa1cbe98de1978a": "Tmavý",
-  "7c067f50ce59afde": "Nepodařilo se uložit výběr motivu",
+  "7c067f50ce59afde": "Nepodařilo se uložit výběr tématu",
   "988da29897defaed": "Zkuste to znovu.",
   "978d2fa74487f6d1": "Pro světlý režim",
   "7091b38857ecfc7b": "Pro tmavý režim",
   "26561a1523aa23d3": "Změnit vzhled",
-  "5e351fc3c9f2c301": "Přepnout editor motivu",
+  "5e351fc3c9f2c301": "Přepnout editor tématu",
   "02c340f8d0bb7649": "Aktuální",
   "2f385da7651ca4b1": ["Oprávnění: ", ["label"]],
   "f0d4573b2e03e2a7": "Oprávnění",
@@ -9108,7 +9108,7 @@
               "other": "pull requestu"
             }
           ],
-          ", koncept"
+          ", návrh"
         ],
         "few": [
           "Stack ",
@@ -9123,7 +9123,7 @@
               "other": "pull requestů"
             }
           ],
-          ", koncept"
+          ", návrh"
         ],
         "many": [
           "Stack ",
@@ -9138,7 +9138,7 @@
               "other": "pull requestu"
             }
           ],
-          ", koncept"
+          ", návrh"
         ],
         "other": [
           "Stack ",
@@ -9153,7 +9153,7 @@
               "other": "pull requestů"
             }
           ],
-          ", koncept"
+          ", návrh"
         ]
       }
     ]
@@ -9311,10 +9311,10 @@
       "others",
       "plural",
       {
-        "one": [["tooltip"], " a ", ["others"], " další propojený; celkový stav: koncept"],
-        "few": [["tooltip"], " a ", ["others"], " další propojené; celkový stav: koncept"],
-        "many": [["tooltip"], " a ", ["others"], " dalšího propojeného; celkový stav: koncept"],
-        "other": [["tooltip"], " a ", ["others"], " dalších propojených; celkový stav: koncept"]
+        "one": [["tooltip"], " a ", ["others"], " další propojený; celkový stav: návrh"],
+        "few": [["tooltip"], " a ", ["others"], " další propojené; celkový stav: návrh"],
+        "many": [["tooltip"], " a ", ["others"], " dalšího propojeného; celkový stav: návrh"],
+        "other": [["tooltip"], " a ", ["others"], " dalších propojených; celkový stav: návrh"]
       }
     ]
   ],
@@ -9378,7 +9378,7 @@
         "other": "PR"
       }
     ],
-    " – koncept"
+    " – návrh"
   ],
   "aa0228a72764ac78": [
     [
@@ -9392,7 +9392,7 @@
     ],
     " #",
     ["number"],
-    " – Koncept"
+    " – Návrh"
   ],
   "3c0c3387a3fc0968": [
     [
@@ -10218,9 +10218,9 @@
       "term",
       "select",
       {
-        "cr": "Koncept change requestu",
-        "mr": "Koncept merge requestu",
-        "other": "Koncept pull requestu"
+        "cr": "Návrh change requestu",
+        "mr": "Návrh merge requestu",
+        "other": "Návrh pull requestu"
       }
     ]
   ],
@@ -11158,7 +11158,7 @@
       "v": "v"
     }
   ],
-  "578398896f46bdc1": "Barva motivu",
+  "578398896f46bdc1": "Barva tématu",
   "a907c8bc300025c5": "Červená",
   "1f72c99a5d039dd0": "Oranžová",
   "dac0c1e1a54f2b30": "Zelená",
@@ -15119,7 +15119,7 @@
   "809ad4bcb44ffae0": "Přepsat průvodce",
   "9cafaac53d033b63": "Povolit úpravy správcům",
   "d1def024f139f121": "Předat k review",
-  "5a5b5cef22274c05": "Převést na koncept",
+  "5a5b5cef22274c05": "Převést na návrh",
   "591d0c71e4717e80": "Potvrdit sloučení?",
   "4da923a8a4e1a3ee": "Sloučit hned",
   "d795226536612d09": "Potvrdit automatické sloučení?",
@@ -15560,7 +15560,7 @@
     ]
   ],
   "05035d87854acd71": "Nepodařilo se předat k review",
-  "2fd347b1a1b8416b": "Převod na koncept se nezdařil",
+  "2fd347b1a1b8416b": "Převod na návrh se nezdařil",
   "6ed41d97f2d789a6": [
     "Nepodařilo se zavřít tento ",
     [
@@ -16001,8 +16001,8 @@
   "335f16c766b675f9": "Hledalo se přímo v připojených hostingových službách. Zkuste méně slov nebo hledejte podle čísla, autora či větve.",
   "3e2e4940c7332c07": "Vymazat hledání",
   "904ba7dd648e09c0": "Vše",
-  "497c9e51db9e4bce": "Pouze koncepty",
-  "2d1a5f9429b12bf0": "Skrýt koncepty",
+  "497c9e51db9e4bce": "Pouze návrhy",
+  "2d1a5f9429b12bf0": "Skrýt návrhy",
   "76182af1ca82e194": "Schváleno",
   "b2278352631abb42": "Vyžádány změny",
   "b2ba395d5f642f3f": "Vyžaduje review",
@@ -16041,7 +16041,7 @@
     ]
   ],
   "fe4d961437e66da1": "Stav",
-  "336454176dc64618": "Koncept",
+  "336454176dc64618": "Návrh",
   "724d858915fac684": "Review",
   "0437621fc311ddec": "Kontroly",
   "7ae07df831e1bf38": "Hosting",
@@ -17046,7 +17046,7 @@
     "."
   ],
   "c25af012d8b60677": "Otevřený",
-  "5fff69737b24d87d": "Koncept",
+  "5fff69737b24d87d": "Návrh",
   "bcdbd67c1aa33eca": "Uzavřený",
   "a47b852425d1385a": "Sloučený",
   "1b604ba15b1939c0": "Otevřít na hostingu",
@@ -17181,7 +17181,7 @@
   "3b020e1cfbe7b7de": "Obnovování stacku… Zobrazují se uložená data.",
   "708c65c108a697e9": "Požádáno o sloučení",
   "f41625bd9dbab266": "Předáno k review",
-  "86f4e5be2bc437db": "Převedeno na koncept",
+  "86f4e5be2bc437db": "Převedeno na návrh",
   "a65b3d08581f3b91": [
     [
       "term",
@@ -17527,11 +17527,11 @@
   "3030dbd27556b44d": "Podle chatu",
   "6e884c1f8bd20472": "Slovo",
   "355a2fee28a2a337": "Sloupce",
-  "9d870d19f23c6721": "Grafiku zobrazují pouze vestavěné motivy, takže tento motiv zobrazuje štítek verze.",
-  "054c67007b708d88": "Grafiku zobrazují pouze vestavěné motivy.",
+  "9d870d19f23c6721": "Grafiku zobrazují pouze vestavěná témata, takže toto téma zobrazuje štítek verze.",
+  "054c67007b708d88": "Grafiku zobrazují pouze vestavěná témata.",
   "ad0aa38ee9fe8b32": "Určí, jak se označují prostředí Dev a Nightly.",
   "ae855c2abea26b43": "Zobrazí grafiku Dev nebo Nightly v záhlaví bočního panelu.",
-  "a995ac8a302b6845": "Barvy a motivy",
+  "a995ac8a302b6845": "Barvy a témata",
   "ae718f151c87307e": "Rozhraní",
   "409e93ab18470e6c": "Upraví kontrast barev a ohraničení v celém rozhraní.",
   "08e2a3703f431839": "Obnovit výchozí kontrast",
@@ -19310,9 +19310,9 @@
   "51bd15d8252ba5c0": "Výběr souboru: Přepnout",
   "cee9ef2f56b8a6fe": "Hledání v projektu: Přepnout",
   "f5ba039534aba954": "Využití: Přepnout",
-  "29da4b42e31e8c18": "Motiv: Vybrat",
+  "29da4b42e31e8c18": "Téma: Vybrat",
   "3c179a2c2a4a2564": "Vzhled: Přepnout",
-  "5e3be85aabbe71d4": "Editor motivů: Přepnout",
+  "5e3be85aabbe71d4": "Editor témat: Přepnout",
   "54875d6deb404711": "Editor zpráv: Odložit prompt",
   "b0b7de4348cbbed4": "Editor zpráv: Hostitel",
   "2b3e2ac45686413a": "Editor zpráv: Přepnout hostitele",
@@ -21037,9 +21037,9 @@
   "22ebda96e6e5d30b": "Kanál aktualizací",
   "8e331bd08e2e005e": "Přepne kanál vydání hostované aplikace.",
   "36c7621ada1896ee": "Položky navigace",
-  "660d62a2c17be79f": "Motiv",
+  "660d62a2c17be79f": "Téma",
   "0acdabe0cc54abe7": "Podle systému",
-  "a0e2f0f6d62630a3": "Kombinace motivů",
+  "a0e2f0f6d62630a3": "Kombinace témat",
   "7be755d463d8e89c": "Barvy diffu",
   "8093a166374c3111": "Animace panelů",
   "4289aa2fe13992f5": "Jazyk",
@@ -21086,7 +21086,7 @@
   "80689a0dc7d82e6c": "Pokyny pro názvy vláken",
   "3536e53c8aeccfaa": "Obnovit výchozí nastavení?",
   "921adb918d97c345": ["Obnoví se: ", ["settings"], "."],
-  "ca14743711c0ef6a": "Nepodařilo se obnovit nastavení motivu",
+  "ca14743711c0ef6a": "Nepodařilo se obnovit nastavení tématu",
   "6fe6f36c8f891637": "Počet dnů nečinnosti před automatickým vyřízením",
   "6274c9c302ffafc6": "Boční panel",
   "d3fcfd3978110b84": "Obnovit výchozí seskupování projektů",
@@ -22451,7 +22451,7 @@
     }
   ],
   "5f5669d347691db4": "Vymazat CSS",
-  "d8fe3e9ff7db436b": "Motiv se nepodařilo uložit",
+  "d8fe3e9ff7db436b": "Téma se nepodařilo uložit",
   "5f81bd52fafe64f3": "Úložiště prohlížeče není dostupné, takže se změna neuložila.",
   "5810d4c001447b2f": "Základ",
   "7f5185486aa8e9e7": "Plocha",
@@ -22478,16 +22478,16 @@
   "f9dacebb4b0c056b": [
     "„",
     ["label"],
-    "“ nemá světlou paletu. Chcete-li ji přidat, vytvořte motiv se stejným názvem."
+    "“ nemá světlou paletu. Chcete-li ji přidat, vytvořte téma se stejným názvem."
   ],
   "e2963dc9e5aa5b5d": [
     "„",
     ["label"],
-    "“ nemá tmavou paletu. Chcete-li ji přidat, vytvořte motiv se stejným názvem."
+    "“ nemá tmavou paletu. Chcete-li ji přidat, vytvořte téma se stejným názvem."
   ],
   "e34c0cf9c4be0faf": ["„", ["label"], "“ již světlou paletu má."],
   "adde00a9aed5e0c0": ["„", ["label"], "“ již tmavou paletu má."],
-  "31a5d0d40a2acad4": "Nejprve motiv pojmenujte.",
+  "31a5d0d40a2acad4": "Nejprve téma pojmenujte.",
   "50abd8033ed14ca4": [
     "„",
     ["label"],
@@ -22496,16 +22496,16 @@
   "db1aad04e33f0b2c": ["„", ["label"], "“ již světlou paletu má. Zvolte jiný název."],
   "4f2899c60d2d0e49": ["„", ["label"], "“ již tmavou paletu má. Zvolte jiný název."],
   "2ca43531afe77cb7": ["„", ["label"], "“ již má světlou i tmavou paletu. Zvolte jiný název."],
-  "9c1fceb7e582ad71": "Motiv se uložil, ale nepodařilo se ho použít. Zkuste to znovu.",
-  "962f37a526531b9b": "Motiv se nepodařilo uložit.",
-  "693e114c9f789723": "Motiv se nepodařilo vytvořit.",
-  "c167a54bfb678882": "Název motivu",
+  "9c1fceb7e582ad71": "Téma se uložilo, ale nepodařilo se ho použít. Zkuste to znovu.",
+  "962f37a526531b9b": "Téma se nepodařilo uložit.",
+  "693e114c9f789723": "Téma se nepodařilo vytvořit.",
+  "c167a54bfb678882": "Název tématu",
   "84eb7b3d58c53952": "např. Palisandr",
-  "8f4856b31829e80b": "Vzhled motivu",
+  "8f4856b31829e80b": "Vzhled tématu",
   "879a50cb8891852d": "Filtrovat barvy",
-  "bf893040e7e8c981": "Použít pokročilé barvy motivu",
-  "018b87ec73c21f0c": "Upravit motiv",
-  "3fb59c16c7df258b": "Vytvořit motiv",
+  "bf893040e7e8c981": "Použít pokročilé barvy tématu",
+  "018b87ec73c21f0c": "Upravit téma",
+  "3fb59c16c7df258b": "Vytvořit téma",
   "aa7d39bce794d76c": "Vyberte prvek · Esc výběr zruší",
   "4bc9bf76738fd405": [
     ["label"],
@@ -22527,47 +22527,47 @@
   "0635b2d5968758f7": "Prozkoumat",
   "e742ddf4b0857961": "Zrušit a vymazat výběr",
   "a1b03fb92de66b09": "Vybrat barvu z aplikace",
-  "8921ee0652f70d38": "Rozbalit editor motivu",
-  "c73043c3d17a89c8": "Minimalizovat editor motivu",
-  "0a6804469217ea0e": "Zavřít editor motivu",
-  "b1aab7dd48680521": ["Sloučit do motivu „", ["label"], "“"],
+  "8921ee0652f70d38": "Rozbalit editor tématu",
+  "c73043c3d17a89c8": "Minimalizovat editor tématu",
+  "0a6804469217ea0e": "Zavřít editor tématu",
+  "b1aab7dd48680521": ["Sloučit do tématu „", ["label"], "“"],
   "741da9176f6828c5": "Přidat světlou paletu",
   "4ab1ca1cbcc0fcf8": "Přidat tmavou paletu",
-  "f2ba1c687d850d82": "Název motivu",
+  "f2ba1c687d850d82": "Název tématu",
   "7634aedf589a2967": "Barvy",
   "9c835b82b11f1cf2": "Dvě barvy, ostatní se odvodí",
   "c3dd9706be366db1": "Žádné shody.",
   "d903af728ec7958b": "Vlastní CSS",
-  "23f99241c3cb2efc": "Ukládá se s tímto motivem a je součástí exportu. Jen pro web a desktopovou aplikaci. Pravidla, která načítají vzdálené soubory, se ignorují.",
-  "f2d53b88fba93904": "Vytvořit motiv",
+  "23f99241c3cb2efc": "Ukládá se s tímto tématem a je součástí exportu. Jen pro web a desktopovou aplikaci. Pravidla, která načítají vzdálené soubory, se ignorují.",
+  "f2d53b88fba93904": "Vytvořit téma",
   "d2f875f16df37c07": [
     "Tento soubor má velikost ",
     ["size"],
-    ". Soubory motivů mají jen několik KB, takže se nenačetl (limit ",
+    ". Soubory témat mají jen několik KB, takže se nenačetl (limit ",
     ["limit"],
     ")."
   ],
-  "7e478f4c3717ea92": ["Příliš mnoho kopií motivu „", ["label"], "“."],
-  "b982e147a6e551d4": "JSON motivu",
+  "7e478f4c3717ea92": ["Příliš mnoho kopií tématu „", ["label"], "“."],
+  "b982e147a6e551d4": "JSON tématu",
   "f29b5cd5f7b28391": "Tento soubor se nepodařilo načíst. Vložte místo toho JSON níže.",
-  "824b47498a6fd7e9": "nejde o soubor motivu",
+  "824b47498a6fd7e9": "nejde o soubor tématu",
   "7a2b539828c691b0": "nepodařilo se nainstalovat",
   "b37109831b42ad8c": "nezdařilo se",
-  "f3a5f4bcd1a42c23": "Motiv byl přidán, ale nepodařilo se ho vybrat. Zkuste to znovu.",
-  "2d5c2ae988aab0e2": "Tento soubor motivu není platný.",
+  "f3a5f4bcd1a42c23": "Téma bylo přidáno, ale nepodařilo se ho vybrat. Zkuste to znovu.",
+  "2d5c2ae988aab0e2": "Tento soubor tématu není platný.",
   "e0dba26c06830eb7": "Vybrat soubory",
   "7a0519cb192a9918": "Načítání…",
   "d9faaa2e9a656592": "Přetáhněte sem soubory .json z T3 Code nebo VS Code",
-  "d9b33fc9ec6e71e5": "Přidat motiv",
+  "d9b33fc9ec6e71e5": "Přidat téma",
   "bd980445dcea2bc1": "nebo importujte soubor",
-  "00980f2deaad3a4c": "JSON motivu",
+  "00980f2deaad3a4c": "JSON tématu",
   "953c4ea38392ee7f": "Již nainstalováno",
   "dd6d9503934ab707": "Aktualizovat stávající",
   "0de53300d56102e3": "Ponechat oba",
-  "764069b629eec551": "Soubor motivu",
-  "512f8a349811f09b": "Přidat motiv",
-  "105b517d6f26eedd": ["Použít světlý režim motivu ", ["label"]],
-  "b7d70c86cfb1f2b3": ["Použít tmavý režim motivu ", ["label"]],
+  "764069b629eec551": "Soubor tématu",
+  "512f8a349811f09b": "Přidat téma",
+  "105b517d6f26eedd": ["Použít světlý režim tématu ", ["label"]],
+  "b7d70c86cfb1f2b3": ["Použít tmavý režim tématu ", ["label"]],
   "705547f361b619a6": "Použít pouze pro světlý režim",
   "a1d31348fd8e97d0": "Použít pouze pro tmavý režim",
   "072c44b1534e2f1d": "Nejstahovanější",
@@ -22575,21 +22575,21 @@
   "c1b811c0d252c23e": "Nejnovější",
   "905bbf0eeebb73fd": "Nejrelevantnější",
   "9762cbaa0b29aea6": "Hledání v Open VSX se nezdařilo.",
-  "693e7e95fa5c8b8a": "Nainstalované motivy se nepodařilo načíst.",
-  "0dd4b1666157a2cd": "Tento motiv se nepodařilo přidat.",
-  "aefee9de33b20e49": "Hledat motivy v Open VSX",
-  "f9a96943b2430d2b": "Hledat motivy…",
-  "ac8133513996336f": "Seřadit motivy",
-  "5828ed299c99b791": "Hledání motivů…",
+  "693e7e95fa5c8b8a": "Nainstalovaná témata se nepodařilo načíst.",
+  "0dd4b1666157a2cd": "Toto téma se nepodařilo přidat.",
+  "aefee9de33b20e49": "Hledat témata v Open VSX",
+  "f9a96943b2430d2b": "Hledat témata…",
+  "ac8133513996336f": "Seřadit témata",
+  "5828ed299c99b791": "Hledání témat…",
   "53efbc666d4e729a": [
     [
       "count",
       "plural",
       {
-        "one": ["Nalezen ", ["count"], " podporovaný motiv."],
-        "few": ["Nalezeny ", ["count"], " podporované motivy."],
-        "many": ["Nalezeno ", ["count"], " podporovaného motivu."],
-        "other": ["Nalezeno ", ["count"], " podporovaných motivů."]
+        "one": ["Nalezeno ", ["count"], " podporované téma."],
+        "few": ["Nalezena ", ["count"], " podporovaná témata."],
+        "many": ["Nalezeno ", ["count"], " podporovaného tématu."],
+        "other": ["Nalezeno ", ["count"], " podporovaných témat."]
       }
     ]
   ],
@@ -22605,20 +22605,20 @@
       }
     ]
   ],
-  "3d5a80b3632103bb": "Komunitní barevný motiv pro váš editor.",
-  "f02a82691ebf5309": ["Zobrazit zdroj motivu ", ["name"]],
-  "7db56829d11fb697": ["Aktualizace motivu ", ["name"]],
-  "1edeca56924fd717": ["Instalace motivu ", ["name"]],
+  "3d5a80b3632103bb": "Komunitní barevné téma pro váš editor.",
+  "f02a82691ebf5309": ["Zobrazit zdroj tématu ", ["name"]],
+  "7db56829d11fb697": ["Aktualizace tématu ", ["name"]],
+  "1edeca56924fd717": ["Instalace tématu ", ["name"]],
   "ea5bf68561e439e3": "Aktualizace…",
   "99e00c68ff416064": "Instalace…",
-  "b2fa8f0ed78a0d2f": "Hledat komunitní motivy",
-  "756a1dc784ba21da": "Najděte open-source motivy z Open VSX.",
+  "b2fa8f0ed78a0d2f": "Hledat komunitní témata",
+  "756a1dc784ba21da": "Najděte open-source témata z Open VSX.",
   "d14f980a339f2441": "Oblíbené",
   "ca2fbe7d996582c0": "Seřadit",
-  "6fec51ceec4ac4c9": "Hledání motivů…",
-  "527534aec969c018": "Žádné podporované open-source motivy nenalezeny",
+  "6fec51ceec4ac4c9": "Hledání témat…",
+  "527534aec969c018": "Nenalezena žádná podporovaná open-source témata",
   "4ca87c4e87b59c95": [
-    "Aktualizovat motiv „",
+    "Aktualizovat téma „",
     {
       "i": 1,
       "v": "v"
@@ -22626,8 +22626,8 @@
     "“?"
   ],
   "85aedcd69539b7b2": "Nahradí nainstalované varianty včetně vašich místních úprav. Varianty, které už v rozšíření nejsou, se odeberou.",
-  "0e4a746700703607": "Aktualizovat motiv",
-  "ce4436e92abbcc3a": "Světlé a tmavé varianty motivu",
+  "0e4a746700703607": "Aktualizovat téma",
+  "ce4436e92abbcc3a": "Světlé a tmavé varianty tématu",
   "55ff2c88b363c8d0": [
     "Vybrat světlou variantu, počet možností: ",
     ["length"],
@@ -22642,10 +22642,10 @@
   ],
   "d2bf02a65704a71e": ["Použít světlou variantu, aktuálně ", ["label"]],
   "39aebd2218bc4d01": ["Použít tmavou variantu, aktuálně ", ["label"]],
-  "3d486eba4278fe9d": ["Použít motiv ", ["label"], " pro světlý režim"],
-  "0dd01e76442106e2": ["Použít motiv ", ["label"], " pro tmavý režim"],
-  "7f2b2636c421ddf9": ["Použít motiv ", ["label"], " pro světlý režim, aktuálně aktivní"],
-  "50be505756e795c2": ["Použít motiv ", ["label"], " pro tmavý režim, aktuálně aktivní"],
+  "3d486eba4278fe9d": ["Použít téma ", ["label"], " pro světlý režim"],
+  "0dd01e76442106e2": ["Použít téma ", ["label"], " pro tmavý režim"],
+  "7f2b2636c421ddf9": ["Použít téma ", ["label"], " pro světlý režim, aktuálně aktivní"],
+  "50be505756e795c2": ["Použít téma ", ["label"], " pro tmavý režim, aktuálně aktivní"],
   "353cbcf243504225": [
     "Použít sadu ",
     ["collection"],
@@ -22654,18 +22654,18 @@
     ", aktuálně aktivní"
   ],
   "f6e3eafcc1c0eaa8": ["Použít sadu ", ["collection"], ", varianta ", ["label"]],
-  "4b88979cfa4d7ef5": ["Použít motiv ", ["label"], ", aktuálně aktivní"],
-  "e05b29979ff43021": ["Použít motiv ", ["label"]],
-  "8dbf2dcb39fe9180": ["Duplikovat motiv ", ["label"]],
-  "8244be81de37ed4b": ["Exportovat motiv ", ["label"]],
-  "e49961fa6e1aa29c": ["Odebrat motivy ze sady ", ["collectionLabel"]],
-  "17c9ab9aeaeaba26": ["Odebrat motiv ", ["label"]],
-  "e150e5d592b88663": "Odebrat motivy",
-  "26e72b087b08e2e9": "Odebrat motiv",
+  "4b88979cfa4d7ef5": ["Použít téma ", ["label"], ", aktuálně aktivní"],
+  "e05b29979ff43021": ["Použít téma ", ["label"]],
+  "8dbf2dcb39fe9180": ["Duplikovat téma ", ["label"]],
+  "8244be81de37ed4b": ["Exportovat téma ", ["label"]],
+  "e49961fa6e1aa29c": ["Odebrat témata ze sady ", ["collectionLabel"]],
+  "17c9ab9aeaeaba26": ["Odebrat téma ", ["label"]],
+  "e150e5d592b88663": "Odebrat témata",
+  "26e72b087b08e2e9": "Odebrat téma",
   "f1e050b52ceeca5b": "Použít první varianty pro světlý a tmavý režim",
   "b964f298bb5a040b": "Použít pro světlý i tmavý režim",
-  "2c720fa3093b1a00": "Výběr motivu se nepodařilo uložit",
-  "92e7ba839f4303ed": "Motiv se nepodařilo odebrat",
+  "2c720fa3093b1a00": "Výběr tématu se nepodařilo uložit",
+  "92e7ba839f4303ed": "Téma se nepodařilo odebrat",
   "6f51c824d48f2358": "Režim vzhledu",
   "51a0a7b4979ebaaf": "Podle vzhledu systému",
   "0c77a4b58ee4661c": "Použít světlý režim",
@@ -22676,11 +22676,11 @@
       "count",
       "plural",
       {
-        "=1": ["Motiv ", ["label"], " aktualizován"],
-        "one": [["count"], " motiv aktualizován"],
-        "few": [["count"], " motivy aktualizovány"],
-        "many": [["count"], " motivu aktualizováno"],
-        "other": [["count"], " motivů aktualizováno"]
+        "=1": ["Téma ", ["label"], " aktualizováno"],
+        "one": [["count"], " téma aktualizováno"],
+        "few": [["count"], " témata aktualizována"],
+        "many": [["count"], " tématu aktualizováno"],
+        "other": [["count"], " témat aktualizováno"]
       }
     ]
   ],
@@ -22689,27 +22689,27 @@
       "count",
       "plural",
       {
-        "=1": ["Motiv ", ["label"], " přidán"],
-        "one": [["count"], " motiv přidán"],
-        "few": [["count"], " motivy přidány"],
-        "many": [["count"], " motivu přidáno"],
-        "other": [["count"], " motivů přidáno"]
+        "=1": ["Téma ", ["label"], " přidáno"],
+        "one": [["count"], " téma přidáno"],
+        "few": [["count"], " témata přidána"],
+        "many": [["count"], " tématu přidáno"],
+        "other": [["count"], " témat přidáno"]
       }
     ]
   ],
-  "abbf63a739dd24f1": ["Motiv ", ["label"], " přidán"],
-  "ca3a38f8ea7c373f": "Nyní je to váš světlý motiv.",
-  "f3534942199be85d": "Nyní je to váš tmavý motiv.",
+  "abbf63a739dd24f1": ["Téma ", ["label"], " přidáno"],
+  "ca3a38f8ea7c373f": "Nyní je to vaše světlé téma.",
+  "f3534942199be85d": "Nyní je to vaše tmavé téma.",
   "d018eb7be091c7de": "Nyní je aktivní.",
-  "c631ab6e86f950ef": ["Odebrat motivy ze sady „", ["removeDialogCollectionLabel"], "“?"],
-  "86fd18fbe466175a": ["Odebrat motiv „", ["label"], "“?"],
+  "c631ab6e86f950ef": ["Odebrat témata ze sady „", ["removeDialogCollectionLabel"], "“?"],
+  "86fd18fbe466175a": ["Odebrat téma „", ["label"], "“?"],
   "46f452f48c809231": "Vyberte varianty, které chcete odebrat. Můžete je obnovit opětovným importem rozšíření.",
   "fb599b0210c389e2": "Můžete ho kdykoli vrátit zpět importem jeho souboru JSON.",
   "1f359038826418ff": ["Odebrat vybrané (", ["count"], ")"],
   "e5d2c41a59c3848f": "Odebrat vybrané",
-  "ca8b75a7d7d7ce7e": "Duplikovat motiv",
-  "f2043e87a10cb831": "Upravit motiv",
-  "595bdeefcdc9bf31": "Exportovat soubor motivu",
+  "ca8b75a7d7d7ce7e": "Duplikovat téma",
+  "f2043e87a10cb831": "Upravit téma",
+  "595bdeefcdc9bf31": "Exportovat soubor tématu",
   "fa7d4ad3c25e571f": "Vyberte, co zobrazuje karta s podrobnostmi vlákna. Přímo na kartě otevřete tento seznam pravým tlačítkem a položky přesunete přetažením.",
   "924e03e2b25540c1": "Obnovit výchozí podrobnosti vlákna",
   "6376ba05eace0f70": ["Podrobnosti vlákna: zapnuto ", ["enabled"], " z ", ["total"]],
@@ -23245,8 +23245,8 @@
   "6d8e3d01a4c7a48f": "nové vlákno výchozí režim běhu s dohledem schvalování automaticky přijímat úpravy plný přístup",
   "07b88f0e514ec75b": "Barevné schéma",
   "814fc53dfb629524": "vzhled světlý tmavý systémový režim",
-  "8892e553d5365d77": "Motivy",
-  "3dd10a16cd11acfb": "vzhled barvy paleta vlastní import",
+  "8892e553d5365d77": "Témata",
+  "3dd10a16cd11acfb": "vzhled téma motiv barvy paleta vlastní import",
   "72710f5a2462e0da": "barvy ohraničení okraje rozhraní",
   "b6ed2aab885b4c44": "průhledný průhlednost plné nabídky menu dialogy editor zpráv",
   "621bd3cfb98d4ac9": "červená zelená modrá oranžová přidání odebrání změny počty paleta barvoslepost",
