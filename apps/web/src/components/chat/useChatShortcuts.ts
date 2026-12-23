@@ -1,6 +1,6 @@
 import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { normalizeThreadSearchQuery } from "@t3tools/shared/String";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { use, useEffect, useEffectEvent, useRef } from "react";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import {
   findStepFromShortcut,
@@ -28,6 +28,7 @@ import {
   threadFindTakesEscape,
   TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR,
 } from "./composerFocusRedirect";
+import { isShellShortcut, ShellPanel } from "../../lazurio/shellPanelState";
 import { COMPOSER_SHORTCUT_COMMANDS, composerShortcutCommands } from "./composerShortcuts";
 
 /** Returning false lets the key through, except for cycling while a terminal owns focus. */
@@ -205,7 +206,9 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.stopPropagation();
     return true;
   };
+  const shellTakesShortcut = use(ShellPanel) !== null && view === window;
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (shellTakesShortcut && isShellShortcut(event)) return;
     if (isElementOfAnyWindow(event.target) && event.target.closest("[data-keybinding-capture]")) {
       return;
     }
@@ -318,6 +321,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
   });
   const handleSideChatShortcut = useEffectEvent((event: KeyboardEvent, pane: HTMLElement) => {
     if (event.defaultPrevented || isCommandPaletteOpen(view)) return;
+    if (shellTakesShortcut && isShellShortcut(event)) return;
     if (sideChatOwnerFor(event.target) !== pane || !isSideChatCommandTarget(event.target)) return;
     if (handleFindShortcut(event)) return;
     const command = resolveChatShortcutCommand(event, input.keybindings, input.scriptKeybindings, {

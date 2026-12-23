@@ -27,6 +27,7 @@ import type { BranchToolbarHandle } from "../BranchToolbar";
 import type { ChatComposerHandle } from "./ChatComposer";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { ThreadFindBar } from "./ThreadFindBar";
+import { ShellPanel } from "../../lazurio/shellPanelState";
 import { useAssistantCitationTarget } from "./useAssistantCitationTarget";
 import { useChatShortcuts } from "./useChatShortcuts";
 
@@ -184,6 +185,25 @@ it("does not hijack typing into the composer while the preview panel has focus",
   await userEvent.keyboard("a");
 
   expect(composerKeys).toEqual([]);
+});
+
+it("leaves Ctrl+Shift+E to the shell only while it draws its panel", async () => {
+  const scriptsRan: string[] = [];
+  const scriptKeybindings = compileResolvedKeybindingsConfig([
+    { key: "ctrl+shift+e", command: "script.sample.run" },
+  ]);
+  const chat = (panel: string | null) => (
+    <ShellPanel value={panel}>
+      <Chat composerKeys={[]} scriptKeybindings={scriptKeybindings} scriptsRan={scriptsRan} />
+    </ShellPanel>
+  );
+  await using screen = await render(chat("access"), options);
+  await userEvent.keyboard("{Control>}{Shift>}e{/Shift}{/Control}");
+  expect(scriptsRan).toEqual([]);
+
+  await screen.rerender(chat(null));
+  await userEvent.keyboard("{Control>}{Shift>}e{/Shift}{/Control}");
+  expect(scriptsRan).toEqual(["script.sample.run"]);
 });
 
 it("reads no context for a key bound only to commands it does not run", async () => {

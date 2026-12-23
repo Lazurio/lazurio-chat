@@ -260,6 +260,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { Button } from "./ui/button";
 import { SidebarContent, SidebarGroup, SidebarMenuButton, useSidebarMobile } from "./ui/sidebar";
+import { ShellNavigation } from "../lazurio/shellPanel";
 import { textDirection } from "../textDirection";
 import {
   joinableGroups,
@@ -3823,6 +3824,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          <ShellNavigation />
           {!isMobile && projectScope}
           {showRecentSearches ? (
             <>
