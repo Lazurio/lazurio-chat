@@ -1,7 +1,21 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { useGT, useLocale } from "gt-react";
-import { EllipsisIcon, HouseIcon, LayoutGridIcon, UserRoundIcon } from "lucide-react";
-import { createElement, use, useRef, type CSSProperties, type Ref } from "react";
+import {
+  ChevronDownIcon,
+  EllipsisIcon,
+  HouseIcon,
+  LayoutGridIcon,
+  UserRoundIcon,
+} from "lucide-react";
+import {
+  createElement,
+  use,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 
 import {
   isAppModalPage,
@@ -13,11 +27,13 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
+import { cn } from "~/lib/utils";
 import { closeShellMore } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
 
 interface ShellProfileElement extends HTMLElement {
   show?: () => void;
+  showEnvironments?: () => boolean;
 }
 
 // The shell draws in Chat's colors through the roles its version 1 already offers.
@@ -36,6 +52,7 @@ function ShellElement(props: {
   readonly name: "lazurio-tools" | "lazurio-profile" | "lazurio-environment";
   readonly layout?: "rows" | "tiles" | "row" | "icon" | "none";
   readonly className?: string;
+  readonly children?: ReactNode;
   readonly ref?: Ref<ShellProfileElement>;
 }) {
   const { name, ...attributes } = props;
@@ -154,6 +171,32 @@ export function ShellProfile() {
   );
 }
 
+/** Names the page's Environment and opens the picker that the given profile offers too. */
+function ShellEnvironment({
+  profile,
+  className,
+}: {
+  readonly profile: RefObject<ShellProfileElement | null>;
+  readonly className?: string;
+}) {
+  const gt = useGT();
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-haspopup="dialog"
+      className={cn("min-w-0 shrink", className)}
+      onClick={() => profile.current?.showEnvironments?.()}
+    >
+      {/* The shell draws the name. Until it knows one, the button says what it is for. */}
+      <ShellElement name="lazurio-environment" className="text-sm">
+        {gt`Environment`}
+      </ShellElement>
+      <ChevronDownIcon />
+    </Button>
+  );
+}
+
 /** The phone's bottom navigation and the tools it opens over the chat. */
 export function ShellPhone() {
   const { isMobile } = useSidebarMobile();
@@ -165,6 +208,7 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
   const gt = useGT();
   const keyboardOpen = useSoftwareKeyboardOpen();
   const destinations = useDestinations();
+  const profile = useRef<ShellProfileElement>(null);
   return (
     <>
       {more ? (
@@ -173,11 +217,11 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
           className="fixed inset-x-0 top-0 bottom-(--shell-navigation-height,0px) z-20 flex flex-col bg-background pt-safe"
         >
           <div className="grid h-(--workspace-topbar-height) shrink-0 grid-cols-[2.75rem_1fr_2.75rem] items-center px-2">
-            <ShellElement
-              name="lazurio-environment"
-              className="col-start-2 truncate text-center text-sm font-medium"
+            <ShellEnvironment
+              profile={profile}
+              className="col-start-2 max-w-full justify-self-center"
             />
-            <ShellElement name="lazurio-profile" layout="icon" className="block" />
+            <ShellElement name="lazurio-profile" layout="icon" className="block" ref={profile} />
           </div>
           <ShellElement
             name="lazurio-tools"
@@ -210,21 +254,32 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
   );
 }
 
-/** The phone header's menu, where the closed drawer leaves the profile reachable. */
-export function ShellChatOptions() {
-  const gt = useGT();
+/** Whether the chat header is the phone's, which names the Environment in place of the thread. */
+export function useShellPhoneHeader() {
   const isMobile = useMediaQuery("max-md");
+  return use(ShellPanel) !== null && isMobile;
+}
+
+/**
+ * The Environment in the phone's chat header and the menu beside it, with the chat's own items
+ * first. With the drawer closed, both reach the shell through one profile that draws no button.
+ */
+export function ShellPhoneHeader({ children }: { readonly children?: ReactNode }) {
+  const gt = useGT();
   const profile = useRef<ShellProfileElement>(null);
-  if (use(ShellPanel) === null || !isMobile) return null;
   return (
     <>
+      <div className="flex min-w-0 flex-1 justify-center">
+        <ShellEnvironment profile={profile} />
+      </div>
       <Menu>
         <MenuTrigger
           render={<Button variant="ghost" size="icon-sm" aria-label={gt`Chat options`} />}
         >
           <EllipsisIcon />
         </MenuTrigger>
-        <MenuPopup align="end">
+        <MenuPopup align="end" className="max-w-72">
+          {children}
           <MenuItem onClick={() => profile.current?.show?.()}>
             <UserRoundIcon />
             {gt`Profile`}

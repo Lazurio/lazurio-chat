@@ -39,6 +39,7 @@ import { DesktopWebLinkCoordinator } from "../components/desktop/DesktopWebLinkC
 import { RunningThreadKeepAlive } from "../components/desktop/RunningThreadKeepAlive";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { isShellLessPage } from "../components/sidebar/mainAppLocation";
+import { ShellPanelHost } from "../lazurio/ShellPanelHost";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
 import { ChatGptWelcomeCoordinator } from "../components/settings/ChatGptWelcomeCoordinator";
@@ -225,7 +226,7 @@ function RootRouteBranch() {
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>
   );
-  const appShell = (
+  const appLayout = (
     <CommandPalette>
       {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
       <AppSidebarLayout showSidebar={!isWelcome}>
@@ -235,6 +236,12 @@ function RootRouteBranch() {
       <ThreadPopoutHost />
     </CommandPalette>
   );
+  const appShell =
+    primaryEnvironmentAuthenticated && !isElectron ? (
+      <ShellPanelHost>{appLayout}</ShellPanelHost>
+    ) : (
+      appLayout
+    );
 
   return (
     <>

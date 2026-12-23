@@ -16,7 +16,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, CornerLeftUpIcon, MessageSquareIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -28,6 +28,7 @@ import {
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
+import { MenuItem, MenuItemLabel } from "../ui/menu";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -53,7 +54,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
-import { ShellChatOptions } from "~/lazurio/shellPanel";
+import { ShellPhoneHeader, useShellPhoneHeader } from "~/lazurio/shellPanel";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
@@ -139,6 +140,8 @@ export const ChatHeader = memo(function ChatHeader({
       ? renaming.title
       : null;
   const isRenamingTitle = renamingTitle !== null;
+  // The phone names the Environment here, so the thread moves into the menu until its title is edited.
+  const shellPhoneHeader = useShellPhoneHeader() && !isRenamingTitle;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the breadcrumb list DOM via ResizeObserver, a frame and font loads to collapse the parent title
   useEffect(() => {
     const list = breadcrumbContainerRef.current?.querySelector("ol");
@@ -237,6 +240,8 @@ export const ChatHeader = memo(function ChatHeader({
     const rect = event.currentTarget.getBoundingClientRect();
     openMenu({ x: rect.left, y: rect.bottom + 4 }, contextMenuSourceOf(event));
   };
+  const openMenuFromOptions = (event: ReactMouseEvent) =>
+    openMenu({ x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
   // A native menu takes the second click, so only the in-page menu lets a double-click reach here.
   const handleTitleDoubleClick = (event: ReactMouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -303,7 +308,10 @@ export const ChatHeader = memo(function ChatHeader({
     >
       <WorkspaceBreadcrumb
         ariaLabel={gt`Thread breadcrumb`}
-        className="flex-1 overflow-clip [overflow-clip-margin:2px]"
+        className={cn(
+          "flex-1 overflow-clip [overflow-clip-margin:2px]",
+          shellPhoneHeader && "hidden",
+        )}
       >
         {activeProject ? (
           <>
@@ -456,7 +464,24 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-      <ShellChatOptions />
+      {shellPhoneHeader ? (
+        <ShellPhoneHeader>
+          {parentThreadLink ? (
+            <MenuItem onClick={() => onOpenThread(parentThreadLink.threadId)}>
+              <CornerLeftUpIcon />
+              <MenuItemLabel>
+                {gt`Open parent thread: ${{ title: parentThreadLink.title }}`}
+              </MenuItemLabel>
+            </MenuItem>
+          ) : null}
+          {isServerThread ? (
+            <MenuItem onClick={openMenuFromOptions}>
+              <MessageSquareIcon />
+              <MenuItemLabel>{gt`Thread actions for ${{ title: activeThreadTitle }}`}</MenuItemLabel>
+            </MenuItem>
+          ) : null}
+        </ShellPhoneHeader>
+      ) : null}
     </div>
   );
 });

@@ -1,6 +1,6 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const persisted = vi.hoisted(() => ({ title: "" }));
 const openMenu = vi.hoisted(() => vi.fn());
@@ -21,6 +21,10 @@ vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
   useThreadActionMenu: () => ({ openMenu, closeMenu: () => {}, readMenu: () => null }),
 }));
 
+import "~/index.css";
+
+import "../../../test/fakeShell";
+import { ShellPanel } from "~/lazurio/shellPanelState";
 import { render } from "../../../test/render";
 import { ChatHeader } from "./ChatHeader";
 
@@ -85,3 +89,41 @@ it.each(["blur", "Enter"] as const)(
     expect(persisted.title).toBe("My edited title");
   },
 );
+
+it("moves the thread into the phone's menu while the shell names the Environment", async () => {
+  openMenu.mockClear();
+  const onOpenThread = vi.fn();
+  const parent = { threadId: ThreadId.make("parent"), title: "Plan the release" };
+  const phone = (panel: string | null) => (
+    <ShellPanel value={panel}>
+      <ChatHeader
+        activeThreadEnvironmentId={EnvironmentId.make("environment")}
+        activeThreadId={ThreadId.make("thread")}
+        activeThreadTitle="Fix login redirect"
+        isServerThread
+        activeProject={null}
+        parentThreadLink={parent}
+        onOpenThread={onOpenThread}
+        rightPanelOpen={false}
+        onNewThreadInProject={() => {}}
+      />
+    </ShellPanel>
+  );
+  await page.viewport(390, 844);
+  await using screen = await render(phone("mark"));
+  const title = screen.getByRole("button", { name: "Thread actions for Fix login redirect" });
+  await expect.element(screen.getByRole("button", { name: /Sample · Development/ })).toBeVisible();
+  await expect.element(title).not.toBeInTheDocument();
+
+  const options = screen.getByRole("button", { name: "Chat options" });
+  await options.click();
+  await page.getByRole("menuitem", { name: "Open parent thread: Plan the release" }).click();
+  expect(onOpenThread).toHaveBeenCalledWith(parent.threadId);
+  await options.click();
+  await page.getByRole("menuitem", { name: "Thread actions for Fix login redirect" }).click();
+  expect(openMenu).toHaveBeenCalledOnce();
+
+  await screen.rerender(phone(null));
+  await expect.element(title).toBeVisible();
+  await expect.element(options).not.toBeInTheDocument();
+});

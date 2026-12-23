@@ -2,7 +2,7 @@ import { createContext } from "react";
 
 /**
  * The access mark while the shell offers its tools and profile, or null for the standalone layout.
- * Only ShellPanelHost provides it, and the app does not mount that host.
+ * Only ShellPanelHost provides it.
  */
 export const ShellPanel = createContext<string | null>(null);
 
