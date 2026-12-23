@@ -27,7 +27,8 @@ function offersPanel(shell: unknown): shell is ShellWithPanel {
  * Follows the shell's readiness and switches the whole layout with it. A missing or older shell, a
  * failed load and anything but an explicit `true` leave the standalone layout.
  *
- * Not mounted by the app: wrapping AppRoot in it is the activation, which waits for the shell.
+ * Only the signed-in web app mounts it. The desktop app, the hosted app, guest links and pairing
+ * have no Environment of their own to ask.
  */
 export function ShellPanelHost({
   children,

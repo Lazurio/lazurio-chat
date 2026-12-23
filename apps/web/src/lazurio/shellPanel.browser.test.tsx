@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -7,25 +8,36 @@ import { AppSidebarLayout } from "~/components/AppSidebarLayout";
 import { SidebarInset } from "~/components/ui/sidebar";
 import * as fakeShell from "../../test/fakeShell";
 import { act, render } from "../../test/render";
-import { ShellChatOptions } from "./shellPanel";
+import { ShellPhoneHeader, useShellPhoneHeader } from "./shellPanel";
 import { ShellPanelHost } from "./ShellPanelHost";
 
 const loadFakeShell = async (): Promise<unknown> => ({
   subscribePanel: fakeShell.subscribePanel,
 });
+function StandInHeader() {
+  const optionsRef = useRef<HTMLButtonElement>(null);
+  return (
+    <header className="flex h-(--workspace-topbar-height) items-center pr-24 pl-12">
+      {useShellPhoneHeader() ? (
+        <ShellPhoneHeader optionsRef={optionsRef} />
+      ) : (
+        <h2>Sample thread</h2>
+      )}
+    </header>
+  );
+}
+
 const sizes = { wide: [1280, 800], phone: [390, 844] } as const;
 
 /**
- * The app's own layout around a stand-in chat, inside the host the shipped app leaves out. Another
- * `visit` starts the host over on the same history, as a reload or a return from an app does.
+ * The app's own layout around a stand-in chat, inside the host as the app mounts it. Another `visit`
+ * starts the host over on the same history, as a reload or a return from an app does.
  */
 const layout = (load: () => Promise<unknown>, visit = 1) => (
   <ShellPanelHost key={visit} load={load}>
     <AppSidebarLayout>
       <SidebarInset>
-        <header className="flex h-(--workspace-topbar-height) justify-end">
-          <ShellChatOptions />
-        </header>
+        <StandInHeader />
         <textarea aria-label="Message" className="mt-auto" />
       </SidebarInset>
     </AppSidebarLayout>
@@ -45,6 +57,8 @@ const message = page.getByRole("textbox", { name: "Message" });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 const link = (name: string) => page.getByRole("link", { name, exact: true });
 const profile = page.getByRole("dialog", { name: "Profile" });
+const environment = page.getByRole("button", { name: /Sample · Development/ });
+const environments = page.getByRole("dialog", { name: "Environments" });
 const tools = page.getByRole("region", { name: "More" });
 const bottom = page.getByRole("navigation", { name: "Bottom navigation" });
 const shellElements = () =>
@@ -208,6 +222,7 @@ it("reaches the profile and More from the phone's header and drawer", async () =
   await expect.element(profile.getByRole("link", { name: "Sign out" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(profile).not.toBeInTheDocument();
+  await expect.element(button("Chat options")).toHaveFocus();
 
   const drawer = page.getByRole("dialog", { name: "Threads" });
   await button("Toggle main sidebar").click();
@@ -233,4 +248,47 @@ it("reaches the profile and More from the phone's header and drawer", async () =
   await drawer.getByRole("button", { name: "More" }).click();
   await expect.element(tools.getByRole("link", { name: "Apps" })).toBeVisible();
   await expect.element(drawer).not.toBeInTheDocument();
+});
+
+it("opens the shell's Environment picker from the name in the phone's header", async () => {
+  await using _screen = await openLayout("phone");
+  const title = page.getByRole("heading", { name: "Sample thread" });
+  const openAndClose = async () => {
+    await environment.click();
+    await expect.element(environments).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(environments).not.toBeInTheDocument();
+    await expect.element(environment).toHaveFocus();
+  };
+  await expect.element(environment).toBeVisible();
+  await expect.element(title).not.toBeInTheDocument();
+  expect(environment.element().getBoundingClientRect().right).toBeLessThanOrEqual(
+    button("Chat options").element().getBoundingClientRect().left,
+  );
+  await openAndClose();
+  await expect.element(message).toHaveValue("unsent words");
+  // A tap that focuses no button, as in Safari.
+  (document.activeElement as HTMLElement).blur();
+  await act(() => (environment.element() as HTMLElement).click());
+  await expect.element(environments).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(environment).toHaveFocus();
+
+  // More covers the chat's header with its own, and lost access takes the open picker along.
+  await bottom.getByRole("button", { name: "More" }).click();
+  await expect.element(tools).toBeVisible();
+  await openAndClose();
+  await environment.click();
+  await expect.element(environments).toBeVisible();
+  await act(() => fakeShell.setShell({ ready: false }));
+  await expect.element(environments).not.toBeInTheDocument();
+  await expect.element(environment).not.toBeInTheDocument();
+  await expect.element(title).toBeVisible();
+  await expect.element(message).toHaveValue("unsent words");
+});
+
+it("leaves the Environment to the profile in the wide layout", async () => {
+  await using _screen = await openLayout("wide");
+  await expect.element(button("Profile")).toBeVisible();
+  await expect.element(environment).not.toBeInTheDocument();
 });

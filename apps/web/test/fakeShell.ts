@@ -1,6 +1,6 @@
 /**
- * Stands in for `/.lazurio/shell.js` with the two elements and the readiness signal that Chat needs
- * and version 1 of the shell's interface does not have yet. Synthetic names and destinations only.
+ * Stands in for `/.lazurio/shell.js` with the elements and the readiness signal that Chat needs.
+ * Synthetic names and destinations only.
  */
 
 interface ShellState {
@@ -102,6 +102,11 @@ class Tools extends ShellElement {
 
 class Profile extends ShellElement {
   #dialog: HTMLDialogElement | null = null;
+  readonly #picker = make(
+    "dialog",
+    { ariaLabel: "Environments" },
+    make("p", { textContent: "Sample · Development" }),
+  );
   content() {
     const layout = this.getAttribute("layout") ?? "row";
     // The top layer keeps the menu clear of the drawer's transform and clipping.
@@ -116,16 +121,20 @@ class Profile extends ShellElement {
     this.#dialog.addEventListener("click", (event) => {
       if (event.target === this.#dialog) this.#dialog?.close();
     });
-    if (layout === "none") return [this.#dialog];
+    if (layout === "none") return [this.#dialog, this.#picker];
     const face = make("span", { className: "face", textContent: "SP" });
     const trigger = make("button", { className: layout, ariaLabel: "Profile" }, face);
     trigger.ariaHasPopup = "dialog";
     if (layout === "row") trigger.append("Sample Person");
     trigger.addEventListener("click", () => this.show());
-    return [trigger, this.#dialog];
+    return [trigger, this.#dialog, this.#picker];
   }
   show() {
     this.#dialog?.showModal();
+  }
+  showEnvironments() {
+    this.#picker.showModal();
+    return true;
   }
 }
 

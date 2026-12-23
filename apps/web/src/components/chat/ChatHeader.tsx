@@ -16,7 +16,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, CornerLeftUpIcon, MessageSquareIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -28,6 +28,7 @@ import {
 import { flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Badge } from "../ui/badge";
+import { MenuItem, MenuItemLabel } from "../ui/menu";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { toastManager } from "../ui/toast";
 import { useThreadActionMenu } from "~/hooks/useThreadActionMenu";
@@ -53,7 +54,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
-import { ShellChatOptions } from "~/lazurio/shellPanel";
+import { ShellPhoneHeader, useShellPhoneHeader } from "~/lazurio/shellPanel";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ChatHeaderProps {
@@ -139,6 +140,8 @@ export const ChatHeader = memo(function ChatHeader({
       ? renaming.title
       : null;
   const isRenamingTitle = renamingTitle !== null;
+  // The phone names the Environment here, so the thread moves into the menu until its title is edited.
+  const shellPhoneHeader = useShellPhoneHeader() && !isRenamingTitle;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the breadcrumb list DOM via ResizeObserver, a frame and font loads to collapse the parent title
   useEffect(() => {
     const list = breadcrumbContainerRef.current?.querySelector("ol");
@@ -181,6 +184,7 @@ export const ChatHeader = memo(function ChatHeader({
   ]);
   const renameCommittedRef = useRef(false);
   const titleButtonRef = useRef<HTMLButtonElement>(null);
+  const shellOptionsRef = useRef<HTMLButtonElement>(null);
   const startRename = () => {
     if (
       !isServerThread ||
@@ -196,7 +200,7 @@ export const ChatHeader = memo(function ChatHeader({
   };
   const closeRename = () => {
     flushSync(() => setRenaming(null));
-    titleButtonRef.current?.focus({ preventScroll: true });
+    (shellOptionsRef.current ?? titleButtonRef.current)?.focus({ preventScroll: true });
   };
   const commitRename = (title: string) => {
     setRenaming(null);
@@ -236,6 +240,15 @@ export const ChatHeader = memo(function ChatHeader({
     if (isTrailingDoubleClick(event.detail)) return;
     const rect = event.currentTarget.getBoundingClientRect();
     openMenu({ x: rect.left, y: rect.bottom + 4 }, contextMenuSourceOf(event));
+  };
+  const openMenuFromOptions = (event: ReactMouseEvent) => {
+    const position = { x: event.clientX, y: event.clientY };
+    const source = contextMenuSourceOf(event);
+    // The clicked item takes the focus and then goes away, so this menu opens from the button.
+    queueMicrotask(() => {
+      shellOptionsRef.current?.focus({ preventScroll: true });
+      openMenu(position, source);
+    });
   };
   // A native menu takes the second click, so only the in-page menu lets a double-click reach here.
   const handleTitleDoubleClick = (event: ReactMouseEvent) => {
@@ -298,12 +311,17 @@ export const ChatHeader = memo(function ChatHeader({
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
         rightPanelOpen ? "pr-10" : "pr-24",
+        // Keeps the menu's touch area, which reaches past its icon, clear of the panel controls.
+        shellPhoneHeader && "pr-30 sm:pr-26",
       )}
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
         ariaLabel={gt`Thread breadcrumb`}
-        className="flex-1 overflow-clip [overflow-clip-margin:2px]"
+        className={cn(
+          "flex-1 overflow-clip [overflow-clip-margin:2px]",
+          shellPhoneHeader && "hidden",
+        )}
       >
         {activeProject ? (
           <>
@@ -456,7 +474,24 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-      <ShellChatOptions />
+      {shellPhoneHeader ? (
+        <ShellPhoneHeader optionsRef={shellOptionsRef}>
+          {parentThreadLink ? (
+            <MenuItem onClick={() => onOpenThread(parentThreadLink.threadId)}>
+              <CornerLeftUpIcon />
+              <MenuItemLabel>
+                {gt`Open parent thread: ${{ title: parentThreadLink.title }}`}
+              </MenuItemLabel>
+            </MenuItem>
+          ) : null}
+          {isServerThread ? (
+            <MenuItem onClick={openMenuFromOptions}>
+              <MessageSquareIcon />
+              <MenuItemLabel>{gt`Thread actions for ${{ title: activeThreadTitle }}`}</MenuItemLabel>
+            </MenuItem>
+          ) : null}
+        </ShellPhoneHeader>
+      ) : null}
     </div>
   );
 });

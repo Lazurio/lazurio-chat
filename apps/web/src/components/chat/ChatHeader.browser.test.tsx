@@ -1,9 +1,10 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 const persisted = vi.hoisted(() => ({ title: "" }));
 const openMenu = vi.hoisted(() => vi.fn());
+const thread = vi.hoisted((): { rename: (() => void) | undefined } => ({ rename: undefined }));
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironmentScope: () => true,
@@ -18,11 +19,20 @@ vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) 
     }) as never,
 }));
 vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
-  useThreadActionMenu: () => ({ openMenu, closeMenu: () => {}, readMenu: () => null }),
+  useThreadActionMenu: ({ onStartRename }) => {
+    thread.rename = onStartRename;
+    return { openMenu, closeMenu: () => {}, readMenu: () => null };
+  },
 }));
 
-import { render } from "../../../test/render";
+import "~/index.css";
+
+import "../../../test/fakeShell";
+import { showContextMenuFallback } from "~/contextMenuFallback";
+import { ShellPanel } from "~/lazurio/shellPanelState";
+import { act, render } from "../../../test/render";
 import { ChatHeader } from "./ChatHeader";
+import { PanelLayoutControls, WorkspaceTitlebarControls } from "./PanelLayoutControls";
 
 function header(title: string) {
   return (
@@ -85,3 +95,88 @@ it.each(["blur", "Enter"] as const)(
     expect(persisted.title).toBe("My edited title");
   },
 );
+
+it("moves the thread into the phone's menu while the shell names the Environment", async () => {
+  openMenu.mockClear();
+  const onOpenThread = vi.fn();
+  const parent = { threadId: ThreadId.make("parent"), title: "Plan the release" };
+  const phone = (panel: string | null) => (
+    <ShellPanel value={panel}>
+      <header className="flex h-(--workspace-topbar-height) items-center pr-(--workspace-gutter-end) pl-12">
+        <ChatHeader
+          activeThreadEnvironmentId={EnvironmentId.make("environment")}
+          activeThreadId={ThreadId.make("thread")}
+          activeThreadTitle="Fix login redirect"
+          isServerThread
+          activeProject={null}
+          parentThreadLink={parent}
+          onOpenThread={onOpenThread}
+          rightPanelOpen={false}
+          onNewThreadInProject={() => {}}
+        />
+      </header>
+      <WorkspaceTitlebarControls
+        showMaximizeControl={false}
+        rightPanelOpen={false}
+        animationsActive={false}
+        maximized={false}
+        onToggleMaximized={() => {}}
+        maximizeShortcutLabel={null}
+      >
+        <PanelLayoutControls
+          terminalAvailable
+          terminalOpen={false}
+          terminalShortcutLabel={null}
+          threadPanelOpen={false}
+          threadPanelPresentation="inline"
+          threadPanelShortcutLabel={null}
+          rightPanelAvailable
+          rightPanelOpen={false}
+          rightPanelShortcutLabel={null}
+          onToggleTerminal={() => {}}
+          onToggleThreadPanel={() => {}}
+          onToggleRightPanel={() => {}}
+        />
+      </WorkspaceTitlebarControls>
+    </ShellPanel>
+  );
+  await page.viewport(390, 844);
+  await using screen = await render(phone("mark"));
+  const title = screen.getByRole("button", { name: "Thread actions for Fix login redirect" });
+  await expect.element(screen.getByRole("button", { name: /Sample · Development/ })).toBeVisible();
+  await expect.element(title).not.toBeInTheDocument();
+
+  const options = screen.getByRole("button", { name: "Chat options" });
+  // Each touch area reaches 44px, so half of the difference extends past both icons.
+  const [menu, next] = [
+    options,
+    screen.getByRole("button", { name: "Toggle thread details panel" }),
+  ].map((control) => control.element().getBoundingClientRect());
+  expect(menu!.right + (44 - menu!.width) / 2).toBeLessThanOrEqual(
+    next!.left - (44 - next!.width) / 2,
+  );
+
+  await options.click();
+  await page.getByRole("menuitem", { name: "Open parent thread: Plan the release" }).click();
+  expect(onOpenThread).toHaveBeenCalledWith(parent.threadId);
+  await options.click();
+  // Opens the real menu a moment after the click, like the app.
+  openMenu.mockImplementationOnce(async (position) => {
+    await Promise.resolve();
+    await showContextMenuFallback([{ id: "rename", label: "Rename thread" }], position);
+  });
+  await page.getByRole("menuitem", { name: "Thread actions for Fix login redirect" }).click();
+  await expect.element(page.getByText("Rename thread")).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByText("Rename thread")).not.toBeInTheDocument();
+  await expect.element(options).toHaveFocus();
+
+  await act(() => thread.rename?.());
+  await expect.element(screen.getByRole("textbox", { name: "Thread title" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(options).toHaveFocus();
+
+  await screen.rerender(phone(null));
+  await expect.element(title).toBeVisible();
+  await expect.element(options).not.toBeInTheDocument();
+});
