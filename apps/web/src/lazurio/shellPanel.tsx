@@ -186,7 +186,11 @@ function ShellEnvironment({
       size="sm"
       aria-haspopup="dialog"
       className={cn("min-w-0 shrink", className)}
-      onClick={() => profile.current?.showEnvironments?.()}
+      onClick={(event) => {
+        // Safari focuses no button on a tap, and the picker gives the focus back to what had it.
+        event.currentTarget.focus({ preventScroll: true });
+        profile.current?.showEnvironments?.();
+      }}
     >
       {/* The shell draws the name. Until it knows one, the button says what it is for. */}
       <ShellElement name="lazurio-environment" className="text-sm">
@@ -264,21 +268,33 @@ export function useShellPhoneHeader() {
  * The Environment in the phone's chat header and the menu beside it, with the chat's own items
  * first. With the drawer closed, both reach the shell through one profile that draws no button.
  */
-export function ShellPhoneHeader({ children }: { readonly children?: ReactNode }) {
+export function ShellPhoneHeader({
+  optionsRef,
+  children,
+}: {
+  readonly optionsRef: RefObject<HTMLButtonElement | null>;
+  readonly children?: ReactNode;
+}) {
   const gt = useGT();
   const profile = useRef<ShellProfileElement>(null);
   return (
     <>
-      <div className="flex min-w-0 flex-1 justify-center">
+      <div className="-ml-1.5 flex min-w-0 flex-1 justify-center">
         <ShellEnvironment profile={profile} />
       </div>
       <Menu>
         <MenuTrigger
+          ref={optionsRef}
           render={<Button variant="ghost" size="icon-sm" aria-label={gt`Chat options`} />}
         >
           <EllipsisIcon />
         </MenuTrigger>
-        <MenuPopup align="end" className="max-w-72">
+        <MenuPopup
+          align="end"
+          className="max-w-72"
+          // The chosen item goes away with the menu, so what it opens gives the focus back here.
+          onClickCapture={() => optionsRef.current?.focus({ preventScroll: true })}
+        >
           {children}
           <MenuItem onClick={() => profile.current?.show?.()}>
             <UserRoundIcon />

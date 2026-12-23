@@ -184,6 +184,7 @@ export const ChatHeader = memo(function ChatHeader({
   ]);
   const renameCommittedRef = useRef(false);
   const titleButtonRef = useRef<HTMLButtonElement>(null);
+  const shellOptionsRef = useRef<HTMLButtonElement>(null);
   const startRename = () => {
     if (
       !isServerThread ||
@@ -199,7 +200,7 @@ export const ChatHeader = memo(function ChatHeader({
   };
   const closeRename = () => {
     flushSync(() => setRenaming(null));
-    titleButtonRef.current?.focus({ preventScroll: true });
+    (shellOptionsRef.current ?? titleButtonRef.current)?.focus({ preventScroll: true });
   };
   const commitRename = (title: string) => {
     setRenaming(null);
@@ -240,8 +241,15 @@ export const ChatHeader = memo(function ChatHeader({
     const rect = event.currentTarget.getBoundingClientRect();
     openMenu({ x: rect.left, y: rect.bottom + 4 }, contextMenuSourceOf(event));
   };
-  const openMenuFromOptions = (event: ReactMouseEvent) =>
-    openMenu({ x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
+  const openMenuFromOptions = (event: ReactMouseEvent) => {
+    const position = { x: event.clientX, y: event.clientY };
+    const source = contextMenuSourceOf(event);
+    // The clicked item takes the focus and then goes away, so this menu opens from the button.
+    queueMicrotask(() => {
+      shellOptionsRef.current?.focus({ preventScroll: true });
+      openMenu(position, source);
+    });
+  };
   // A native menu takes the second click, so only the in-page menu lets a double-click reach here.
   const handleTitleDoubleClick = (event: ReactMouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -303,6 +311,8 @@ export const ChatHeader = memo(function ChatHeader({
       className={cn(
         "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
         rightPanelOpen ? "pr-10" : "pr-24",
+        // Keeps the menu's touch area, which reaches past its icon, clear of the panel controls.
+        shellPhoneHeader && "pr-30 sm:pr-26",
       )}
       onContextMenu={handleHeaderContextMenu}
     >
@@ -465,7 +475,7 @@ export const ChatHeader = memo(function ChatHeader({
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
       {shellPhoneHeader ? (
-        <ShellPhoneHeader>
+        <ShellPhoneHeader optionsRef={shellOptionsRef}>
           {parentThreadLink ? (
             <MenuItem onClick={() => onOpenThread(parentThreadLink.threadId)}>
               <CornerLeftUpIcon />

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -14,9 +15,14 @@ const loadFakeShell = async (): Promise<unknown> => ({
   subscribePanel: fakeShell.subscribePanel,
 });
 function StandInHeader() {
+  const optionsRef = useRef<HTMLButtonElement>(null);
   return (
     <header className="flex h-(--workspace-topbar-height) items-center pr-24 pl-12">
-      {useShellPhoneHeader() ? <ShellPhoneHeader /> : <h2>Sample thread</h2>}
+      {useShellPhoneHeader() ? (
+        <ShellPhoneHeader optionsRef={optionsRef} />
+      ) : (
+        <h2>Sample thread</h2>
+      )}
     </header>
   );
 }
@@ -216,6 +222,7 @@ it("reaches the profile and More from the phone's header and drawer", async () =
   await expect.element(profile.getByRole("link", { name: "Sign out" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(profile).not.toBeInTheDocument();
+  await expect.element(button("Chat options")).toHaveFocus();
 
   const drawer = page.getByRole("dialog", { name: "Threads" });
   await button("Toggle main sidebar").click();
@@ -260,6 +267,12 @@ it("opens the shell's Environment picker from the name in the phone's header", a
   );
   await openAndClose();
   await expect.element(message).toHaveValue("unsent words");
+  // A tap that focuses no button, as in Safari.
+  (document.activeElement as HTMLElement).blur();
+  await act(() => (environment.element() as HTMLElement).click());
+  await expect.element(environments).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(environment).toHaveFocus();
 
   // More covers the chat's header with its own, and lost access takes the open picker along.
   await bottom.getByRole("button", { name: "More" }).click();
