@@ -102,6 +102,27 @@ jobs:
               printf '%s\n' "$previous" "chat-v$VERSION" | sort -VC
             fi
           done < "$RUNNER_TEMP/prior"
+          if [[ "$CHANNEL" == stable ]]; then
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .prerelease == true) | .tag_name' > "$RUNNER_TEMP/preview_releases"
+            matched_preview=""
+            upstream_ver="${UPSTREAM_TAG#v}"
+            preview_re="^chat-v${upstream_ver//./\\.}-preview\.[0-9]{8}\.[1-9][0-9]*$"
+            while IFS= read -r ptag; do
+              [[ -z "$ptag" ]] && continue
+              [[ "$ptag" =~ $preview_re ]] || continue
+              psha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$ptag" --jq '.sha')
+              if [[ "$psha" == "$SOURCE_SHA" ]]; then
+                matched_preview="$ptag"
+                break
+              fi
+            done < "$RUNNER_TEMP/preview_releases"
+            if [[ -z "$matched_preview" ]]; then
+              echo "Stable release requires an already-published preview pre-release on the exact same commit $SOURCE_SHA." >&2
+              exit 1
+            fi
+            echo "Matched published preview pre-release $matched_preview on $SOURCE_SHA."
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
