@@ -15,6 +15,10 @@ it("uses the same name when the web app is installed", () => {
   expect(JSON.parse(manifest)).toMatchObject({ name: APP_BASE_NAME, short_name: APP_BASE_NAME });
 });
 
+it("requests the install manifest with the signed-in session", () => {
+  expect(indexHtml).toMatch(/<link rel="manifest"[^>]+crossorigin="use-credentials"/);
+});
+
 it("keeps the web name when the server reports a nightly build", () => {
   expect(APP_BASE_NAME).toBe("Lazurio Chat");
   expect(APP_DISPLAY_NAME).toBe(
