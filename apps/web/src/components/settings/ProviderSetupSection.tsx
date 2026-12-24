@@ -164,6 +164,9 @@ function ProviderSetupActions({
   const updateAvailable = isInstallUpdateAvailable(installation);
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
+  // Until the installed version is known, installing could replace it with a newer one.
+  const installWouldUpdate =
+    updatesOff && installed && (installation?.installedVersion == null || updateAvailable);
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const installationStatusMessage =
@@ -301,7 +304,7 @@ function ProviderSetupActions({
                 ) : !installActive &&
                   provider.setup?.canInstall &&
                   !usesCustomBinary &&
-                  !(updateAvailable && updatesOff) &&
+                  !installWouldUpdate &&
                   (managedRuntime ||
                     !installed ||
                     // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode)

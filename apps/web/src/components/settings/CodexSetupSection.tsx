@@ -433,7 +433,8 @@ function ManagedCodexSetup({
   const setup = async (methodId = "chatgpt") => {
     if (unavailable || busy) return;
     const signal = beginOperation();
-    if (installed && !updateAvailable) {
+    // The install state can lag the status. Installing then would replace the installed version.
+    if ((installed && !updateAvailable) || (updatesOff && provider?.installed)) {
       await signIn(methodId, signal);
       return;
     }

@@ -241,6 +241,16 @@ describe("updates a managed policy turns off", () => {
     canRemove: true,
     message: null,
   });
+  const codex = (status: "authenticated" | "unauthenticated") => (
+    <CodexSetupSection
+      environmentId={environmentId}
+      instanceId={instanceId}
+      provider={{ ...provider, driver: ProviderDriverKind.make("codex"), auth: { status } }}
+      mode="managed"
+      enabled
+      onModeChange={vi.fn()}
+    />
+  );
   async function mount(content: ReactNode) {
     await setPolicy();
     const { container } = await render(
@@ -259,29 +269,34 @@ describe("updates a managed policy turns off", () => {
     setup.installation = { ...outdated("antigravity"), version: "1.0.0" };
     await publish();
     expect(labels()).toContain("Reinstall Antigravity");
+    setup.installation = null;
+    await publish();
+    expect(labels().join()).not.toMatch(/Install|Update|Reinstall/);
   });
 
   it("offers no newer Codex", async () => {
     resetSetup();
     setup.auth = null;
     setup.installation = outdated("codex");
-    const labels = await mount(
-      <CodexSetupSection
-        environmentId={environmentId}
-        instanceId={instanceId}
-        provider={{
-          ...provider,
-          driver: ProviderDriverKind.make("codex"),
-          auth: { status: "authenticated" },
-        }}
-        mode="managed"
-        enabled
-        onModeChange={vi.fn()}
-      />,
-    );
+    const labels = await mount(codex("authenticated"));
     expect(labels()).toContain("Update Codex");
     await setPolicy(updatesOff);
     expect(labels()).toContain("Change account");
     expect(labels()).not.toContain("Update Codex");
+  });
+
+  it("signs in to an installed Codex without installing, even before its version is known", async () => {
+    resetSetup();
+    setup.auth = null;
+    setup.installation = null;
+    const labels = await mount(codex("unauthenticated"));
+    await setPolicy(updatesOff);
+    const label = labels().find((text) => text?.includes("Continue with ChatGPT"));
+    const signIn = [...document.querySelectorAll("button")].find(
+      (element) => element.textContent === label,
+    )!;
+    await act(async () => signIn.click());
+    expect(setup.startInstall).not.toHaveBeenCalled();
+    expect(setup.startAuth).toHaveBeenCalled();
   });
 });

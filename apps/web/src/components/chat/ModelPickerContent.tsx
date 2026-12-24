@@ -10,10 +10,6 @@ import {
 } from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  formatProviderUpdateRequiredNotice,
-  providerUpdateChannelLags,
-} from "@t3tools/client-runtime/providerUpdateRequiredModels";
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
 import { useNavigate } from "@tanstack/react-router";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
@@ -28,6 +24,7 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { modelPickerUpdateNotice } from "./modelPickerUpdateNotice";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
@@ -839,18 +836,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       ? matchesLockedProvider(entry)
       : entry.instanceId === selectedEntry?.instanceId;
     const notice = shown
-      ? formatProviderUpdateRequiredNotice(entry.snapshot, searchQuery, messages, locale)
+      ? modelPickerUpdateNotice({
+          provider: entry.snapshot,
+          searchQuery,
+          updatesOff,
+          messages,
+          locale,
+        })
       : null;
-    return notice
-      ? [
-          {
-            instanceId: entry.instanceId,
-            notice,
-            canUpdateInSettings:
-              !updatesOff && !providerUpdateChannelLags(entry.snapshot, searchQuery),
-          },
-        ]
-      : [];
+    return notice ? [{ instanceId: entry.instanceId, ...notice }] : [];
   });
 
   const modelJumpModelKeys = visibleModels
