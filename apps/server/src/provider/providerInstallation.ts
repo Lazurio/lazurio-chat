@@ -2,6 +2,7 @@ import {
   AntigravitySettings,
   ClaudeSettings,
   CodexSettings,
+  managedUpdatesDenial,
   ProviderDriverKind,
   type ProviderInstallCancelInput,
   type ProviderInstallState,
@@ -71,6 +72,8 @@ interface InstallRoute {
   readonly cancel: (operationId: string) => Effect.Effect<ProviderInstallState, InstallationError>;
   readonly changes: Stream.Stream<ProviderInstallState>;
   readonly checkForUpdate: Effect.Effect<void>;
+  /** The install state when a client is already there, which `start` could replace. */
+  readonly installed: Effect.Effect<ProviderInstallState | undefined>;
   readonly remove:
     | ((
         protectedPaths: ReadonlyArray<string>,
@@ -113,12 +116,19 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     readonly changes: Stream.Stream<ProviderInstallState>;
     readonly checkForUpdate: Effect.Effect<void>;
     readonly state: Effect.Effect<ProviderInstallState>;
+    readonly resolve: () => Effect.Effect<unknown, E>;
     readonly remove: (protectedPaths?: ReadonlyArray<string>) => Effect.Effect<void, E>;
   }): InstallRoute => ({
     start: installation.start,
     cancel: installation.cancel,
     changes: installation.changes,
     checkForUpdate: installation.checkForUpdate,
+    // Resolving first brings the state up to date with what is on disk.
+    installed: installation.resolve().pipe(
+      Effect.ignore,
+      Effect.andThen(installation.state),
+      Effect.map((state) => (state.installedVersion === null ? undefined : state)),
+    ),
     remove: (protectedPaths) =>
       installation.remove(protectedPaths).pipe(Effect.andThen(installation.state)),
   });
@@ -128,6 +138,8 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     cancel: (operationId) => vendorInstallation.cancel(driver, operationId),
     changes: vendorInstallation.changes(driver),
     checkForUpdate: Effect.void,
+    // The vendor scripts stop at an installed CLI.
+    installed: Effect.undefined,
     remove: undefined,
   });
 
@@ -165,6 +177,12 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     });
     return {
       ...managed,
+      installed: compatiblePath.pipe(
+        Effect.orElseSucceed(() => null),
+        Effect.flatMap((executable) =>
+          executable === null ? managed.installed : antigravityInstallation.state,
+        ),
+      ),
       // A running vendor install owns the work, even after its fallback made a managed runtime.
       start: Effect.all([
         vendorInstallation.state("antigravity"),
@@ -324,6 +342,12 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
 
   const start = Effect.fn("ProviderInstallation.start")(function* (input: ProviderSetupInput) {
     const { route } = yield* requireRoute(input.instanceId, "install", true);
+    // Where updates are off, only a missing client is installed. Clients can ask before they know
+    // that one is there, so the answer is its state, as after an install.
+    if (managedUpdatesDenial(settings.managedPolicy) !== undefined) {
+      const installed = yield* route.installed;
+      if (installed !== undefined) return installed;
+    }
     return yield* route.start.pipe(Effect.mapError(failure(input.instanceId)));
   });
 

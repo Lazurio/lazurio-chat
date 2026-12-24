@@ -405,6 +405,17 @@ describe("providerMaintenanceRunner", () => {
       assert.deepStrictEqual(installed, []);
 
       yield* Ref.set(otherServerBusy, false);
+      yield* sweep.pipe(
+        Effect.provideService(Settings.ServerSettingsService, {
+          ...settings,
+          managedPolicy: {
+            organization: "Example",
+            lockedSettings: [],
+            limits: { updates: { mode: "off" } },
+          },
+        }),
+      );
+      assert.deepStrictEqual(installed, []);
       yield* sweep;
       yield* sweep;
       assert.deepStrictEqual(installed, ["native-agent"]);

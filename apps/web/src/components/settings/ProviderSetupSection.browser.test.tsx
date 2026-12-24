@@ -292,19 +292,4 @@ describe("updates a managed policy turns off", () => {
     expect(labels()).toContain("Change account");
     expect(labels()).not.toContain("Update Codex");
   });
-
-  it("signs in to an installed Codex without installing, even before its version is known", async () => {
-    resetSetup();
-    setup.auth = null;
-    setup.installation = null;
-    const labels = await mount(codex("unauthenticated"));
-    await setPolicy(updatesOff);
-    const label = labels().find((text) => text?.includes("Continue with ChatGPT"));
-    const signIn = [...document.querySelectorAll("button")].find(
-      (element) => element.textContent === label,
-    )!;
-    await act(async () => signIn.click());
-    expect(setup.startInstall).not.toHaveBeenCalled();
-    expect(setup.startAuth).toHaveBeenCalled();
-  });
 });

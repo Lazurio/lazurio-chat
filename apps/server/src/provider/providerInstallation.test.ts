@@ -4,6 +4,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   ProviderDriverKind,
   ProviderInstanceId,
+  type ManagedPolicySummary,
   type ProviderInstallState,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
@@ -72,6 +73,9 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
     managedRuntime?: boolean;
     /** A compatible `agy` resolves on PATH. */
     agyOnPath?: boolean;
+    /** The version either managed runtime reports. */
+    installedVersion?: string;
+    managedPolicy?: ManagedPolicySummary;
     /** Operation ids the vendor service owns. */
     vendorOperations?: ReadonlyArray<string>;
     /** The vendor service's current phase. */
@@ -94,7 +98,7 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
     NodeCrypto.layer,
   );
   const dependencies = Layer.mergeAll(
-    ServerSettings.layerTest(input.settings),
+    ServerSettings.layerTest(input.settings, input.managedPolicy),
     Layer.effect(
       ProviderInstanceRegistry.ProviderInstanceRegistry,
       Effect.gen(function* () {
@@ -166,7 +170,11 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
             calls.push("codex-start");
             return { ...state, driver: ProviderDriverKind.make("codex") };
           }),
-          state: Effect.succeed({ ...state, driver: ProviderDriverKind.make("codex") }),
+          state: Effect.succeed({
+            ...state,
+            driver: ProviderDriverKind.make("codex"),
+            installedVersion: input.installedVersion ?? null,
+          }),
           changes: Stream.succeed({ ...state, driver: ProviderDriverKind.make("codex") }),
         });
       }),
@@ -191,7 +199,11 @@ const makeHarness = Effect.fn("providerInstallation.test.makeHarness")(function*
               calls.push("cancel");
               return state;
             }),
-          state: Effect.succeed({ ...state, canRemove: input.managedRuntime ?? false }),
+          state: Effect.succeed({
+            ...state,
+            canRemove: input.managedRuntime ?? false,
+            installedVersion: input.installedVersion ?? null,
+          }),
           resolveCompatiblePath: () =>
             Effect.succeed(
               input.agyOnPath
@@ -347,6 +359,39 @@ describe("provider installation routing", () => {
           harness.vendorStarts[0]?.fallback !== undefined,
           expected === "vendor-start:antigravity",
         );
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect.each([
+    { kind: "codex", installedVersion: "1.0.0", expected: [] },
+    { kind: "codex", expected: ["codex-start"] },
+    { kind: "antigravity", installedVersion: "1.0.0", expected: [] },
+    { kind: "antigravity", agyOnPath: true, expected: [] },
+    { kind: "antigravity", expected: ["vendor-start:antigravity"] },
+  ] as const)(
+    "where updates are off, starting an install of $kind over $installedVersion runs $expected",
+    ({ kind, expected, ...found }) =>
+      Effect.gen(function* () {
+        const id = ProviderInstanceId.make(kind);
+        const harness = yield* makeHarness({
+          ...found,
+          managedPolicy: {
+            organization: "Example",
+            lockedSettings: [],
+            limits: { updates: { mode: "off" } },
+          },
+          instance: instance(ProviderDriverKind.make(kind), id),
+          settings: {
+            providerInstances: {
+              [id]: { driver: ProviderDriverKind.make(kind), config: { setupMode: "managed" } },
+            },
+          },
+        });
+        const answer = yield* harness.router.start({ instanceId: id });
+        assert.deepEqual(harness.calls, [...expected]);
+        if ("installedVersion" in found) {
+          assert.strictEqual(answer.installedVersion, found.installedVersion);
+        }
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
