@@ -1,0 +1,57 @@
+# What waits for the signed-in account across all of GitHub, in one request.
+
+fragment ApprovalAuthor on Actor {
+  login
+  avatarUrl
+  ... on User {
+    name
+  }
+}
+
+query Approvals($pullRequests: String!, $issues: String!) {
+  pullRequests: search(query: $pullRequests, type: ISSUE, first: 100) {
+    pageInfo {
+      hasNextPage
+    }
+    nodes {
+      ... on PullRequest {
+        number
+        title
+        url
+        createdAt
+        reviewDecision
+        # Only people with write access: anyone can approve a public pull request.
+        latestOpinionatedReviews(first: 100, writersOnly: true) {
+          nodes {
+            state
+          }
+        }
+        repository {
+          nameWithOwner
+        }
+        author {
+          ...ApprovalAuthor
+        }
+      }
+    }
+  }
+  issues: search(query: $issues, type: ISSUE, first: 100) {
+    pageInfo {
+      hasNextPage
+    }
+    nodes {
+      ... on Issue {
+        number
+        title
+        url
+        createdAt
+        repository {
+          nameWithOwner
+        }
+        author {
+          ...ApprovalAuthor
+        }
+      }
+    }
+  }
+}

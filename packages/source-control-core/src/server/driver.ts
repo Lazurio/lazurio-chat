@@ -1,4 +1,6 @@
 import type {
+  ApprovalsError,
+  ApprovalsResult,
   SourceControlAppAccess,
   SourceControlProviderKind,
   SourceControlSignInError,
@@ -70,6 +72,8 @@ export interface SourceControlDriverInstance {
     Scope.Scope
   >;
   readonly signIn?: SourceControlSignIn;
+  /** What waits for the server's account across the whole host, for reviews and assigned issues. */
+  readonly approvals?: () => Effect.Effect<ApprovalsResult, ApprovalsError>;
   /** Whether the server's account on `host` starred `repository` (`owner/name`). */
   readonly isRepositoryStarred?: (host: string, repository: string) => Effect.Effect<boolean>;
   /** Stars `repository` as the server's account on `host`; false when the forge refused. */
