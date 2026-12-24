@@ -1,5 +1,6 @@
 import { useAtomSet } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { AuthProvidersManageScope, PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts";
 import {
@@ -92,7 +93,9 @@ export function useProviderUpdates() {
   const machines = environments.flatMap((environment) => {
     if (
       environment.connection.phase !== "connected" ||
-      !manageableIds.has(environment.environmentId)
+      !manageableIds.has(environment.environmentId) ||
+      // Whoever turned updates off for this environment updates its provider CLIs too.
+      managedUpdatesDenial(environment.serverConfig?.managedPolicy) !== undefined
     ) {
       return [];
     }
