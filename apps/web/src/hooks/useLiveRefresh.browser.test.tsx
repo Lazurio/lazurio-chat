@@ -8,12 +8,14 @@ function Probe(props: {
   readonly viewKey: string;
   readonly enabled?: boolean;
   readonly intervalMs?: number | null;
+  readonly minIntervalMs?: number;
   readonly refreshOnShow?: boolean;
 }) {
   useLiveRefresh(props.refresh, {
     key: props.viewKey,
     enabled: props.enabled ?? true,
     ...(props.intervalMs !== undefined ? { intervalMs: props.intervalMs } : {}),
+    ...(props.minIntervalMs !== undefined ? { minIntervalMs: props.minIntervalMs } : {}),
     ...(props.refreshOnShow !== undefined ? { refreshOnShow: props.refreshOnShow } : {}),
   });
   return null;
@@ -61,5 +63,29 @@ describe("useLiveRefresh", () => {
 
     expect(periodic).toHaveBeenCalledTimes(5);
     expect(untimed).not.toHaveBeenCalled();
+  });
+
+  it("with a shorter floor, reads once on a quick return", async () => {
+    const usual = vi.fn();
+    const quick = vi.fn();
+    using _timers = fakeTimers({ now: 1_000_000 });
+    await using _screen = await render(
+      <>
+        <Probe refresh={usual} viewKey="usual" />
+        <Probe refresh={quick} viewKey="quick" minIntervalMs={1_000} />
+      </>,
+      // A bare hook probe; nothing here navigates.
+      { router: false },
+    );
+    await act(() => vi.advanceTimersByTime(3_000));
+
+    // A browser reports one return through both events.
+    await act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    expect(quick).toHaveBeenCalledTimes(1);
+    expect(usual).not.toHaveBeenCalled();
   });
 });

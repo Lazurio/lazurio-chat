@@ -138,7 +138,17 @@ function ApprovalSection({
   );
 }
 
-export function ApprovalsContent({
+function ApprovalsScrollArea({ children }: { children: ReactNode }) {
+  return (
+    <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
+      <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+        {children}
+      </WorkspacePageContainer>
+    </div>
+  );
+}
+
+function ApprovalsContent({
   query,
   environmentId,
 }: {
@@ -150,83 +160,112 @@ export function ApprovalsContent({
   const error = useApprovalsErrorText(query);
   if (data === null) {
     if (error === null) {
-      return <PullRequestListGhost caption={gt`Asking GitHub what is waiting for you`} />;
+      return (
+        <ApprovalsScrollArea>
+          <PullRequestListGhost caption={gt`Asking GitHub what is waiting for you`} />
+        </ApprovalsScrollArea>
+      );
     }
     const signedOut = isApprovalsError(failure) && failure.reason === "signed-out";
     return (
-      <PullRequestsUnavailableState
-        title={gt`Could not load approvals`}
-        error={error}
-        onRetry={refresh}
-        refreshing={isPending}
-        {...(signedOut && environmentId !== null ? { settingsEnvironmentId: environmentId } : {})}
-      />
+      <ApprovalsScrollArea>
+        <div role="alert" className="flex min-h-0 flex-1 flex-col">
+          <PullRequestsUnavailableState
+            title={gt`Could not load approvals`}
+            error={error}
+            onRetry={refresh}
+            refreshing={isPending}
+            {...(signedOut && environmentId !== null
+              ? { settingsEnvironmentId: environmentId }
+              : {})}
+          />
+        </div>
+      </ApprovalsScrollArea>
     );
   }
   const nothingWaits = [data.pullRequests, data.issues].every(
     (list) => list.items.length === 0 && !list.hasMore,
   );
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6">
+    <>
       {error === null ? null : (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs"
-        >
-          <span>
-            <T>
-              <Var>{error}</Var> Showing what loaded last.
-            </T>
-          </span>
-          <Button size="xs" variant="outline" onClick={refresh} disabled={isPending}>
-            <T>Retry</T>
-          </Button>
+        // Outside the scrolling list, so it shows wherever the person has scrolled to.
+        <div className="scrollbar-gutter-both shrink-0 overflow-hidden">
+          <WorkspacePageContainer width="expanded" className="py-2">
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs"
+            >
+              <span>
+                <T>
+                  <Var>{error}</Var> Showing what loaded last.
+                </T>
+              </span>
+              <Button size="xs" variant="outline" onClick={refresh} disabled={isPending}>
+                <T>Retry</T>
+              </Button>
+            </div>
+          </WorkspacePageContainer>
         </div>
       )}
-      {nothingWaits ? (
-        <Empty>
-          <EmptyMedia variant="icon">
-            <ListChecksIcon />
-          </EmptyMedia>
-          <EmptyHeader>
-            <EmptyTitle>
-              <T>Nothing is waiting for you</T>
-            </EmptyTitle>
-            <EmptyDescription>
-              <T>
-                Pull requests on GitHub that need your review and issues assigned to you appear
-                here.
-              </T>
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <>
-          <ApprovalSection
-            heading={gt`Pull requests to review`}
-            glyph={<PullRequestGlyph.pullRequest className="size-4 shrink-0 text-success" />}
-            list={data.pullRequests}
-            emptyText={gt`No pull requests are waiting for your review.`}
-          />
-          <ApprovalSection
-            heading={gt`Issues assigned to you`}
-            glyph={<IssueGlyph.issue className="size-4 shrink-0 text-success" />}
-            list={data.issues}
-            emptyText={gt`No open issues are assigned to you.`}
-          />
-        </>
-      )}
-    </div>
+      <ApprovalsScrollArea>
+        <div className="flex min-h-0 flex-1 flex-col gap-6">
+          {nothingWaits ? (
+            <Empty>
+              <EmptyMedia variant="icon">
+                <ListChecksIcon />
+              </EmptyMedia>
+              <EmptyHeader>
+                <EmptyTitle>
+                  <T>Nothing is waiting for you</T>
+                </EmptyTitle>
+                <EmptyDescription>
+                  <T>
+                    Pull requests on GitHub that need your review and issues assigned to you appear
+                    here.
+                  </T>
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            <>
+              <ApprovalSection
+                heading={gt`Pull requests to review`}
+                glyph={<PullRequestGlyph.pullRequest className="size-4 shrink-0 text-success" />}
+                list={data.pullRequests}
+                emptyText={gt`No pull requests are waiting for your review.`}
+              />
+              <ApprovalSection
+                heading={gt`Issues assigned to you`}
+                glyph={<IssueGlyph.issue className="size-4 shrink-0 text-success" />}
+                list={data.issues}
+                emptyText={gt`No open issues are assigned to you.`}
+              />
+            </>
+          )}
+        </div>
+      </ApprovalsScrollArea>
+    </>
   );
 }
 
 /** What waits on GitHub for the signed-in person. GitHub is the only record of it. */
 export function ApprovalsPage() {
-  const gt = useGT();
   const environmentId = usePrimaryEnvironmentId();
   const query = useEnvironmentQuery(
     environmentId === null ? null : approvalsQuery({ environmentId, input: {} }),
   );
+  return <ApprovalsView query={query} environmentId={environmentId} />;
+}
+
+export function ApprovalsView({
+  query,
+  environmentId,
+}: {
+  query: ApprovalsQuery;
+  environmentId: EnvironmentId | null;
+}) {
+  const gt = useGT();
   const { isPending, refresh } = query;
   // Coming back from GitHub reads the list again, so what was just approved is gone.
   useLiveRefresh(
@@ -234,7 +273,12 @@ export function ApprovalsPage() {
       if (isPending) return false;
       refresh();
     },
-    { enabled: environmentId !== null, key: `approvals:${environmentId}` },
+    {
+      enabled: environmentId !== null,
+      key: `approvals:${environmentId}`,
+      // Approving takes seconds. One second still merges the two events a single return fires.
+      minIntervalMs: 1_000,
+    },
   );
   return (
     <SidebarInset
@@ -260,11 +304,7 @@ export function ApprovalsPage() {
             <RefreshIcon size="md" refreshing={isPending} />
           </Button>
         </WorkspacePageHeader>
-        <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-          <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-            <ApprovalsContent query={query} environmentId={environmentId} />
-          </WorkspacePageContainer>
-        </div>
+        <ApprovalsContent query={query} environmentId={environmentId} />
       </div>
     </SidebarInset>
   );

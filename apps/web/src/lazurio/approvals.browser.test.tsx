@@ -5,8 +5,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { SidebarProvider } from "~/components/ui/sidebar";
-import { render } from "../../test/render";
-import { ApprovalsContent } from "./ApprovalsPage";
+import { act, fakeTimers, render } from "../../test/render";
+import { ApprovalsView } from "./ApprovalsPage";
 import { ApprovalsSidebarItem } from "./ApprovalsSidebarItem";
 
 const environmentId = EnvironmentId.make("env-1");
@@ -50,22 +50,25 @@ const failed = (
   return { data, error: failure.message, failure };
 };
 
-const open = (
+const view = (
   answer: ReturnType<typeof answered> | ReturnType<typeof failed> | null,
   refresh = () => {},
-) =>
-  render(
-    <ApprovalsContent
+  environment = environmentId,
+) => (
+  <SidebarProvider>
+    <ApprovalsView
       query={{
         ...(answer ?? { data: null, error: null, failure: null }),
         isPending: answer === null,
         refresh,
       }}
-      environmentId={environmentId}
-    />,
-  );
+      environmentId={environment}
+    />
+  </SidebarProvider>
+);
+const open = (...input: Parameters<typeof view>) => render(view(...input));
 
-describe("ApprovalsContent", () => {
+describe("ApprovalsView", () => {
   it("lists what waits, opens it on GitHub, and says when GitHub has more", async () => {
     vi.setSystemTime("2026-10-05T12:00:00.000Z");
     onTestFinished(() => void vi.useRealTimers());
@@ -108,7 +111,9 @@ describe("ApprovalsContent", () => {
 
   it("leads a signed-out server to its sign-in settings", async () => {
     await using screen = await open(failed({ reason: "signed-out" }));
-    await expect.element(screen.getByText(/has no GitHub account to read with/)).toBeVisible();
+    await expect
+      .element(screen.getByRole("alert").getByText(/has no GitHub account to read with/))
+      .toBeVisible();
     await expect
       .element(screen.getByRole("link", { name: "Open settings" }))
       .toHaveAttribute("href", "/settings/source-control?machine=env-1");
@@ -133,6 +138,45 @@ describe("ApprovalsContent", () => {
       .element(screen.getByRole("alert"))
       .toHaveTextContent("GitHub could not be read. Try again. Showing what loaded last.Retry");
     await expect.element(screen.getByText("Make the sample faster")).toBeVisible();
+  });
+
+  it.each([1440, 390])(
+    "shows a failed refresh at the end of a long list at %ipx",
+    async (width) => {
+      await page.viewport(width, 844);
+      const long: ApprovalsResult = {
+        ...waiting,
+        pullRequests: {
+          ...nothing,
+          items: Array.from({ length: 100 }, (_, index) => ({
+            ...waiting.pullRequests.items[0]!,
+            url: `https://github.com/acme/web/pull/${index}`,
+          })),
+        },
+      };
+      await using screen = await open(answered(long));
+      const last = screen.getByRole("link", { name: /Sample is slow/ });
+      last.element().scrollIntoView();
+      await expect.element(last).toBeInViewport();
+
+      await screen.rerender(view(failed({ reason: "failed" }, long)));
+      await expect.element(screen.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    },
+  );
+
+  it("reads again once when the person is back within seconds", async () => {
+    const refresh = vi.fn();
+    using _timers = fakeTimers({ now: 1_000_000 });
+    // Reads are remembered per environment, so this one shares none with the tests above.
+    await using _screen = await open(answered(waiting), refresh, EnvironmentId.make("env-2"));
+    await act(() => vi.advanceTimersByTime(3_000));
+    expect(refresh).not.toHaveBeenCalled();
+
+    await act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it.each([1440, 390])("fits long titles and names at %ipx", async (width) => {
