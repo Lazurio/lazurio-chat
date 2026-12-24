@@ -820,3 +820,31 @@ it("follows the Codex CLI install after Set up moves a signed-out ChatGPT accoun
   );
   expect(pageText()).not.toContain("Installing");
 });
+
+it("does not call a broken agent's settings link Update where a policy turns updates off", async () => {
+  const broken = agent("codex", "Codex", {
+    status: "error",
+    compatibilityAdvisory: {
+      status: "broken",
+      message: "This Codex version does not work.",
+      recommendedVersion: null,
+      recommendedRange: null,
+    },
+  });
+  setup([broken]);
+  const page = await mountWelcome();
+  await expect.element(page.getByRole("link", { name: "Update: Codex" })).toBeVisible();
+  const config = state.config as Atom.Writable<object>;
+  await act(async () =>
+    appAtomRegistry.set(config, {
+      ...appAtomRegistry.get(config),
+      managedPolicy: {
+        organization: "Example",
+        lockedSettings: [],
+        limits: { updates: { mode: "off" } },
+      },
+    }),
+  );
+  await expect.element(page.getByRole("link", { name: "Details: Codex" })).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "Update: Codex" })).not.toBeInTheDocument();
+});

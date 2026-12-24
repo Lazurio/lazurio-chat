@@ -62,6 +62,8 @@ export interface VendorCliInstallInput {
   /** Finds a usable CLI, or fails. It runs before the script too, so a usable CLI is never reinstalled. */
   readonly verify?: Effect.Effect<VendorCliExecutable, VendorCliInstallationError>;
   readonly fallback?: VendorCliFallback;
+  /** Why a CLI that is there but does not work must stay; the script would replace it. */
+  readonly keepExisting?: string | undefined;
 }
 
 export class VendorCliInstallation extends Context.Service<
@@ -181,6 +183,12 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
       ...(cause === undefined ? {} : { cause }),
     });
 
+  const findBinary = (driver: VendorCliInstallDriver, env: NodeJS.ProcessEnv) =>
+    resolveCommandPath(vendorCliBinary(driver), { env }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fileSystem),
+      Effect.provideService(Path.Path, path),
+    );
+
   /** Default check: the CLI resolves by name on the instance's PATH and prints a version. */
   const probeBinary = Effect.fn("VendorCliInstallation.probeBinary")(function* (
     driver: VendorCliInstallDriver,
@@ -189,10 +197,7 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
     const name = DISPLAY_NAMES[driver];
     const missing = () =>
       failure(driver, "verify", `The ${name} installer finished, but T3 Code cannot find the CLI.`);
-    const executablePath = yield* resolveCommandPath(vendorCliBinary(driver), { env }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fileSystem),
-      Effect.provideService(Path.Path, path),
-    );
+    const executablePath = yield* findBinary(driver, env);
     if (executablePath === null) return yield* missing();
     const spawn = yield* resolveSpawnCommand(executablePath, ["--version"], { env });
     const output = yield* Effect.gen(function* () {
@@ -383,6 +388,17 @@ export const make = Effect.fn("VendorCliInstallation.make")(function* (
         const run = Effect.gen(function* () {
           const existing = yield* verify.pipe(Effect.option);
           if (Option.isSome(existing)) return yield* succeed(existing.value);
+          if (input.keepExisting !== undefined) {
+            // Lookups remember a found command for a while; the user may have removed it.
+            (yield* CommandResolutionCache).clear();
+            if ((yield* findBinary(driver, input.env)) !== null) {
+              return yield* failure(
+                driver,
+                "install",
+                `The ${name} CLI is installed but does not work. ${input.keepExisting}`,
+              );
+            }
+          }
           yield* update({ phase: "downloading", message: `Running the ${name} installer.` });
           const script = yield* runScript(driver, input.env).pipe(Effect.result);
           const scriptFailure =

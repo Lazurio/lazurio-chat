@@ -248,6 +248,7 @@ import {
   IssueUpdateInput,
   ThreadIssueKey,
 } from "./issue.ts";
+import { ApprovalsError, ApprovalsResult } from "./lazurioApprovals.ts";
 import {
   GuestShareCreateError,
   GuestShareCreateInput,
@@ -769,6 +770,9 @@ export const WS_METHODS = {
   pullRequestsRequestReviewers: "pullRequests.requestReviewers",
   pullRequestsLabelCandidates: "pullRequests.labelCandidates",
   pullRequestsSetLabels: "pullRequests.setLabels",
+
+  // What waits on GitHub for the signed-in account
+  approvalsList: "approvals.list",
 
   // Issue tracking methods
   issuesList: "issues.list",
@@ -1615,6 +1619,12 @@ const IssueRpcError = Schema.Union([
   IssueOperationError,
   EnvironmentAuthorizationError,
 ]);
+
+const WsApprovalsListRpc = Rpc.make(WS_METHODS.approvalsList, {
+  payload: Schema.Struct({}),
+  success: ApprovalsResult,
+  error: Schema.Union([ApprovalsError, EnvironmentAuthorizationError]),
+});
 
 const WsIssuesListRpc = Rpc.make(WS_METHODS.issuesList, {
   payload: IssueListInput,
@@ -2771,6 +2781,7 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
 ) {}
 
 export const WsRpcGroup = RpcGroup.make(
+  WsApprovalsListRpc,
   WsIssuesListRpc,
   WsIssuesSummariesRpc,
   WsIssuesDetailRpc,

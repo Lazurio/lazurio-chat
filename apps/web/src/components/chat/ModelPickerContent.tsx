@@ -10,10 +10,6 @@ import {
 } from "@t3tools/contracts";
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  formatProviderUpdateRequiredNotice,
-  providerUpdateChannelLags,
-} from "@t3tools/client-runtime/providerUpdateRequiredModels";
 import { groupModelsBySubProvider } from "@t3tools/client-runtime/providerSubProviders";
 import { useNavigate } from "@tanstack/react-router";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
@@ -28,6 +24,7 @@ import {
   type RefObject,
 } from "react";
 import { ChevronRightIcon } from "lucide-react";
+import { modelPickerUpdateNotice } from "./modelPickerUpdateNotice";
 import { ModelListRow } from "./ModelListRow";
 import { ModelPickerSidebar } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
@@ -39,7 +36,9 @@ import {
   parseModelPickerLegacySectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
+import { useManagedPolicy } from "~/state/managedPolicy";
 import {
   Combobox,
   ComboboxEmpty,
@@ -398,6 +397,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
   const highlightedModelKeyRef = useRef<string | null>(null);
   const { favorites } = useEnvironmentModelPreferences(props.environmentId);
+  const managedPolicy = useManagedPolicy(props.environmentId);
   const activeEntry = props.instanceEntries.find(
     (entry) => entry.instanceId === props.activeInstanceId,
   );
@@ -830,22 +830,21 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         )
       : [];
 
+  const updatesOff = managedUpdatesDenial(managedPolicy) !== undefined;
   const updateRequiredNotices = instanceEntries.flatMap((entry) => {
     const shown = isSearching
       ? matchesLockedProvider(entry)
       : entry.instanceId === selectedEntry?.instanceId;
     const notice = shown
-      ? formatProviderUpdateRequiredNotice(entry.snapshot, searchQuery, messages, locale)
+      ? modelPickerUpdateNotice({
+          provider: entry.snapshot,
+          searchQuery,
+          updatesOff,
+          messages,
+          locale,
+        })
       : null;
-    return notice
-      ? [
-          {
-            instanceId: entry.instanceId,
-            notice,
-            canUpdateInSettings: !providerUpdateChannelLags(entry.snapshot, searchQuery),
-          },
-        ]
-      : [];
+    return notice ? [{ instanceId: entry.instanceId, ...notice }] : [];
   });
 
   const modelJumpModelKeys = visibleModels

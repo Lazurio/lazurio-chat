@@ -109,6 +109,8 @@ import {
   ProjectWriteFileError,
   ProjectMutationError,
   ProviderUploadFeedbackError,
+  managedUpdatesDenial,
+  ServerProviderUpdateError,
   ProviderSetupError,
   RelayClientInstallFailedError,
   type RelayClientInstallProgressEvent,
@@ -328,6 +330,7 @@ import * as SourceControlDiscovery from "./sourceControl/SourceControlDiscovery.
 import * as OtlpEndpointCheck from "./observability/OtlpEndpointCheck.ts";
 import * as TextGenerators from "./textGeneration/TextGenerators.ts";
 import * as SourceControlRepositoryService from "./sourceControl/SourceControlRepositoryService.ts";
+import * as Approvals from "./lazurio/Approvals.ts";
 import * as SourceControlSignIn from "./sourceControl/SourceControlSignIn.ts";
 import * as SourceControlBuiltInDrivers from "./sourceControl/builtInDrivers.ts";
 import * as SourceControlProviderRegistry from "./sourceControl/SourceControlProviderRegistry.ts";
@@ -3462,6 +3465,7 @@ const layerWsRpc = (
         const sourceControlRepositories =
           yield* SourceControlRepositoryService.SourceControlRepositoryService;
         const sourceControlSignIn = yield* SourceControlSignIn.SourceControlSignIn;
+        const approvals = yield* Approvals.Approvals;
         const withPullRequestViewer = pullRequests.withRoutingCredential;
         // The panel's reads for a pull request the user opened go out during a rate-limit pause.
         const openedPullRequestRead = Effect.provideService(
@@ -3620,6 +3624,7 @@ const layerWsRpc = (
         });
 
         const handlers = RemainingWsRpcGroup.of({
+          [WS_METHODS.approvalsList]: () => approvals.list(),
           [WS_METHODS.issuesList]: (input) => issues.list(input),
           [WS_METHODS.issuesSummaries]: (input) => issues.summaries(input),
           [WS_METHODS.issuesDetail]: (input) => issues.detail(input),
@@ -4204,8 +4209,14 @@ const layerWsRpc = (
                   ),
                 ),
             ),
-          [WS_METHODS.serverUpdateProvider]: (input) =>
-            providerMaintenanceRunner.updateProvider(input),
+          [WS_METHODS.serverUpdateProvider]: (input) => {
+            const denial = managedUpdatesDenial(serverSettings.managedPolicy);
+            return denial === undefined
+              ? providerMaintenanceRunner.updateProvider(input)
+              : Effect.fail(
+                  new ServerProviderUpdateError({ provider: input.provider, reason: denial }),
+                );
+          },
           [WS_METHODS.providerConsumeResetCredit]:
             /* Request instrumentation already owns the span; keep this helper in that context. */
             Effect.fnUntraced(function* (input) {

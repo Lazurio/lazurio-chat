@@ -1,17 +1,22 @@
+import { RegistryContext } from "@effect/atom-react";
 import {
   EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
+  type ManagedPolicySummary,
   type ProviderAuthState,
   type ProviderInstallState,
   type ServerProvider,
 } from "@t3tools/contracts";
+import type { Atom } from "effect/reactivity";
+import type { ReactNode } from "react";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { act, render } from "../../../test/render";
 
 const setup = vi.hoisted(() => ({
+  config: null as unknown as Atom.Writable<object | null>,
   auth: null as ProviderAuthState | null,
   installation: null as ProviderInstallState | null,
   authState: vi.fn(() => "auth"),
@@ -29,10 +34,13 @@ const setup = vi.hoisted(() => ({
 
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
+  const { Atom } = await import("effect/reactivity");
+  setup.config = Atom.make<object | null>(null).pipe(Atom.keepAlive);
   return {
     ...actual,
     serverEnvironment: {
       ...actual.serverEnvironment,
+      configValueAtom: (() => setup.config) as never,
       providerAuthState: setup.authState as never,
       providerInstallState: setup.installState as never,
       startProviderAuth: setup.startAuth as never,
@@ -78,6 +86,8 @@ vi.mock(import("../../localApi"), async (original) => ({
   ensureLocalApi: () => ({ dialogs: { confirm: setup.confirm } }) as never,
 }));
 
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { CodexSetupSection } from "./CodexSetupSection";
 import { ProviderSetupSection } from "./ProviderSetupSection";
 
 const environmentId = EnvironmentId.make("remote-google");
@@ -154,6 +164,9 @@ async function renderSetup(options: SectionOptions = {}) {
   });
 }
 
+const setPolicy = (managedPolicy?: ManagedPolicySummary) =>
+  act(async () => appAtomRegistry.set(setup.config, managedPolicy ? { managedPolicy } : null));
+
 function resetSetup() {
   vi.clearAllMocks();
   setup.auth = authState();
@@ -207,5 +220,76 @@ describe("Antigravity setup", () => {
       }),
     );
     expect(screen.occurrences("Signed in.")).toBe(1);
+  });
+});
+
+describe("updates a managed policy turns off", () => {
+  const updatesOff: ManagedPolicySummary = {
+    organization: "Example",
+    lockedSettings: [],
+    limits: { updates: { mode: "off" } },
+  };
+  const outdated = (driver: string): ProviderInstallState => ({
+    driver: ProviderDriverKind.make(driver),
+    operationId: null,
+    phase: "idle",
+    downloadedBytes: 0,
+    totalBytes: null,
+    source: "managed",
+    version: "1.1.0",
+    installedVersion: "1.0.0",
+    canRemove: true,
+    message: null,
+  });
+  const codex = (status: "authenticated" | "unauthenticated") => (
+    <CodexSetupSection
+      environmentId={environmentId}
+      instanceId={instanceId}
+      provider={{ ...provider, driver: ProviderDriverKind.make("codex"), auth: { status } }}
+      mode="managed"
+      enabled
+      onModeChange={vi.fn()}
+    />
+  );
+  async function mount(content: ReactNode) {
+    await setPolicy();
+    const { container } = await render(
+      <RegistryContext.Provider value={appAtomRegistry}>{content}</RegistryContext.Provider>,
+    );
+    return () => [...container.querySelectorAll("button")].map((element) => element.textContent);
+  }
+
+  it("installs only a missing Antigravity", async () => {
+    resetSetup();
+    setup.installation = outdated("antigravity");
+    const labels = await mount(section());
+    expect(labels()).toContain("Update Antigravity");
+    await setPolicy(updatesOff);
+    // Newer, same and unknown target versions: the server would pick the version either way.
+    for (const installation of [
+      outdated("antigravity"),
+      { ...outdated("antigravity"), version: "1.0.0" },
+      { ...outdated("antigravity"), version: null },
+      null,
+    ]) {
+      setup.installation = installation;
+      await publish();
+      expect(labels().join()).not.toMatch(/Install|Update|Reinstall/);
+    }
+    setup.installation = { ...outdated("antigravity"), installedVersion: null };
+    const missing = await mount(section({ provider: { ...provider, installed: false } }));
+    await setPolicy(updatesOff);
+    expect(missing()).toContain("Install Antigravity");
+  });
+
+  it("offers no newer Codex", async () => {
+    resetSetup();
+    setup.auth = null;
+    setup.installation = outdated("codex");
+    const labels = await mount(codex("authenticated"));
+    expect(labels()).toContain("Update Codex");
+    await setPolicy(updatesOff);
+    expect(labels()).toContain("Change account");
+    expect(labels()).not.toContain("Update Codex");
   });
 });

@@ -10,8 +10,10 @@ function shouldLiveRefresh(input: {
   readonly visible: boolean;
   readonly now: number;
   readonly lastRefreshedAt: number;
+  readonly minIntervalMs?: number;
 }): boolean {
-  return input.visible && input.now - input.lastRefreshedAt >= LIVE_REFRESH_MIN_INTERVAL_MS;
+  const { minIntervalMs = LIVE_REFRESH_MIN_INTERVAL_MS } = input;
+  return input.visible && input.now - input.lastRefreshedAt >= minIntervalMs;
 }
 
 /**
@@ -22,6 +24,7 @@ function shouldRefreshOnArrival(input: {
   readonly visible: boolean;
   readonly now: number;
   readonly lastRefreshedAt: number | undefined;
+  readonly minIntervalMs?: number;
 }): boolean {
   return (
     input.lastRefreshedAt !== undefined &&
@@ -78,6 +81,8 @@ export function useLiveRefresh(
     readonly key?: string;
     /** `null` turns off the periodic refresh, for a read too costly to repeat unasked. */
     readonly intervalMs?: number | null;
+    /** The floor between reads on arrival, for a view people leave to change what it lists. */
+    readonly minIntervalMs?: number;
     /**
      * Refresh every time the view is enabled unless it read within the floor, skipping the
      * first-read rule: for a view that stays mounted while hidden, so its mount-time read can be
@@ -90,6 +95,7 @@ export function useLiveRefresh(
     enabled = true,
     key,
     intervalMs = LIVE_REFRESH_INTERVAL_MS,
+    minIntervalMs = LIVE_REFRESH_MIN_INTERVAL_MS,
     refreshOnShow = false,
   } = options;
   const runRefresh = useEffectEvent((viewId: string, now: number) => {
@@ -114,7 +120,9 @@ export function useLiveRefresh(
         } else lastRefreshedAtByView.set(viewId, now);
         return;
       }
-      if (shouldRefreshOnArrival({ visible: visible(), now, lastRefreshedAt })) read(now);
+      if (shouldRefreshOnArrival({ visible: visible(), now, lastRefreshedAt, minIntervalMs })) {
+        read(now);
+      }
     };
     const onInterval = () => {
       const now = Date.now();
@@ -141,7 +149,7 @@ export function useLiveRefresh(
     if (refreshOnShow) {
       const now = Date.now();
       const lastRefreshedAt = lastRefreshedAtByView.get(viewId);
-      if (lastRefreshedAt === undefined || now - lastRefreshedAt >= LIVE_REFRESH_MIN_INTERVAL_MS) {
+      if (lastRefreshedAt === undefined || now - lastRefreshedAt >= minIntervalMs) {
         read(now);
       }
     } else onArrival();
@@ -154,5 +162,5 @@ export function useLiveRefresh(
       document.removeEventListener("visibilitychange", onVisibilityChange);
       stopWatchingInteraction();
     };
-  }, [enabled, viewId, intervalMs, refreshOnShow]);
+  }, [enabled, viewId, intervalMs, minIntervalMs, refreshOnShow]);
 }
