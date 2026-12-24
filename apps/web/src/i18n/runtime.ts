@@ -1,13 +1,14 @@
 import { onLocaleChange, setLocale } from "gt-react";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
-import { DEFAULT_LOCALE, resolveWebLocaleSelection } from "./locales";
+import { DEFAULT_LOCALE, resolveWebLocaleSelection, SUPPORTED_LOCALES } from "./locales";
 
 const listeners = new Set<() => void>();
 let formattingLocale: string | undefined;
 let requested: ReturnType<typeof resolveWebLocaleSelection> | undefined;
 let pending = Promise.resolve();
 let started = false;
+let hostLocale: string | null = null;
 
 async function activate(selection: ReturnType<typeof resolveWebLocaleSelection>): Promise<void> {
   let next = selection.formattingLocale;
@@ -34,8 +35,9 @@ function applyFormatting(next: string | undefined) {
 
 function applyLanguageSetting(): void {
   // Not desktopBridge.getSystemLocale(): that is the regional/time locale, not the UI language.
+  const { language } = getClientSettings();
   const selection = resolveWebLocaleSelection(
-    getClientSettings().language,
+    SUPPORTED_LOCALES.includes(language) ? language : (hostLocale ?? language),
     navigator.languages,
     window.desktopBridge?.getPreferredSystemLanguages(),
   );
@@ -46,6 +48,13 @@ function applyLanguageSetting(): void {
     return;
   requested = selection;
   pending = activate(selection);
+}
+
+/** The language of the page around Chat. It stands in for "system" only and is never saved. */
+export function setHostLocale(locale: string | null): void {
+  if (hostLocale === locale) return;
+  hostLocale = locale;
+  applyLanguageSetting();
 }
 
 export function startI18n(): void {
