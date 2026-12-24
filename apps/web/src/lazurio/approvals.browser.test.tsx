@@ -41,13 +41,18 @@ const waiting: ApprovalsResult = {
     url: "https://github.com/search?q=issues",
   },
 };
-const answered = (data: ApprovalsResult) => ({ data, error: null, failure: null });
+const answered = (data: ApprovalsResult, isPending = false) => ({
+  data,
+  error: null,
+  failure: null,
+  isPending,
+});
 const failed = (
   input: ConstructorParameters<typeof ApprovalsError>[0],
   data: ApprovalsResult | null = null,
 ) => {
   const failure = new ApprovalsError(input);
-  return { data, error: failure.message, failure };
+  return { data, error: failure.message, failure, isPending: false };
 };
 
 const view = (
@@ -58,8 +63,7 @@ const view = (
   <SidebarProvider>
     <ApprovalsView
       query={{
-        ...(answer ?? { data: null, error: null, failure: null }),
-        isPending: answer === null,
+        ...(answer ?? { data: null, error: null, failure: null, isPending: true }),
         refresh,
       }}
       environmentId={environment}
@@ -164,11 +168,18 @@ describe("ApprovalsView", () => {
     },
   );
 
-  it("reads again once when the person is back within seconds", async () => {
+  it.each([
+    ["within seconds", false],
+    ["during a slow read, which may predate the approval", true],
+  ])("reads again once when the person is back %s", async (_when, isPending) => {
     const refresh = vi.fn();
     using _timers = fakeTimers({ now: 1_000_000 });
     // Reads are remembered per environment, so this one shares none with the tests above.
-    await using _screen = await open(answered(waiting), refresh, EnvironmentId.make("env-2"));
+    await using _screen = await open(
+      answered(waiting, isPending),
+      refresh,
+      EnvironmentId.make(`return-${isPending}`),
+    );
     await act(() => vi.advanceTimersByTime(3_000));
     expect(refresh).not.toHaveBeenCalled();
 

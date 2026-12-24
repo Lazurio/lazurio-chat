@@ -267,19 +267,14 @@ export function ApprovalsView({
 }) {
   const gt = useGT();
   const { isPending, refresh } = query;
-  // Coming back from GitHub reads the list again, so what was just approved is gone.
-  useLiveRefresh(
-    () => {
-      if (isPending) return false;
-      refresh();
-    },
-    {
-      enabled: environmentId !== null,
-      key: `approvals:${environmentId}`,
-      // Approving takes seconds. One second still merges the two events a single return fires.
-      minIntervalMs: 1_000,
-    },
-  );
+  // Coming back from GitHub reads the list again, so what was just approved is gone. A read
+  // still running then may predate the approval, so it is replaced.
+  useLiveRefresh(refresh, {
+    enabled: environmentId !== null,
+    key: `approvals:${environmentId}`,
+    // Approving takes seconds. One second still merges the two events a single return fires.
+    minIntervalMs: 1_000,
+  });
   return (
     <SidebarInset
       {...workspaceAreaProps("approvals", 1)}
