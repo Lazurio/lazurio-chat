@@ -148,7 +148,6 @@ export function ComposerControlsBar(props: {
     measuredHiddenBlockCount,
   });
   const controlSize = composerControlsCollapsed ? "xs" : "sm";
-  const gt = useGT();
   const m = useMessages();
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
@@ -252,20 +251,10 @@ export function ComposerControlsBar(props: {
     />
   );
   return showProviderUnavailable ? (
-    <ComposerControl
-      type="button"
-      disabled={!providerSetupInstanceId}
-      onClick={() => {
-        if (providerSetupInstanceId) {
-          onOpenProviderSetup(providerSetupInstanceId);
-        }
-      }}
-      data-chat-provider-unavailable="true"
-      className="shrink-0"
-    >
-      <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
-    </ComposerControl>
+    <ComposerProviderUnavailableControl
+      providerInstanceId={providerSetupInstanceId}
+      onOpenProviderSetup={onOpenProviderSetup}
+    />
   ) : (
     <>
       {composerModelPicker}
@@ -314,5 +303,32 @@ export function ComposerControlsBar(props: {
         </div>
       </>
     </>
+  );
+}
+
+/** Replaces the model picker while no provider can run. It narrows instead of covering its neighbors. */
+export function ComposerProviderUnavailableControl(props: {
+  providerInstanceId: ProviderInstanceId | undefined;
+  onOpenProviderSetup: ChatComposerProps["onOpenProviderSetup"];
+}) {
+  const gt = useGT();
+  const { providerInstanceId, onOpenProviderSetup } = props;
+  return (
+    <ComposerControl
+      type="button"
+      disabled={!providerInstanceId}
+      onClick={() => {
+        if (providerInstanceId) {
+          onOpenProviderSetup(providerInstanceId);
+        }
+      }}
+      data-chat-provider-unavailable="true"
+      className="min-w-0 shrink"
+    >
+      <CircleAlertIcon className="size-4" />
+      <span className="min-w-0 truncate">
+        {providerInstanceId ? gt`Open provider settings` : gt`No provider available`}
+      </span>
+    </ComposerControl>
   );
 }
