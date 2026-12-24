@@ -39,7 +39,9 @@ import {
   parseModelPickerLegacySectionKey,
   parseModelPickerModelKey,
 } from "./modelPickerKeys";
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { rankModelPickerSearch } from "@t3tools/client-runtime/model-search";
+import { useManagedPolicy } from "~/state/managedPolicy";
 import {
   Combobox,
   ComboboxEmpty,
@@ -398,6 +400,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   useLayoutEffect(() => registerModelPickerContent(view.document), [view]);
   const highlightedModelKeyRef = useRef<string | null>(null);
   const { favorites } = useEnvironmentModelPreferences(props.environmentId);
+  const managedPolicy = useManagedPolicy(props.environmentId);
   const activeEntry = props.instanceEntries.find(
     (entry) => entry.instanceId === props.activeInstanceId,
   );
@@ -830,6 +833,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         )
       : [];
 
+  const updatesOff = managedUpdatesDenial(managedPolicy) !== undefined;
   const updateRequiredNotices = instanceEntries.flatMap((entry) => {
     const shown = isSearching
       ? matchesLockedProvider(entry)
@@ -842,7 +846,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
           {
             instanceId: entry.instanceId,
             notice,
-            canUpdateInSettings: !providerUpdateChannelLags(entry.snapshot, searchQuery),
+            canUpdateInSettings:
+              !updatesOff && !providerUpdateChannelLags(entry.snapshot, searchQuery),
           },
         ]
       : [];

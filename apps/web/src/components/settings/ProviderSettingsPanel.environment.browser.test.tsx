@@ -3,6 +3,7 @@ import {
   DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
   ProviderDriverKind,
+  type ManagedPolicySummary,
   ProviderInstanceId,
   type ProviderAuthState,
   type ServerProvider,
@@ -18,6 +19,7 @@ import { act, render } from "../../../test/render";
 
 const state = vi.hoisted(() => ({
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
+  config: null as unknown as Atom.Writable<object | null>,
   providerAuthQuery: null as unknown,
   providerAuth: null as ProviderAuthState | null,
   settings: null as unknown as UnifiedSettings,
@@ -43,7 +45,8 @@ vi.mock(import("../../state/server"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   const providers = Atom.make<ReadonlyArray<ServerProvider>>([]).pipe(Atom.keepAlive);
   state.providers = providers;
-  const config = Atom.make(null);
+  const config = Atom.make<object | null>(null).pipe(Atom.keepAlive);
+  state.config = config;
   const providerAuth = Atom.make(null);
   state.providerAuthQuery = providerAuth;
   const commandLabels = {
@@ -204,6 +207,14 @@ function provider(): ServerProvider {
 const setProviders = (providers: ReadonlyArray<ServerProvider>) =>
   act(async () => appAtomRegistry.set(state.providers, providers));
 
+const setPolicy = (managedPolicy: ManagedPolicySummary | null) =>
+  act(async () =>
+    appAtomRegistry.set(
+      state.config,
+      managedPolicy && { environment: { capabilities: {} }, managedPolicy },
+    ),
+  );
+
 function panel(options?: {
   readonly readOnly?: boolean;
   readonly targetInstanceId?: ProviderInstanceId;
@@ -246,6 +257,7 @@ async function setup() {
   state.uninstall.mockReset().mockResolvedValue(AsyncResult.success({}));
   state.acceptUrlAuth.mockReset().mockResolvedValue(AsyncResult.success({ accepted: true }));
   await setProviders([]);
+  await setPolicy(null);
 }
 
 describe("EnvironmentProviderSettings routing", () => {
@@ -452,6 +464,55 @@ describe("EnvironmentProviderSettings instance removal", () => {
     await userEvent.click(page.getByRole("switch", { name: "Automatically update provider CLIs" }));
 
     expect(state.updateSettings).toHaveBeenCalledWith({ autoUpdateProviders: true });
+  });
+
+  it("offers no way to update a provider CLI where the managed policy turns updates off", async () => {
+    await setup();
+    const broken: ServerProvider = {
+      ...provider(),
+      status: "error",
+      version: null,
+      message: "Missing optional dependency @openai/codex-linux-x64.",
+      versionAdvisory: { ...provider().versionAdvisory!, status: "unknown" },
+    };
+    const unsupported: ServerProvider = {
+      ...provider(),
+      compatibilityAdvisory: {
+        status: "unsupported",
+        message: "This CLI is too old.",
+        recommendedRange: ">=1.1.0",
+        recommendedVersion: null,
+        latestVersionStatus: "supported",
+      },
+    };
+    await using _screen = await render(panel());
+    const off = { mode: "off" } as const;
+    const runsUpdate = /^(Update now|Reinstall)$/;
+    const autoUpdate = page.getByRole("switch", { name: "Automatically update provider CLIs" });
+
+    for (const [candidate, offer] of [
+      [provider(), "Update available, view details"],
+      [broken, "Reinstall needed, view details"],
+    ] as const) {
+      await setPolicy(null);
+      await setProviders([candidate]);
+      await expect.element(page.getByRole("button", { name: offer }).first()).toBeVisible();
+      await expect.element(page.getByRole("button", { name: runsUpdate }).first()).toBeVisible();
+      await setPolicy({ organization: "Example", lockedSettings: [], limits: { updates: off } });
+      await expect.element(page.getByRole("button", { name: offer })).not.toBeInTheDocument();
+      await expect.element(page.getByRole("button", { name: runsUpdate })).not.toBeInTheDocument();
+    }
+
+    // The warning stays; only the update leaves.
+    await setProviders([unsupported]);
+    await userEvent.click(page.getByRole("button", { name: /view details$/ }).first());
+    await expect.element(page.getByText("This CLI is too old.").first()).toBeVisible();
+    await expect.element(page.getByRole("button", { name: runsUpdate })).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Copy update command" }))
+      .not.toBeInTheDocument();
+
+    await expect.element(autoUpdate).toBeDisabled();
   });
 
   it("records the latest server checkedAt on refresh completion after a concurrent provider push", async () => {

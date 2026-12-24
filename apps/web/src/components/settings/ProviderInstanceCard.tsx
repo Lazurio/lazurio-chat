@@ -1,3 +1,4 @@
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { Spinner } from "~/components/ui/spinner";
 
@@ -885,14 +886,18 @@ export function ProviderInstanceCard({
       ? (providerAuthLabel(liveProvider.auth, m) ?? null)
       : null;
   const versionLabel = getProviderVersionLabel(liveProvider?.version);
+  const { managedPolicy, isRegistered } = useProviderAvailability(environmentId);
+  // Whoever turned updates off for this environment updates its provider CLIs too. A CLI this
+  // version does not support still says so, without an action.
+  const updatesOff = managedUpdatesDenial(managedPolicy) !== undefined;
   const updateAdvisory = getProviderVersionAdvisoryPresentation(
-    liveProvider?.versionAdvisory,
+    updatesOff ? undefined : liveProvider?.versionAdvisory,
     liveProvider?.compatibilityAdvisory,
     enabled,
     m,
   );
   const reinstallCommand =
-    enabled && !updateAdvisory ? getProviderReinstallCommand(liveProvider) : null;
+    enabled && !updatesOff && !updateAdvisory ? getProviderReinstallCommand(liveProvider) : null;
   const isReinstall = reinstallCommand !== null;
   const versionAdvisory =
     updateAdvisory ??
@@ -924,16 +929,16 @@ export function ProviderInstanceCard({
     compatibility.status !== "unknown";
   const VersionAdvisoryIcon =
     hasCompatibilityWarning || isReinstall ? AlertTriangleIcon : ArrowUpCircleIcon;
-  const onRunVersionAction = readOnly
-    ? undefined
-    : versionAdvisory?.targetVersion
-      ? onInstallRecommended
-      : onRunUpdate;
+  const onRunVersionAction =
+    readOnly || updatesOff
+      ? undefined
+      : versionAdvisory?.targetVersion
+        ? onInstallRecommended
+        : onRunUpdate;
   const urlAuthAction = liveProvider?.auth.action;
   const displayName =
     instance.displayName?.trim() || driverOption?.label || String(instance.driver);
   const accentColor = normalizeProviderAccentColor(instance.accentColor);
-  const { managedPolicy, isRegistered } = useProviderAvailability(environmentId);
   const instanceLocks = managedInstanceLocks(managedPolicy, instance.driver, m);
   const managedDriverReason = isManagedDriverAllowed(managedPolicy, instance.driver)
     ? undefined
