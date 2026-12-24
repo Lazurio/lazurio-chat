@@ -1,3 +1,4 @@
+import { managedUpdatesDenial } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -24,6 +25,7 @@ export const sweep = Effect.fn("ProviderAutoUpdate.sweep")(function* (
   const isEligible = Effect.gen(function* () {
     const current = yield* settings.getSettings;
     return (
+      managedUpdatesDenial(settings.managedPolicy) === undefined &&
       current.autoUpdateProviders &&
       current.enableProviderUpdateChecks &&
       !(yield* KeepAwake.hasProviderWork) &&

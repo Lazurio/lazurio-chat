@@ -1,3 +1,4 @@
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -24,6 +25,7 @@ import { T, useGT, useMessages } from "gt-react";
 
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -209,7 +211,9 @@ function ManagedCodexSetup({
   const [autoStartHandled, setAutoStartHandled] = useState(false);
   const installed = installation?.installedVersion != null;
   const authenticated = provider?.auth.status === "authenticated";
+  const updatesOff = managedUpdatesDenial(useManagedPolicy(environmentId)) !== undefined;
   const updateAvailable =
+    !updatesOff &&
     installed &&
     installation?.source !== "local" &&
     installation?.version != null &&

@@ -6,6 +6,7 @@ import type {
   ServerProvider,
   ServerSettings,
 } from "@t3tools/contracts";
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { resolveProviderInstanceDisplayName as agentName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -38,6 +39,7 @@ import {
 } from "../../onboarding/welcomeSetup.logic";
 import { isFirstClassAgentDriver, welcomeAgentState } from "../../onboarding/welcomePage.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -564,6 +566,7 @@ export function SetupAgentRow({
   const auth = authQuery.data;
   const name = agentName(provider);
   const state = welcomeAgentState(provider, settings);
+  const updatesOff = managedUpdatesDenial(useManagedPolicy(environmentId)) !== undefined;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the server's sign-in flow when its step becomes current, so the vendor's link is ready before the user presses Open
   useEffect(() => {
@@ -600,7 +603,7 @@ export function SetupAgentRow({
         <ReadyMark />
       ) : waiting ? null : phase === "done" ? (
         settingsLink(
-          provider.installed && provider.compatibilityAdvisory?.status === "broken"
+          !updatesOff && provider.installed && provider.compatibilityAdvisory?.status === "broken"
             ? gt({ context: "verb, updates an agent CLI" })`Update`
             : gt`Details`,
         )

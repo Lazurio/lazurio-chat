@@ -109,6 +109,8 @@ import {
   ProjectWriteFileError,
   ProjectMutationError,
   ProviderUploadFeedbackError,
+  managedUpdatesDenial,
+  ServerProviderUpdateError,
   ProviderSetupError,
   RelayClientInstallFailedError,
   type RelayClientInstallProgressEvent,
@@ -4207,8 +4209,14 @@ const layerWsRpc = (
                   ),
                 ),
             ),
-          [WS_METHODS.serverUpdateProvider]: (input) =>
-            providerMaintenanceRunner.updateProvider(input),
+          [WS_METHODS.serverUpdateProvider]: (input) => {
+            const denial = managedUpdatesDenial(serverSettings.managedPolicy);
+            return denial === undefined
+              ? providerMaintenanceRunner.updateProvider(input)
+              : Effect.fail(
+                  new ServerProviderUpdateError({ provider: input.provider, reason: denial }),
+                );
+          },
           [WS_METHODS.providerConsumeResetCredit]:
             /* Request instrumentation already owns the span; keep this helper in that context. */
             Effect.fnUntraced(function* (input) {

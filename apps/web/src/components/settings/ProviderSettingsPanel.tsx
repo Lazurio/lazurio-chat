@@ -8,6 +8,7 @@ import {
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { connectionErrorText, connectionStatusTitle } from "@t3tools/client-runtime/connection";
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import {
   errorDisplayMessage,
   safeErrorLogAttributes,
@@ -584,6 +585,7 @@ export function EnvironmentProviderSettings({
   const registry = useContext(RegistryContext);
   const settings = useEnvironmentSettings(environmentId);
   const { managedPolicy, canOfferProviders } = useProviderAvailability(environmentId);
+  const updatesDenial = managedUpdatesDenial(managedPolicy, resolveNow);
   // A policy that allows no provider leaves nothing to add.
   const canAddProvider = !readOnly && canOfferProviders;
   const canWriteSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
@@ -1184,11 +1186,19 @@ export function EnvironmentProviderSettings({
         <SettingsRow
           {...searchableSetting("provider-auto-update")}
           settingKeys={["autoUpdateProviders"]}
-          description={gt`Install newer provider CLIs when no agent is working. Needs provider update checks; pinned or manually installed CLIs are left alone.`}
+          description={
+            updatesDenial ??
+            gt`Install newer provider CLIs when no agent is working. Needs provider update checks; pinned or manually installed CLIs are left alone.`
+          }
           control={
             <Switch
               checked={settings.autoUpdateProviders}
-              disabled={readOnly || !canManageProviders}
+              disabled={
+                readOnly ||
+                !canManageProviders ||
+                // Turning it off stays possible.
+                (updatesDenial !== undefined && !settings.autoUpdateProviders)
+              }
               onCheckedChange={(checked) =>
                 updateSettings({ autoUpdateProviders: Boolean(checked) })
               }

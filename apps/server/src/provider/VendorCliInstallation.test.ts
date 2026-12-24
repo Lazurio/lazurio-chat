@@ -101,6 +101,33 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("VendorCliInsta
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.live.each([
+    { driver: "claudeAgent", binary: "claude" },
+    { driver: "codex", binary: "codex" },
+    { driver: "antigravity", binary: "agy" },
+  ] as const)("keeps a $driver CLI that does not start when it must stay", ({ driver, binary }) =>
+    Effect.gen(function* () {
+      const { fs, home, service, env, finished } = yield* makeHarness(
+        `touch "$T3_TEST_HOME/script-ran"\n`,
+      );
+      const keepExisting = "Example manages T3 Code updates.";
+      const executable = `${home}/.local/bin/${binary}`;
+      yield* fs.makeDirectory(`${home}/.local/bin`, { recursive: true });
+      yield* fs.writeFileString(executable, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+      const refused = yield* service.start({ driver, env, keepExisting });
+      const done = yield* finished(driver, refused.operationId);
+      assert.strictEqual(done.phase, "failed");
+      assert.include(done.message, keepExisting);
+      assert.isFalse(yield* fs.exists(`${home}/script-ran`));
+
+      // A missing CLI still installs.
+      yield* fs.remove(executable);
+      const started = yield* service.start({ driver, env, keepExisting });
+      yield* finished(driver, started.operationId);
+      assert.isTrue(yield* fs.exists(`${home}/script-ran`));
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.live("fails with the exit code and none of the script's output", () =>
     Effect.gen(function* () {
       const { service, env, finished } = yield* makeHarness(
