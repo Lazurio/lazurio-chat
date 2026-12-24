@@ -2,11 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { forgetShellAccessMark, shellAccessMark } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
-
-// Served by the Environment on the page's own origin. Chat reads nothing else of the shell.
-const SHELL_SCRIPT = "/.lazurio/shell.js";
-
-const loadShell = (): Promise<unknown> => import(/* @vite-ignore */ SHELL_SCRIPT);
+import { loadShell } from "./shellScript";
 
 /** The addition to the shell's interface version 1 that this layout waits for. */
 interface ShellWithPanel {

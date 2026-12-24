@@ -1192,7 +1192,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("language")}
-          description={<T>System default follows your browser or OS language.</T>}
+          description={<T>System default follows Apps, or your browser or OS language.</T>}
           resetAction={
             settings.language !== DEFAULT_UNIFIED_SETTINGS.language ? (
               <SettingResetButton
