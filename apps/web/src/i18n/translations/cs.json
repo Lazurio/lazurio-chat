@@ -23,9 +23,9 @@
   "ece7c59acc26a52f": "Zpracování rozdílů",
   "72ff7998c0bc5796": "Checkout souborů",
   "f999afca00c8768e": "Bez odezvy",
-  "1c0b60942485e277": ["Aktualizace T3 Code spravuje organizace ", ["organization"], "."],
+  "1c0b60942485e277": ["Aktualizace Lazurio Chatu spravuje organizace ", ["organization"], "."],
   "3790963245580be2": [
-    "Aktualizace T3 Code spravuje organizace ",
+    "Aktualizace Lazurio Chatu spravuje organizace ",
     ["organization"],
     ". Instalovat lze jen stabilní vydání."
   ],
@@ -72,7 +72,7 @@
     ["providers"],
     ". U poskytovatele ",
     ["openCode"],
-    " se změny projeví, až T3 Code příště spustí server. V testech s Codexem se pauzy zkrátily ze 7–8 sekund asi na 20 ms. Codex vyžaduje vzdálené zhuštění v2 a změny použije v příštím tahu."
+    " se změny projeví, až Lazurio Chat příště spustí server. V testech s Codexem se pauzy zkrátily ze 7–8 sekund asi na 20 ms. Codex vyžaduje vzdálené zhuštění v2 a změny použije v příštím tahu."
   ],
   "5d32a2f2dc3fa825": "Použít výchozí",
   "9166fb07e13f1ba7": "Až se vrátíte",
@@ -81,7 +81,7 @@
   "173fdc5b4643db9d": "Na tomto počítači není nainstalováno.",
   "844111bf06abda7b": "Ke čtení cookies potřebuje přístup ke Klíčence.",
   "5200d1e06ba2b6af": "V Klíčence není šifrovací klíč. Jednou se v tomto prohlížeči přihlaste a zkuste to znovu.",
-  "5ca851d41763ed6e": "V Nastavení systému → Soukromí a zabezpečení udělte aplikaci T3 Code plný přístup k disku a zkuste to znovu.",
+  "5ca851d41763ed6e": "V Nastavení systému → Soukromí a zabezpečení udělte této aplikaci plný přístup k disku a zkuste to znovu.",
   "0014fd338f658c7e": "Nejdřív prohlížeč ukončete, aby šlo přečíst jeho databázi cookies.",
   "a9c9b92f663fa340": "Import z tohoto prohlížeče není na této platformě možný.",
   "d8429a8868b599d8": "Nepodařilo se získat přístup k systémové klíčence. Ujistěte se, že klíčenka desktopu běží a je odemčená, a zkuste to znovu.",
@@ -243,11 +243,11 @@
   "883d489d2c10e9c0": ["Přijato pro počítač ", ["machine"]],
   "9438f05ee269d191": "Odmítnuto",
   "d507ee6caf81d7fd": "Zavřeno",
-  "127f416f5b8ac336": "macOS může do celkové paměti T3 Code započítat i místní agenty a jejich nástroje.",
+  "127f416f5b8ac336": "macOS může do celkové paměti Lazurio Chatu započítat i místní agenty a jejich nástroje.",
   "0720c6a62e83b5b4": [
     "Místní agenti a jejich nástroje využívají asi ",
     ["usage"],
-    ". macOS to může započítat do celkové paměti T3 Code."
+    ". macOS to může započítat do celkové paměti Lazurio Chatu."
   ],
   "cd1f04ec5213bc69": ["uzavírá toto issue jako ", ["reason"]],
   "37e7b53aa3d58048": "uzavírá toto issue",
@@ -3386,22 +3386,22 @@
     ", aktualizujte aplikaci nebo použijte kompatibilní vydání."
   ],
   "c74f5d4944999841": [
-    "Tento klient vyžaduje novější server. Pokud se chcete připojit, aktualizujte T3 Code na počítači ",
+    "Tento klient vyžaduje novější server. Pokud se chcete připojit, aktualizujte Lazurio Chat na počítači ",
     ["host"],
     "."
   ],
   "061db4286660c980": "Toto zařízení je offline",
   "7ada273df5553bca": "Toto zařízení stále načítá své přihlášení do T3 Connect",
   "bc1e9f13486ec3a5": ["Počítač ", ["host"], " čeká, až někdo schválí toto zařízení"],
-  "48914c27b7c236c1": ["Na počítači ", ["host"], " běží starší verze T3 Code"],
+  "48914c27b7c236c1": ["Na počítači ", ["host"], " běží starší verze Lazurio Chatu"],
   "1264a8595d7f54c0": "Hodiny tohoto zařízení nejdou správně",
   "7f1fbbeca06af652": ["Počítač ", ["host"], " není propojený s vaším účtem T3 Connect"],
   "a74cb03733de05dd": "Služba T3 Connect vrátila chybu",
   "9cb566bb725d2984": ["Tunel počítače ", ["host"], " se teprve nastavuje"],
   "57dea97fc7fb406f": ["T3 Connect není na počítači ", ["host"], " zapnutý"],
   "ec84381209552a7a": ["Tunel počítače ", ["host"], " je offline"],
-  "ff7dd3aab2eb7853": ["Tunel funguje, ale T3 Code na počítači ", ["host"], " neodpověděl"],
-  "d5e292bd317ce0f5": ["T3 Code na počítači ", ["host"], " poslal neočekávanou odpověď"],
+  "ff7dd3aab2eb7853": ["Tunel funguje, ale Lazurio Chat na počítači ", ["host"], " neodpověděl"],
+  "d5e292bd317ce0f5": ["Lazurio Chat na počítači ", ["host"], " poslal neočekávanou odpověď"],
   "1eaee247ae41504e": ["Adresu tunelu počítače ", ["host"], " se nepodařilo přeložit"],
   "e10f24b8aaffb6cc": ["Zabezpečené připojení k tunelu počítače ", ["host"], " se nezdařilo"],
   "89afd6fd3f7e1da0": ["Tunel počítače ", ["host"], " odmítl připojení"],
@@ -3411,16 +3411,16 @@
   "c987a6d0235cc6c4": "Toto zařízení se nemůže spojit se službou T3 Connect",
   "8f820ec6dbabefd2": ["Toto zařízení se nemůže spojit s tunelem počítače ", ["host"]],
   "5ec39810fe974f5c": ["Služba T3 Connect se nemohla spojit s tunelem počítače ", ["host"]],
-  "51ae508ed80acee6": ["T3 Code na počítači ", ["host"], " nepřijal toto zařízení"],
-  "0bdc021cb93821d7": ["T3 Code na počítači ", ["host"], " neodpověděl"],
+  "51ae508ed80acee6": ["Lazurio Chat na počítači ", ["host"], " nepřijal toto zařízení"],
+  "0bdc021cb93821d7": ["Lazurio Chat na počítači ", ["host"], " neodpověděl"],
   "bb54c41bcdcd711b": [
     "Na počítači ",
     ["host"],
     " zkontrolujte Nastavení > Sdílení a přístup nebo spusťte `t3 connect status`."
   ],
-  "b3fb340aca1c3cf1": "Připojte toto zařízení k internetu. T3 Code se znovu připojí sám.",
-  "6c121f1343c70355": "Chvíli počkejte. T3 Code to zkusí znovu sám.",
-  "50aa3d832d08ed63": "Pokud čekání trvá, načtěte T3 Code na tomto zařízení znovu nebo ho restartujte.",
+  "b3fb340aca1c3cf1": "Připojte toto zařízení k internetu. Lazurio Chat se znovu připojí sám.",
+  "6c121f1343c70355": "Chvíli počkejte. Lazurio Chat to zkusí znovu sám.",
+  "50aa3d832d08ed63": "Pokud čekání trvá, načtěte Lazurio Chat na tomto zařízení znovu nebo ho restartujte.",
   "d8acbd125d2486c5": [
     "Na zařízení, které už je připojené k počítači ",
     ["host"],
@@ -3440,7 +3440,7 @@
     ["code"],
     "`."
   ],
-  "2cdb53a074eaf3e2": ["Aktualizujte T3 Code na počítači ", ["host"], "."],
+  "2cdb53a074eaf3e2": ["Aktualizujte Lazurio Chat na počítači ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Na tomto zařízení i na počítači ",
     ["host"],
@@ -3452,18 +3452,18 @@
     ["host"],
     " otevřete Nastavení > Sdílení a přístup a zapněte T3 Connect."
   ],
-  "5aa542d96a0586e4": "Počkejte minutu. T3 Code to zkusí znovu sám.",
-  "da20a85d67fc4a71": "Počkejte několik minut. T3 Code to zkusí znovu sám.",
+  "5aa542d96a0586e4": "Počkejte minutu. Lazurio Chat to zkusí znovu sám.",
+  "da20a85d67fc4a71": "Počkejte několik minut. Lazurio Chat to zkusí znovu sám.",
   "e3f82d69d5f4af68": "Pokud chyba trvá, zkopírujte diagnostiku a nahlaste ji.",
-  "22c061bbf746d551": ["Ujistěte se, že počítač ", ["host"], " nespí a běží na něm T3 Code."],
+  "22c061bbf746d551": ["Ujistěte se, že počítač ", ["host"], " nespí a běží na něm Lazurio Chat."],
   "39eb7a38b5f05efa": [
     "Tunel (port 7844) může blokovat VPN nebo výstupní uzel Tailscale na počítači ",
     ["host"],
     ". Vypněte je, nebo tunel povolte."
   ],
-  "3819e28f9f4791d8": ["Otevřete nebo restartujte T3 Code na počítači ", ["host"], "."],
+  "3819e28f9f4791d8": ["Otevřete nebo restartujte Lazurio Chat na počítači ", ["host"], "."],
   "9bf7e48e6694d2cf": ["Ujistěte se, že počítač ", ["host"], " nespí a je online."],
-  "66be29976146fa46": "Restartujte T3 Code na tomto zařízení.",
+  "66be29976146fa46": "Restartujte Lazurio Chat na tomto zařízení.",
   "a06bdd94d9a766d7": [
     "Pokud chyba trvá, odeberte z tohoto zařízení počítač ",
     ["host"],
@@ -3481,11 +3481,11 @@
     ["host"],
     "."
   ],
-  "af6e26f55b8534f4": ["Ujistěte se, že na počítači ", ["host"], " běží T3 Code."],
+  "af6e26f55b8534f4": ["Ujistěte se, že na počítači ", ["host"], " běží Lazurio Chat."],
   "908211dc25baaa25": "Zkuste to znovu. Pokud chyba trvá, zkopírujte diagnostiku.",
   "d794ec1b0592d85a": "Toto zařízení",
   "febd60fc49e52e52": ["Tunel počítače ", ["host"]],
-  "77cf0dd437e97fc8": ["T3 Code na počítači ", ["host"]],
+  "77cf0dd437e97fc8": ["Lazurio Chat na počítači ", ["host"]],
   "19525502f7f9d83d": "Příčina",
   "142615b813f083e3": "Stav HTTP",
   "5097e97ca9105f0b": "Pokusy",
@@ -3500,7 +3500,7 @@
   "f5ab5f07f6647836": ["Profil připojení ", ["connectionId"], " není dostupný."],
   "1b71a62f4551088c": ["Přihlašovací údaje připojení ", ["connectionId"], " nejsou dostupné."],
   "14c3786a3f156c23": [
-    "Na této adrese teď běží jiná instalace T3 Code (",
+    "Na této adrese teď běží jiná instalace Lazurio Chatu (",
     ["actual"],
     ", ne ",
     ["expected"],
@@ -3529,7 +3529,11 @@
     ],
     ")."
   ],
-  "c8b5aa11f271a13f": ["T3 Code na počítači ", ["host"], " byl příliš vytížený, aby odpověděl."],
+  "c8b5aa11f271a13f": [
+    "Lazurio Chat na počítači ",
+    ["host"],
+    " byl příliš vytížený, aby odpověděl."
+  ],
   "8abbb805af80b2a5": "Párovací údaje jsou neplatné.",
   "f0d1a3ad1f6a872f": [
     "Tato adresa vede na jiný počítač: ",
@@ -3540,14 +3544,14 @@
   "78b74c9039fcde9a": "Upravovat lze jen uložená prostředí s bearer tokenem.",
   "3aebd53b885b54da": "Uložený bearer token není dostupný.",
   "b621c5f18bf15dbe": [
-    "Aktualizujte T3 Code na počítači ",
+    "Aktualizujte Lazurio Chat na počítači ",
     ["host"],
     " ručně, sám se aktualizovat nemůže."
   ],
   "eb5348123c451d7e": [
     "Na počítači ",
     ["host"],
-    " se po restartu nespustila kompatibilní verze T3 Code."
+    " se po restartu nespustila kompatibilní verze Lazurio Chatu."
   ],
   "967e098b5f1cd486": "Dostupné",
   "7ca97056e5a14fad": "Offline",
@@ -3687,7 +3691,7 @@
   "95690dfe04bff138": ["V relayi došlo k interní chybě (", ["reason"], ")."],
   "451052f59781a678": "Relay požadavek nestihl dokončit v časovém limitu (HTTP 504). Zkuste to znovu za několik minut. Pokud chyba trvá, zkopírujte ID trasování a uveďte ho při nahlášení.",
   "cd1b7f7fe4209f60": ["Relay vrátil neočekávaný stav HTTP ", ["status"], "."],
-  "9aaa21da01497d8d": "Prostředí bylo delší dobu offline, a proto byl jeho tunel T3 Connect odebrán. Chcete-li se znovu připojit, spusťte na daném počítači T3 Code a aktualizujte ho na nejnovější verzi.",
+  "9aaa21da01497d8d": "Prostředí bylo delší dobu offline, a proto byl jeho tunel T3 Connect odebrán. Chcete-li se znovu připojit, spusťte na daném počítači Lazurio Chat a aktualizujte ho na nejnovější verzi.",
   "2047a3b7ca77f365": "Nepodařilo se načíst klíč pro důkaz DPoP pro relay.",
   "9516251633488486": "Vypršel časový limit pro výměnu přístupového tokenu DPoP pro relay.",
   "1860144bdea16f13": "Vypršel časový limit pro načtení seznamu prostředí z relaye.",
@@ -3830,7 +3834,7 @@
   "805d4132c9755233": "Verze se ještě nekontrolovaly. Znovu připojte hostitele a zkontrolujte je.",
   "ee8f10f9673d9aa2": "Čeká na aktualizaci. Potřebné nástroje se nainstalují automaticky při dalším použití. Hostitel potřebuje přístup k síti, starší instalace se jako náhrada nepoužije.",
   "97ecf466ac79272d": "Potřebné nástroje se nainstalují automaticky, až budou potřeba. Kontrola verzí nic neinstaluje ani nespouští.",
-  "6f99299bcc321604": "Verze nástrojů pro zařízení vybírá server T3 tohoto prostředí, pro sebe i pro své SSH hostitele. Novější verze získáte aktualizací tohoto serveru. Aktualizace samotného prohlížeče nebo mobilní aplikace vzdálený server neaktualizuje.",
+  "6f99299bcc321604": "Verze nástrojů pro zařízení vybírá server Lazurio Chatu tohoto prostředí, pro sebe i pro své SSH hostitele. Novější verze získáte aktualizací tohoto serveru. Aktualizace samotného prohlížeče nebo mobilní aplikace vzdálený server neaktualizuje.",
   "eb6ece736b73c30b": "K autorizaci požadavku na prostředí není k dispozici nástroj pro podepisování DPoP.",
   "1cc3606699b32265": "Nepodařilo se vytvořit autorizační doklad pro požadavek na prostředí.",
   "80f2e896f90df81a": "Prostředí není připojené.",
@@ -4099,12 +4103,12 @@
       }
     ]
   ],
-  "883dcb0264d65bf1": "Tato vlákna i případná archivovaná vlákna se z T3 Code smažou. Relace poskytovatelů zůstanou.",
-  "f8991a490732b907": "Případná archivovaná vlákna se z T3 Code smažou. Relace poskytovatelů zůstanou.",
+  "883dcb0264d65bf1": "Tato vlákna i případná archivovaná vlákna se z Lazurio Chatu smažou. Relace poskytovatelů zůstanou.",
+  "f8991a490732b907": "Případná archivovaná vlákna se z Lazurio Chatu smažou. Relace poskytovatelů zůstanou.",
   "bebcd316dae945d9": "Odeberou se jen položky projektu, ne soubory na disku.",
   "35dbd4fa0d95b57e": "Ostatních položek v tomto seskupeném projektu se to netýká.",
   "0e54bead1984a4c7": "Tuto akci nelze vrátit zpět.",
-  "fc2ffe5f298d89fa": "Relace tohoto prostředí už není platná (invalid_credential). Obnovte stránku, nebo T3 Code ukončete a znovu otevřete.",
+  "fc2ffe5f298d89fa": "Relace tohoto prostředí už není platná (invalid_credential). Obnovte stránku, nebo Lazurio Chat ukončete a znovu otevřete.",
   "f35ed412353e4761": "Prostředí na požadavek ohledně PR neodpovědělo.",
   "fbd8f6c6e68baa18": "Prostředí bylo odebráno.",
   "d08ccb18ce9f350f": "HTTP připojení prostředí není připravené.",
@@ -4166,7 +4170,7 @@
     "."
   ],
   "bea831d808c58a30": "Aktualizace serveru se nezdařila:",
-  "806f44c2bf6a1aa6": "Nástroje T3 Code",
+  "806f44c2bf6a1aa6": "Nástroje Lazurio Chatu",
   "4794fd5ae2302a97": ["Vždy povoleno: ", ["count"]],
   "7d58eea9b7b3617b": "Data prostředí se nepodařilo synchronizovat.",
   "1f18ce565b54190e": [
@@ -4390,7 +4394,7 @@
   "86fd5e56fce46f08": "Nakonfigurovaný hook",
   "983f531acc51c3c2": "Proč se zobrazuje tento dotaz?",
   "2f74dfe54d8347e3": "Plný přístup schvalování přeskakuje, ale této akci odpovídá pravidlo „ask“ ve vlastním nastavení agenta, takže se agent přesto ptá. Pokud nechcete, aby se dotazy objevovaly, pravidlo odeberte nebo zužte.",
-  "ec72bcb7a2beb08b": "Plný přístup schvalování přeskakuje, ale agent se přesto zastaví u několika vlastních bezpečnostních kontrol, které žádné nastavení nepřeskočí, například u mazání, jehož cestu nedokáže ověřit. T3 Code je vypnout nemůže, proto požadavek zkontrolujte a schvalte ho, pokud odpovídá tomu, co očekáváte.",
+  "ec72bcb7a2beb08b": "Plný přístup schvalování přeskakuje, ale agent se přesto zastaví u několika vlastních bezpečnostních kontrol, které žádné nastavení nepřeskočí, například u mazání, jehož cestu nedokáže ověřit. Lazurio Chat je vypnout nemůže, proto požadavek zkontrolujte a schvalte ho, pokud odpovídá tomu, co očekáváte.",
   "1c7d050a23500052": [
     [
       "count",
@@ -5328,12 +5332,12 @@
       "status",
       "select",
       {
-        "completed": "Vytvořena vlákna T3",
-        "declined": "Odmítnuto vytvoření vláken T3",
-        "failed": "Nepodařilo se vytvořit vlákna T3",
-        "inProgress": "Vytváření vláken T3",
-        "other": "Vytváření vláken T3",
-        "stopped": "Zastaveno vytváření vláken T3"
+        "completed": "Vytvořena vlákna Lazurio Chatu",
+        "declined": "Odmítnuto vytvoření vláken Lazurio Chatu",
+        "failed": "Nepodařilo se vytvořit vlákna Lazurio Chatu",
+        "inProgress": "Vytváření vláken Lazurio Chatu",
+        "other": "Vytváření vláken Lazurio Chatu",
+        "stopped": "Zastaveno vytváření vláken Lazurio Chatu"
       }
     ]
   ],
@@ -5342,12 +5346,12 @@
       "status",
       "select",
       {
-        "completed": "Spuštěno vlákno T3",
-        "declined": "Odmítnuto spuštění vlákna T3",
-        "failed": "Nepodařilo se spustit vlákno T3",
-        "inProgress": "Spouštění vlákna T3",
-        "other": "Spouštění vlákna T3",
-        "stopped": "Zastaveno spouštění vlákna T3"
+        "completed": "Spuštěno vlákno Lazurio Chatu",
+        "declined": "Odmítnuto spuštění vlákna Lazurio Chatu",
+        "failed": "Nepodařilo se spustit vlákno Lazurio Chatu",
+        "inProgress": "Spouštění vlákna Lazurio Chatu",
+        "other": "Spouštění vlákna Lazurio Chatu",
+        "stopped": "Zastaveno spouštění vlákna Lazurio Chatu"
       }
     ]
   ],
@@ -5356,12 +5360,12 @@
       "status",
       "select",
       {
-        "completed": "Vypsán seznam vláken T3",
-        "declined": "Odmítnuto vypsání seznamu vláken T3",
-        "failed": "Nepodařilo se vypsat seznam vláken T3",
-        "inProgress": "Vypisování seznamu vláken T3",
-        "other": "Vypisování seznamu vláken T3",
-        "stopped": "Zastaveno vypisování seznamu vláken T3"
+        "completed": "Vypsán seznam vláken Lazurio Chatu",
+        "declined": "Odmítnuto vypsání seznamu vláken Lazurio Chatu",
+        "failed": "Nepodařilo se vypsat seznam vláken Lazurio Chatu",
+        "inProgress": "Vypisování seznamu vláken Lazurio Chatu",
+        "other": "Vypisování seznamu vláken Lazurio Chatu",
+        "stopped": "Zastaveno vypisování seznamu vláken Lazurio Chatu"
       }
     ]
   ],
@@ -5370,12 +5374,12 @@
       "status",
       "select",
       {
-        "completed": "Přečteno vlákno T3",
-        "declined": "Odmítnuto přečtení vlákna T3",
-        "failed": "Nepodařilo se přečíst vlákno T3",
-        "inProgress": "Čtení vlákna T3",
-        "other": "Čtení vlákna T3",
-        "stopped": "Zastaveno čtení vlákna T3"
+        "completed": "Přečteno vlákno Lazurio Chatu",
+        "declined": "Odmítnuto přečtení vlákna Lazurio Chatu",
+        "failed": "Nepodařilo se přečíst vlákno Lazurio Chatu",
+        "inProgress": "Čtení vlákna Lazurio Chatu",
+        "other": "Čtení vlákna Lazurio Chatu",
+        "stopped": "Zastaveno čtení vlákna Lazurio Chatu"
       }
     ]
   ],
@@ -5384,12 +5388,12 @@
       "status",
       "select",
       {
-        "completed": "Odesláno do vlákna T3",
-        "declined": "Odmítnuto odeslání do vlákna T3",
-        "failed": "Nepodařilo se odeslat do vlákna T3",
-        "inProgress": "Odesílání do vlákna T3",
-        "other": "Odesílání do vlákna T3",
-        "stopped": "Zastaveno odesílání do vlákna T3"
+        "completed": "Odesláno do vlákna Lazurio Chatu",
+        "declined": "Odmítnuto odeslání do vlákna Lazurio Chatu",
+        "failed": "Nepodařilo se odeslat do vlákna Lazurio Chatu",
+        "inProgress": "Odesílání do vlákna Lazurio Chatu",
+        "other": "Odesílání do vlákna Lazurio Chatu",
+        "stopped": "Zastaveno odesílání do vlákna Lazurio Chatu"
       }
     ]
   ],
@@ -5398,12 +5402,12 @@
       "status",
       "select",
       {
-        "completed": "Dokončeno čekání na vlákno T3",
-        "declined": "Odmítnuto čekání na vlákno T3",
-        "failed": "Čekání na vlákno T3 selhalo",
-        "inProgress": "Čekání na vlákno T3",
-        "other": "Čekání na vlákno T3",
-        "stopped": "Zastaveno čekání na vlákno T3"
+        "completed": "Dokončeno čekání na vlákno Lazurio Chatu",
+        "declined": "Odmítnuto čekání na vlákno Lazurio Chatu",
+        "failed": "Čekání na vlákno Lazurio Chatu selhalo",
+        "inProgress": "Čekání na vlákno Lazurio Chatu",
+        "other": "Čekání na vlákno Lazurio Chatu",
+        "stopped": "Zastaveno čekání na vlákno Lazurio Chatu"
       }
     ]
   ],
@@ -5440,12 +5444,12 @@
       "status",
       "select",
       {
-        "completed": "Vyžádáno přerušení vlákna T3",
-        "declined": "Odmítnuto přerušení vlákna T3",
-        "failed": "Nepodařilo se přerušit vlákno T3",
-        "inProgress": "Přerušování vlákna T3",
-        "other": "Přerušování vlákna T3",
-        "stopped": "Zastaveno přerušování vlákna T3"
+        "completed": "Vyžádáno přerušení vlákna Lazurio Chatu",
+        "declined": "Odmítnuto přerušení vlákna Lazurio Chatu",
+        "failed": "Nepodařilo se přerušit vlákno Lazurio Chatu",
+        "inProgress": "Přerušování vlákna Lazurio Chatu",
+        "other": "Přerušování vlákna Lazurio Chatu",
+        "stopped": "Zastaveno přerušování vlákna Lazurio Chatu"
       }
     ]
   ],
@@ -6098,12 +6102,12 @@
       "status",
       "select",
       {
-        "completed": "Aktualizována metadata vlákna T3",
-        "declined": "Odmítnuta aktualizace metadat vlákna T3",
-        "failed": "Nepodařilo se aktualizovat metadata vlákna T3",
-        "inProgress": "Aktualizace metadat vlákna T3",
-        "other": "Aktualizace metadat vlákna T3",
-        "stopped": "Zastavena aktualizace metadat vlákna T3"
+        "completed": "Aktualizována metadata vlákna Lazurio Chatu",
+        "declined": "Odmítnuta aktualizace metadat vlákna Lazurio Chatu",
+        "failed": "Nepodařilo se aktualizovat metadata vlákna Lazurio Chatu",
+        "inProgress": "Aktualizace metadat vlákna Lazurio Chatu",
+        "other": "Aktualizace metadat vlákna Lazurio Chatu",
+        "stopped": "Zastavena aktualizace metadat vlákna Lazurio Chatu"
       }
     ]
   ],
@@ -6601,16 +6605,16 @@
   "1d532ae8b2574e59": [
     "Tento prompt je delší než ",
     ["maxLength"],
-    " znaků, proto ho T3 Code neotevřel."
+    " znaků, proto ho Lazurio Chat neotevřel."
   ],
-  "6c259b0d84925fb1": "Tento prompt obsahoval jen skryté znaky, takže může být škodlivý. T3 Code ho neotevřel.",
-  "5ce2e1997e265e92": "Tento odkaz uvádí pull request, který T3 Code nedokáže přečíst.",
+  "6c259b0d84925fb1": "Tento prompt obsahoval jen skryté znaky, takže může být škodlivý. Lazurio Chat ho neotevřel.",
+  "5ce2e1997e265e92": "Tento odkaz uvádí pull request, který Lazurio Chat nedokáže přečíst.",
   "7e2a2a42f64ae9aa": "Tento odkaz neobsahuje žádný prompt.",
-  "a1c2c8fb58478ef7": "Tento odkaz uvádí repozitář, který T3 Code nedokáže přečíst.",
+  "a1c2c8fb58478ef7": "Tento odkaz uvádí repozitář, který Lazurio Chat nedokáže přečíst.",
   "f6dd82054d2c8b75": [
     "Po zastavení nahrávání odešle prostředí ",
     ["environment"],
-    " nahrávku do OpenRouteru. OpenRouter vybere, kdo váš model provozuje. T3 požaduje, aby se data vůbec neuchovávala; váš účet OpenRouter ale může povolovat uchovávání z bezpečnostních důvodů."
+    " nahrávku do OpenRouteru. OpenRouter vybere, kdo váš model provozuje. Lazurio Chat požaduje, aby se data vůbec neuchovávala; váš účet OpenRouter ale může povolovat uchovávání z bezpečnostních důvodů."
   ],
   "3dddfb8a85fbfab9": [
     "Po zastavení nahrávání odešle prostředí ",
@@ -6655,15 +6659,15 @@
   "40c8e225eed10ca7": "Aktualizovat naplánovanou úlohu",
   "0e50139ae52e8574": "Smazat naplánovanou úlohu",
   "426e688beafeafb5": "Požádat o tajný údaj",
-  "65c6ae1b8c479bd9": "Vytvořit vlákna T3",
-  "0bf893cf81f4d690": "Spustit vlákno T3",
-  "991645bf3b64de7e": "Vypsat vlákna T3",
-  "fd3ad10da61be23e": "Číst vlákno T3",
-  "a4ec28193a956093": "Odeslat do vlákna T3",
-  "aff5dac41c1f2c66": "Počkat na vlákno T3",
+  "65c6ae1b8c479bd9": "Vytvořit vlákna Lazurio Chatu",
+  "0bf893cf81f4d690": "Spustit vlákno Lazurio Chatu",
+  "991645bf3b64de7e": "Vypsat vlákna Lazurio Chatu",
+  "fd3ad10da61be23e": "Číst vlákno Lazurio Chatu",
+  "a4ec28193a956093": "Odeslat do vlákna Lazurio Chatu",
+  "aff5dac41c1f2c66": "Počkat na vlákno Lazurio Chatu",
   "6c0f36e93d8e8707": "Zastavit workflow",
   "ad9eee7524568002": "Aktualizovat čekání na pozadí",
-  "19b48fcc52328f1a": "Přerušit vlákno T3",
+  "19b48fcc52328f1a": "Přerušit vlákno Lazurio Chatu",
   "c2df5bdda884d8bc": "Předat vlákno do worktree",
   "d27ed5407327d529": "Získat stav worktree vlákna",
   "fc504215ae399b8d": "Získat stav náhledového prohlížeče",
@@ -6710,7 +6714,7 @@
   "b8f026420851a65e": "Prohledat obsah vláken",
   "5f92fd5ae0997594": "Číst přenosy vlákna",
   "51dba0dc3fafe4af": "Uspořádat vlákno",
-  "aabc7679b1936396": "Aktualizovat metadata vlákna T3",
+  "aabc7679b1936396": "Aktualizovat metadata vlákna Lazurio Chatu",
   "bfe15d7f26aa7012": "Vypsat větve pracovního prostoru",
   "509b376752a0aaac": "Vypsat karty náhledu",
   "289a225a6b746ff3": "Zavřít kartu náhledu",
@@ -7123,7 +7127,7 @@
   "6d29eb163aa86dc7": ["Vyprší za ", ["duration"]],
   "33097b99f6ffff3b": "Soubor není na tomto počítači dostupný.",
   "5e082ee6394012c0": "Soubor nelze přetáhnout",
-  "e053282fe38fdc95": "Neshoda verzí. Zkuste sjednotit klienta a server na stejnou verzi T3 Code.",
+  "e053282fe38fdc95": "Neshoda verzí. Zkuste sjednotit klienta a server na stejnou verzi Lazurio Chatu.",
   "5a9071da109c45cb": "Tento soubor tématu není platný JSON.",
   "891e0ec4c7b45484": "Téma VS Code",
   "a7bcc4ed3e4e3383": "Toto téma VS Code nemá barvu „editor.background“, takže není z čeho vytvořit paletu.",
@@ -7199,7 +7203,7 @@
   "3f9563182b529c14": "Nepodařilo se podepsat důkaz DPoP.",
   "ff1dd4ea3170126c": "Nepodařilo se zkontrolovat dostupnost klienta relay.",
   "a70625f38285bc8f": [
-    "T3 Code nemůže automaticky nainstalovat klienta relay na platformě ",
+    "Lazurio Chat nemůže automaticky nainstalovat klienta relay na platformě ",
     ["platform"],
     "-",
     ["arch"],
@@ -7524,7 +7528,7 @@
   "a3bf0c85c10be78d": "Vedlejší chaty nemohou zakládat další vedlejší chaty.",
   "809d0e3585ae77f9": "Vlákna subagentů nemohou zakládat vedlejší chaty.",
   "2bf8fbd744403f7e": "Vedlejší chaty ještě nejsou připravené. Zkuste to znovu za chvíli.",
-  "d8eefaa63f4e7c6d": "Pokud chcete používat vedlejší chaty, aktualizujte v tomto prostředí server T3 Code.",
+  "d8eefaa63f4e7c6d": "Pokud chcete používat vedlejší chaty, aktualizujte v tomto prostředí server Lazurio Chatu.",
   "7ce4baaec52762dd": "Pokud chcete začít vedlejší chat, vraťte se do hlavního okna.",
   "04c97ae61f290b83": "Vedlejší chat jde začít až po první zprávě.",
   "48b6684ebd5e0190": "Dostupné, až bude připravený worktree vlákna.",
@@ -7610,7 +7614,7 @@
   "5e80a98bcdfca4b7": "Otevřít složku WSL",
   "62b66356b58cb841": "Otevřít pull requesty",
   "6e63446be265174c": "Otevřít issues",
-  "c239ef746faef305": "Použít T3 Code v jiné aplikaci (MCP)",
+  "c239ef746faef305": "Použít Lazurio Chat v jiné aplikaci (MCP)",
   "c4a57796810f295b": "Otevřít workflow",
   "cb786d50180baabf": "Otevřít využití",
   "43bf8f748f083289": "Přejít do další části okna",
@@ -7981,7 +7985,7 @@
   "2c7dd1701c1e4878": "Poskytovatel zaznamenal obsah souboru bez diffu.",
   "7af7238975f15a8f": "Načítání kódu…",
   "0b9f7b7a24d4faf3": ["Počítač, ", ["label"]],
-  "6d1ddb14a32cd331": "Prostředí T3 Code",
+  "6d1ddb14a32cd331": "Prostředí Lazurio Chatu",
   "6f06b922ea9c03e7": "Počítač není v této aplikaci",
   "ad68fc61081a248e": "VM v cloudu",
   "4d1054ac404cc03d": "Linux/WSL",
@@ -8316,9 +8320,9 @@
   "809d74fd98dd8b0f": "Přepnout na novou větev a pokračovat",
   "cfb1a85746fe42a4": "Přidávání hvězdičky…",
   "567b7f461cf778d0": "Děkujeme za hvězdičku!",
-  "db949852ac5b4c41": "T3 Code to opravdu pomáhá růst.",
+  "db949852ac5b4c41": "Projektu T3 Code, ze kterého Lazurio Chat vychází, to opravdu pomáhá růst.",
   "3c5be802ccc64b05": "Otevřít GitHub",
-  "dd3a8796f47ecdb8": "Líbí se vám T3 Code?",
+  "dd3a8796f47ecdb8": "Líbí se vám Lazurio Chat?",
   "99020a2649fd8ba8": "Dejte nám to vědět hvězdičkou na GitHubu!",
   "0bd1b8f50cb4b363": "Dát hvězdičku na GitHubu",
   "a9c009ddc444e832": "Zavřít",
@@ -8326,7 +8330,7 @@
   "ae659281075cedc6": "Žádný počítač není připojen",
   "3ad17519c118edf8": "Zapněte ho znovu, nebo připojte jiný počítač.",
   "1fa714c0c7855545": "Agenti běží na vašem počítači.",
-  "5ba39b13f1bfe4f5": "Agenti běží na vašem počítači. Nejdřív na něm spusťte T3 Code.",
+  "5ba39b13f1bfe4f5": "Agenti běží na vašem počítači. Nejdřív na něm spusťte Lazurio Chat.",
   "0e2f68b7c6915c72": "Otevřít prostředí",
   "6b4bbecf3df324fa": "Zkusit přihlášení znovu",
   "83be7aade7ff6360": "Přihlášeno",
@@ -8694,7 +8698,7 @@
   "d71dae2d1974f886": ["Aplikaci ukončíte dalším stisknutím ", ["shortcut"]],
   "95edd468c7119d8f": "Zobrazení se nepodařilo znovu otevřít",
   "158a785cabe10dda": "Panel pracovního prostoru",
-  "bd64f274f3a7c225": "Náhledy prohlížeče jsou dostupné jen v desktopové aplikaci T3 Code.",
+  "bd64f274f3a7c225": "Náhledy prohlížeče jsou dostupné jen v desktopové aplikaci.",
   "0391227db64b87f9": "Terminál se dá otevřít jen z vlákna projektu.",
   "102c7f0fb471514a": "Soubory jsou dostupné, jen když je otevřený projekt.",
   "f50dec606ae09c8d": "Diff je dostupný jen pro serverová vlákna v repozitářích Git.",
@@ -8812,7 +8816,7 @@
   "d301890d58e8e79d": "Při kopírování příkazu pro restart není k dispozici rozhraní Clipboard API.",
   "2bf4d5fc40e2f0fa": "Nepodařilo se zkopírovat příkaz pro restart do schránky.",
   "5212684812814585": [
-    "Aktualizovat desktopové aplikace T3 Code, pod kterými běží ",
+    "Aktualizovat desktopové aplikace, pod kterými běží ",
     ["servers"],
     "? Na daných počítačích se zavřou a znovu spustí."
   ],
@@ -8835,7 +8839,7 @@
   ],
   "bb3c0629dd10fa7b": "Nepodařilo se zkopírovat příkaz pro aktualizaci",
   "1b9a7ec8537ef018": [
-    "Aktualizovat desktopovou aplikaci T3 Code, pod kterou běží ",
+    "Aktualizovat desktopovou aplikaci, pod kterou běží ",
     ["serverLabel"],
     "? Na daném počítači se zavře a znovu spustí."
   ],
@@ -9693,9 +9697,9 @@
   "d8b012879dd4aea8": ["Přiložený obrázek, ", ["name"], ", ", ["size"]],
   "c8cd74c7315ff2e9": ["Nedostupný kontext, ", ["label"]],
   "37f1cbba3275d771": "Tato instalace používá správnou architekturu.",
-  "0a9ab095e055f9f1": "Tento Mac má Apple Silicon, ale T3 Code na něm stále běží v sestavení pro Intel přes Rosettu. Stáhněte dostupnou aktualizaci a přejděte na nativní sestavení pro Apple Silicon.",
-  "f7fa423b8e364a86": "Tento Mac má Apple Silicon, ale T3 Code na něm stále běží v sestavení pro Intel přes Rosettu. Stažené sestavení pro Apple Silicon nainstalujete restartem.",
-  "8f474b265b1c1c18": "Tento Mac má Apple Silicon, ale T3 Code na něm stále běží v sestavení pro Intel přes Rosettu. Příští aktualizace aplikace ho nahradí nativním sestavením pro Apple Silicon.",
+  "0a9ab095e055f9f1": "Tento Mac má Apple Silicon, ale Lazurio Chat na něm stále běží v sestavení pro Intel přes Rosettu. Stáhněte dostupnou aktualizaci a přejděte na nativní sestavení pro Apple Silicon.",
+  "f7fa423b8e364a86": "Tento Mac má Apple Silicon, ale Lazurio Chat na něm stále běží v sestavení pro Intel přes Rosettu. Stažené sestavení pro Apple Silicon nainstalujete restartem.",
+  "8f474b265b1c1c18": "Tento Mac má Apple Silicon, ale Lazurio Chat na něm stále běží v sestavení pro Intel přes Rosettu. Příští aktualizace aplikace ho nahradí nativním sestavením pro Apple Silicon.",
   "58403ab5a809153d": [
     "Aktualizaci ",
     ["version"],
@@ -9727,9 +9731,9 @@
   "3ac5c5f3a546423a": [
     "Nainstalovat aktualizaci ",
     ["version"],
-    " a restartovat T3 Code?\n\nVšechny běžící úlohy se přeruší. Než budete pokračovat, ujistěte se, že je na to vhodná chvíle."
+    " a restartovat Lazurio Chat?\n\nVšechny běžící úlohy se přeruší. Než budete pokračovat, ujistěte se, že je na to vhodná chvíle."
   ],
-  "3675d866837f3ca0": "Nainstalovat aktualizaci a restartovat T3 Code?\n\nVšechny běžící úlohy se přeruší. Než budete pokračovat, ujistěte se, že je na to vhodná chvíle.",
+  "3675d866837f3ca0": "Nainstalovat aktualizaci a restartovat Lazurio Chat?\n\nVšechny běžící úlohy se přeruší. Než budete pokračovat, ujistěte se, že je na to vhodná chvíle.",
   "592fa6b64e637926": "Automatické aktualizace nejsou v tomto sestavení dostupné.",
   "21f3082feec7a4a3": "Aktualizace nejsou dostupné",
   "785d723afe13e35d": "Zkontrolovat aktualizace",
@@ -9863,11 +9867,11 @@
   "5931f5f876e1383d": [
     "V prostředí ",
     ["label"],
-    " běží T3 Code ",
+    " běží Lazurio Chat ",
     ["serverVersion"],
     ", ale tato desktopová aplikace má verzi ",
     ["appVersion"],
-    " a server nemohl přijmout její spárování. Restartujte server T3 v prostředí ",
+    " a server nemohl přijmout její spárování. Restartujte server Lazurio Chatu v prostředí ",
     ["label"],
     ", aby běžel ve verzi ",
     ["appVersion"],
@@ -10064,7 +10068,7 @@
     ["error"],
     " Objeví se v bočním panelu, jakmile se tento klient synchronizuje."
   ],
-  "d2c9a067a5175e4c": "Aplikaci T3 Code se nepodařilo přidat projekt.",
+  "d2c9a067a5175e4c": "Projekt se nepodařilo přidat.",
   "fb68ae7ea4686b5e": "Připojte vybrané prostředí a zkuste to znovu.",
   "12c17fc60b42a941": ["Připojte prostředí ", ["environment"], " a zkuste to znovu."],
   "03a98c96b3759e56": [["title"], " v aktuálním prostředí"],
@@ -10095,7 +10099,7 @@
   "e75521c17d51ef09": ["Uloženo pro prostředí ", ["environments"], "."],
   "5ddd22b70b76ed3e": "Otevřít v pravém panelu",
   "5d3ec9d6b326fe06": "Nepodařilo se spustit prověření",
-  "540d71acaee1e158": "Aplikaci T3 Code se nepodařilo otevřít nové vlákno.",
+  "540d71acaee1e158": "Nové vlákno se nepodařilo otevřít.",
   "6e01e12de3f3f856": "Na tomto počítači nejde spouštět vlákna bez projektu.",
   "2154e532c4f5d9e7": "Spouští se prověření…",
   "73a5d7d37a9886ae": "Akce vlákna nejsou k dispozici",
@@ -10365,7 +10369,7 @@
     "."
   ],
   "886648d451e3a22e": "Náhled je dostupný jen v desktopové aplikaci",
-  "5941315e5a7107f4": "Chcete-li použít vestavěný náhled, otevřete T3 Code v desktopové aplikaci.",
+  "5941315e5a7107f4": "Vestavěný náhled je dostupný v desktopové aplikaci. Otevřete ji a pokračujte v ní.",
   "ea57f4b5a0a6b25f": [
     [
       "mode",
@@ -10541,7 +10545,7 @@
   "c54cc9c75db9dc58": "Schvalujte jen přihlášení, které jste právě zahájili.",
   "e9f4b93c4ec30453": "Přihlašovací kód",
   "33194f3e1b80f838": [
-    "Získáte ho v části Použít T3 Code v jiné aplikaci (MCP), v Nastavení → Sdílení a přístup nebo příkazem",
+    "Získáte ho v části Použít Lazurio Chat v jiné aplikaci (MCP), v Nastavení → Sdílení a přístup nebo příkazem",
     " ",
     {
       "t": "code",
@@ -11345,13 +11349,13 @@
   "247271111f0b1553": ["Přihlásit se k serveru ", ["server"]],
   "44217ed844aab32e": ["Příště nežádat o přihlášení k serveru ", ["server"]],
   "7833bb766b06f6d4": "Příště se neptat",
-  "6a8ce5846e51d3bd": ["Vypnout server ", ["server"], " pro agenty v aplikaci T3 Code"],
+  "6a8ce5846e51d3bd": ["Vypnout server ", ["server"], " pro agenty v Lazurio Chatu"],
   "34866ffe6c166212": "Vypnout",
   "f43fa890850a3e27": "Vypnuto",
-  "2354a8fa6832f30f": ["Znovu zapnout server ", ["server"], " pro agenty v T3 Code"],
+  "2354a8fa6832f30f": ["Znovu zapnout server ", ["server"], " pro agenty v Lazurio Chatu"],
   "6e033e6754f40bdd": "Zapnout",
   "03266c0790a8be16": ["Přihlášeno k serveru ", ["server"]],
-  "f52e87345a345e4a": ["Server ", ["server"], " vyžaduje přihlášení v aplikaci T3 Code"],
+  "f52e87345a345e4a": ["Server ", ["server"], " vyžaduje přihlášení v Lazurio Chatu"],
   "40444c5493b45927": "Agent potřebuje toto přihlášení, aby mohl server používat. Dokončíte ho v prohlížeči.",
   "8aecbd38f1facf71": "Schvalte přístup v prohlížeči. Pak se otevře stránka, která se nemusí načíst. Zkopírujte její adresu a vložte ji sem.",
   "2281dc87b05d4a4c": "Zahajuje se přihlášení…",
@@ -11665,9 +11669,9 @@
   "ded43a280aed9f20": "Otevřít vlákno",
   "7635dd64bbbe10ec": "Otevřít automatizaci",
   "6f0e108a57a89d78": "Pull requesty nejsou dostupné",
-  "41a63028636d3638": "Pokud chcete procházet pull requesty, aktualizujte v tomto prostředí server T3 Code.",
+  "41a63028636d3638": "Pokud chcete procházet pull requesty, aktualizujte v tomto prostředí server Lazurio Chatu.",
   "9d4dd7d1d3c2c1bf": "Issues nejsou dostupná",
-  "c9036646186708d6": "Pokud chcete procházet issues, aktualizujte v tomto prostředí server T3 Code.",
+  "c9036646186708d6": "Pokud chcete procházet issues, aktualizujte v tomto prostředí server Lazurio Chatu.",
   "d11234c744676a1e": ["Zobrazit klíč ", ["label"]],
   "fe7cbb7c366db384": "Když zprávu odešlete, celý klíč se objeví v konceptu i v historii chatu.",
   "993dcd04611f9571": "Bezpečně uložit",
@@ -13260,14 +13264,14 @@
   "cc1b93a186ef9ecd": "Ověřování spustitelného souboru",
   "3d8d39f959fa89d0": "Aktivace instalace",
   "3b60fb128c3c1e17": "Nainstalovat klienta relay?",
-  "cf6558acffa20924": "T3 Code připravuje toto prostředí na zabezpečený přístup přes T3 Connect.",
-  "c9916e8ceda11dc2": "Aby T3 Code mohl toto prostředí zpřístupnit přes T3 Connect, potřebuje klienta relay.",
+  "cf6558acffa20924": "Lazurio Chat připravuje toto prostředí na zabezpečený přístup přes T3 Connect.",
+  "c9916e8ceda11dc2": "Aby Lazurio Chat mohl toto prostředí zpřístupnit přes T3 Connect, potřebuje klienta relay.",
   "6ea64dac7a097177": [["step"], " z ", ["total"]],
   "8ad71d41ce8a808e": "Průběh instalace klienta relay",
-  "2eadb8e0944eeee6": "Nechte T3 Code otevřený, dokud se klient relay nenainstaluje.",
+  "2eadb8e0944eeee6": "Nechte Lazurio Chat otevřený, dokud se klient relay nenainstaluje.",
   "0932e0330e2f409d": "Spravovaný klient relay",
   "09e245b0d699fee4": [
-    "T3 Code stáhne do tohoto počítače a nainstaluje verzi",
+    "Lazurio Chat stáhne do tohoto počítače a nainstaluje verzi",
     " ",
     {
       "i": 1,
@@ -13330,7 +13334,7 @@
         "v": "v"
       }
     },
-    ". T3 Code předá vaši odpověď místnímu procesu SSH a uchová ji v paměti, aby ji pro tento server použil znovu. Na disk ji T3 Code nezapisuje."
+    ". Lazurio Chat předá vaši odpověď místnímu procesu SSH a uchová ji v paměti, aby ji pro tento server použil znovu. Na disk ji Lazurio Chat nezapisuje."
   ],
   "1c26f62937f27d39": "Heslo mohou nahradit klíče SSH, server ale může dál vyžadovat ověřovací kód.",
   "542ef10ed251b050": "Vypršel časový limit příkazu ke složení zařízení.",
@@ -14309,7 +14313,7 @@
     " takovou adresu dá. Každou aplikaci dál musíte schválit."
   ],
   "0433d09e488ada99": ["Nejprve se připojte k prostředí ", ["environment"], "."],
-  "dfeb121b3d5b58c6": ["Aktualizujte T3 Code v prostředí ", ["environment"]],
+  "dfeb121b3d5b58c6": ["Aktualizujte Lazurio Chat v prostředí ", ["environment"]],
   "77270e69fabec88c": [
     "Toto zařízení potřebuje v prostředí ",
     ["environment"],
@@ -14357,7 +14361,7 @@
   "88f60e3d23ebcdd8": "Kontrola T3 Connect…",
   "5492129175e04f8d": "V účtu T3 Connect už nemáte žádné volné tunely.",
   "303d2bfe3f92dfd1": [
-    "Restartujte T3 Code v prostředí ",
+    "Restartujte Lazurio Chat v prostředí ",
     {
       "i": 1,
       "v": "v"
@@ -14697,7 +14701,7 @@
   "216ab7514aea1d61": "Začít bez agenta",
   "3ea437f214bc0c1d": "Zpět",
   "5f00c0dfe9bc6efd": [
-    "Když je zapnutá, telemetrie T3 Code sbírá pseudonymní údaje o používání produktu, aby bylo možné aplikaci zlepšovat. Jak sběr odmítnout, popisují",
+    "Když je zapnutá, telemetrie sbírá pseudonymní údaje o používání produktu, aby bylo možné aplikaci zlepšovat. Jak sběr odmítnout, popisují",
     " ",
     {
       "t": "a",
@@ -14753,7 +14757,7 @@
     },
     ")"
   ],
-  "0070a15f6b693068": "Používejte T3 Code na telefonu",
+  "0070a15f6b693068": "Používejte Lazurio Chat na telefonu",
   "37c66042ce1906da": "Naskenujte telefonem a stáhněte si aplikaci.",
   "1b4364ef89b07f35": "Nepodařilo se zkontrolovat T3 Connect.",
   "7b10d40dd15938e5": "Telefon se může spojit s tímto počítačem. Přihlaste se do aplikace stejným účtem.",
@@ -14857,7 +14861,7 @@
   ],
   "ea8745cfdf25286d": "Vymazat cookies",
   "2f7b5572591cd41e": "Vymazat mezipaměť",
-  "08f60905277199d4": "Náhled je dostupný jen v desktopové aplikaci T3 Code.",
+  "08f60905277199d4": "Náhled je dostupný jen v desktopové aplikaci.",
   "4c3c081c81a78125": "Pokud chcete ovládat náhledy prohlížeče, spárujte tohoto klienta znovu s přístupem k náhledům.",
   "62b5ae473fdf126c": ["Odebrat ", ["url"], " z historie"],
   "88520f583bd9918c": "Skrýt podrobnosti",
@@ -14927,7 +14931,7 @@
   "b0a1af4e89b4e8f3": "Nepodařilo se zachytit vybraný prvek",
   "41ac21fdaa637d6d": "Anotace zůstala zachována bez snímku obrazovky.",
   "9549a160004549ab": "Stránka se nenačetla. Výběr prvku není dostupný, dokud se stránka nevykreslí",
-  "770d6036de8dbcb7": "Tato karta je otevřená v desktopové aplikaci T3 Code.",
+  "770d6036de8dbcb7": "Tato karta je otevřená v desktopové aplikaci.",
   "f106196e1bc1a00a": "Nepodařilo se oddělit náhled",
   "0e3e43dd1a4b9723": "Plovoucí náhled prohlížeče",
   "8e68e7854bab1b9f": "Zavřít oddělený náhled",
@@ -14958,7 +14962,7 @@
   "38227f5b6b4c543f": "Otevřít tento prompt",
   "167cf684e9d85641": "Otevře se jako koncept. Nic se nespustí, dokud nestisknete Odeslat.",
   "7c0f0bd5e505a698": "Otevřít toto vlákno",
-  "f66c1ed8d17e4dd5": "Otevře se v aplikaci T3 Code, pokud máte připojení k počítači, na kterém běží.",
+  "f66c1ed8d17e4dd5": "Otevře se v Lazurio Chatu, pokud máte připojení k počítači, na kterém běží.",
   "cbc73ea0c2e9b6cb": "Otevře jedno z vašich vláken.",
   "368639f5fb5b6e49": ["Pull request ", ["pullRequest"]],
   "b70691c3397cbb6f": ["Repozitář ", ["repository"]],
@@ -14968,15 +14972,23 @@
       "count",
       "plural",
       {
-        "one": ["T3 Code odebral ", ["count"], " skrytý znak. Před odesláním si prompt přečtěte."],
-        "few": ["T3 Code odebral ", ["count"], " skryté znaky. Před odesláním si prompt přečtěte."],
+        "one": [
+          "Lazurio Chat odebral ",
+          ["count"],
+          " skrytý znak. Před odesláním si prompt přečtěte."
+        ],
+        "few": [
+          "Lazurio Chat odebral ",
+          ["count"],
+          " skryté znaky. Před odesláním si prompt přečtěte."
+        ],
         "many": [
-          "T3 Code odebral ",
+          "Lazurio Chat odebral ",
           ["count"],
           " skrytého znaku. Před odesláním si prompt přečtěte."
         ],
         "other": [
-          "T3 Code odebral ",
+          "Lazurio Chat odebral ",
           ["count"],
           " skrytých znaků. Před odesláním si prompt přečtěte."
         ]
@@ -15002,7 +15014,7 @@
     " zde nenabízí, proto se použije jeho výchozí model."
   ],
   "4b20f4873b1cf837": "Na žádném z vašich počítačů teď nejde spustit vlákno bez projektu.",
-  "fb8af8e37b486a3b": "Tento počítač nemůže klonovat z odkazu. Aktualizujte na něm T3 Code, nebo naklonujte repozitář z palety příkazů.",
+  "fb8af8e37b486a3b": "Tento počítač nemůže klonovat z odkazu. Aktualizujte na něm Lazurio Chat, nebo naklonujte repozitář z palety příkazů.",
   "d15324f768b3e25e": "Klonování začalo, ale projekt se neobjevil.",
   "59be9c259fa76f57": ["Klonování repozitáře ", ["repository"]],
   "1fe57bd1a1dcff23": "Po dokončení klonování otevřete tento odkaz znovu.",
@@ -16912,7 +16924,7 @@
   "a29603c0eaad2794": "Hledat pull requesty nebo label:bug",
   "15ee8bc75c1646fe": "Nejprve vyberte pull request",
   "73b5306b70c02abc": "Načítání pull requestů…",
-  "7b70b87449bbc2ac": "Pokud chcete procházet pull requesty, aktualizujte své servery T3 Code.",
+  "7b70b87449bbc2ac": "Pokud chcete procházet pull requesty, aktualizujte své servery Lazurio Chatu.",
   "afacf4f25b6a2a2a": [["error"], " Zobrazují se naposledy načtené pull requesty."],
   "0dbb6316a2cd3f42": "Aktualizace pull requestů",
   "46980a32845968e2": "Načítání dalších",
@@ -17371,7 +17383,7 @@
   "20f3cb39c1f669d7": "Nepodařilo se vypnout poskytovatele ACP",
   "47d6ece51d3ebbb2": "Nepodařilo se odhlásit od agenta ACP",
   "d625821545e3ae43": "Nativní relace",
-  "d92270ccb20ba9fd": "Pokračujte v konverzacích vedených agentem jako ve vláknech T3 Code.",
+  "d92270ccb20ba9fd": "Pokračujte v konverzacích vedených agentem jako ve vláknech Lazurio Chatu.",
   "e516960215bf709e": "Před importem relací přidejte projekt.",
   "8b3cdd5bc557db66": "Odhlašování",
   "5271f62a8c9e39ef": "Odhlásit se",
@@ -17777,8 +17789,8 @@
   "cd5e05a529847cb4": "Nepodařilo se otevřít Nastavení systému. Zkuste znovu kliknout na Povolit.",
   "47fc369e9a4a7dd4": "Úplný přístup k disku",
   "a7d90441942c4c42": ["Načte pro tento import soubory cookie prohlížeče ", ["browser"], "."],
-  "77251d338cdf52b3": "Přístup je stále potřeba. Pokud je povolený teprve teď, ukončete a znovu otevřete T3 Code a pak import zopakujte.",
-  "21e392c4f60f319d": "Pokud se přístup po povolení neaktualizuje, ukončete a znovu otevřete T3 Code a pak import zopakujte.",
+  "77251d338cdf52b3": "Přístup je stále potřeba. Pokud je povolený teprve teď, ukončete a znovu otevřete Lazurio Chat a pak import zopakujte.",
+  "21e392c4f60f319d": "Pokud se přístup po povolení neaktualizuje, ukončete a znovu otevřete Lazurio Chat a pak import zopakujte.",
   "e4955b221bd7c8ed": "Bylo dosaženo limitu profilů. Vyberte existující profil, do kterého chcete importovat.",
   "85ad4f28189b521f": "Odkud",
   "d61bde17529b8cf1": "Kam",
@@ -17882,7 +17894,7 @@
   ],
   "33e46d95a6e43975": "Prohlížeč je ukončen",
   "9623c035979e93f8": [
-    "Povolte aplikaci T3 Code číst soubory cookie prohlížeče ",
+    "Povolte této aplikaci číst soubory cookie prohlížeče ",
     {
       "i": 1,
       "v": "v"
@@ -17894,7 +17906,7 @@
       "i": 1,
       "v": "v"
     },
-    " potřebuje T3 Code Úplný přístup k disku. Zapněte ho v Nastavení systému a pak se vraťte dokončit import. Po dokončení importu ho můžete zase odebrat."
+    " potřebuje tato aplikace Úplný přístup k disku. Zapněte ho v Nastavení systému a pak se vraťte dokončit import. Po dokončení importu ho můžete zase odebrat."
   ],
   "defcbc970d66a405": [
     "Importovat z prohlížeče ",
@@ -17945,7 +17957,7 @@
   "23c1cb8450787fa4": "Příprava změn…",
   "e5303c69b96c06dc": "Zkontrolovat změny",
   "c2ab637b0bf64772": "Připojování k desktopu…",
-  "a0b6b4d806b5ec1a": "Nastavení zkratky dokončíte restartováním aplikace T3 Code.",
+  "a0b6b4d806b5ec1a": "Nastavení zkratky dokončíte restartováním Lazurio Chatu.",
   "85474a0da7454f91": "Použijte soubor nastavení zkratek vašeho desktopu. Vlastní --config nebo NIRI_CONFIG může jeho umístění změnit.",
   "b62fb1454a000d47": "Použijte soubor s nastavením zkratek svého desktopového prostředí. V systému Omarchy použijte vlastní soubor zkratek místo výchozího systémového souboru.",
   "1fea9b88e86bfcea": ["Záloha: ", ["path"]],
@@ -17959,10 +17971,10 @@
   "256a718904049152": "Zkratka",
   "8e69f303e7e62311": "Stiskněte zkratku. Klávesou Esc akci zrušíte.",
   "8ab8ef3dc5c9ccbe": "Uloží se jen tyto změny. Zálohu uchováme.",
-  "95e47bf4ef6fd9ca": "Povolte aplikaci T3 Code číst nastavení vašeho desktopu. Všechny změny tu před uložením zkontrolujete.",
+  "95e47bf4ef6fd9ca": "Povolte Lazurio Chatu číst nastavení vašeho desktopu. Všechny změny tu před uložením zkontrolujete.",
   "0f3ce8b38a3b806f": "Řešení potíží",
   "b472a7b2482b54bf": "Soubor nastavení",
-  "09015c1f17899798": "T3 Code čte také všechny soubory, které tento soubor zahrnuje.",
+  "09015c1f17899798": "Lazurio Chat čte také všechny soubory, které tento soubor zahrnuje.",
   "527020f2ae8b43af": [
     "Odkazuje na ",
     {
@@ -17976,7 +17988,7 @@
   "efa55bbb1d3aa45e": "Zkontrolovat změny",
   "3e02b74615e20d82": "Ruční nastavení",
   "5d5c589966c37d41": [
-    "Zachytávání zastavíte tak, že ho v aplikaci T3 Code vypnete. Pokud chcete klávesy uvolnit, odeberte zkratku z konfigurace ",
+    "Zachytávání zastavíte tak, že ho v Lazurio Chatu vypnete. Pokud chcete klávesy uvolnit, odeberte zkratku z konfigurace ",
     {
       "i": 1,
       "v": "v"
@@ -17991,7 +18003,7 @@
   "647aa17e2ff223b1": "Odebrat připojení",
   "182883a609f139c2": "Pokračovat přes ChatGPT",
   "6b9b6ebc5d641bc1": "Váš tarif ChatGPT je připojen",
-  "8eadb8b01f860f30": "Využití podporovaných funkcí v aplikaci T3 Code se započítává do vašeho tarifu ChatGPT. Sdílené využití a případné nastavení kreditů spravujte v ChatGPT.",
+  "8eadb8b01f860f30": "Využití podporovaných funkcí v Lazurio Chatu se započítává do vašeho tarifu ChatGPT. Sdílené využití a případné nastavení kreditů spravujte v ChatGPT.",
   "9fab133b45263f32": [
     {
       "i": 1,
@@ -18009,10 +18021,10 @@
   "c194e14b8355cfd1": [
     "V novém terminálu se jako první spouští jiný příkaz t3 z umístění ",
     ["path"],
-    ". Pokud chcete používat ten z aplikace T3 Code, odeberte ho."
+    ". Pokud chcete používat ten z Lazurio Chatu, odeberte ho."
   ],
   "fa6555b0b7d0ae5c": [
-    "Spouštějte CLI aplikace T3 Code jako `t3` z libovolného terminálu ve WSL (",
+    "Spouštějte CLI Lazurio Chatu jako `t3` z libovolného terminálu ve WSL (",
     ["distro"],
     ")."
   ],
@@ -18030,7 +18042,7 @@
     ["path"],
     ", ale toto umístění zatím není ve vaší proměnné PATH. Aby šlo spouštět `t3`, přidejte jeho složku do PATH."
   ],
-  "003d296d65c98d09": "Spouštějte CLI aplikace T3 Code jako `t3` z libovolného terminálu.",
+  "003d296d65c98d09": "Spouštějte CLI Lazurio Chatu jako `t3` z libovolného terminálu.",
   "497204e7b2dfae2d": ["Nainstalováno v ", ["path"], ". Příkaz použijete v novém terminálu."],
   "08a21c563e58a6e1": [
     "Nainstalováno v ",
@@ -18143,10 +18155,10 @@
   "73e395d4cb08ad28": "Instaluje se Codex.",
   "2d911c334e9f2a0d": "Kontroluje se Codex.",
   "cbbe7293960a5d6f": ["Používá se váš nainstalovaný Codex · v", ["version"], "."],
-  "8ab39dcbb580141d": ["Spravuje T3 Code · v", ["version"], "."],
+  "8ab39dcbb580141d": ["Spravuje Lazurio Chat · v", ["version"], "."],
   "ce84e0c74d921247": "Používá se váš nainstalovaný Codex.",
-  "971ac9e4c3a1fbad": "Spravuje T3 Code.",
-  "76b43259ce12e1d7": "T3 Code za vás Codex stáhne a spravuje.",
+  "971ac9e4c3a1fbad": "Spravuje Lazurio Chat.",
+  "76b43259ce12e1d7": "Lazurio Chat za vás Codex stáhne a spravuje.",
   "66f98835467ce801": "Dokončuje se přihlášení…",
   "222f13f4adfb81ed": ["Pokračujte na stránce OpenAI jako ", ["email"], "."],
   "ba40572040ee5f0f": "Dokončete přihlášení v prohlížeči.",
@@ -18167,7 +18179,7 @@
   "06356117a40f80ea": "Znovu připojit účet",
   "564d9e9e3de4ea8d": "Nepodařilo se načíst stav nastavení Codexu. Obnovte připojení a zkuste to znovu.",
   "9a12ec418f919ea5": "Cesta k binárnímu souboru",
-  "1e1898a41b16669f": "Vybírá T3 Code.",
+  "1e1898a41b16669f": "Vybírá Lazurio Chat.",
   "5154ad8f04662671": "Cesta k binárnímu souboru Codexu",
   "3dade534f028d632": "Nepodařilo se načíst cestu k runtime",
   "9fe8ab688d5a67b8": "Cesta CODEX_HOME",
@@ -18189,11 +18201,11 @@
     },
     "."
   ],
-  "631ca7968ee42f73": "Pokud se přihlášení nevrátí do aplikace T3 Code, vložte URL z poslední stránky localhost.",
+  "631ca7968ee42f73": "Pokud se přihlášení nevrátí do Lazurio Chatu, vložte URL z poslední stránky localhost.",
   "90f46dbf8782cfde": "Připojit",
   "2c2103f711ffceb5": "Zkusit přihlášení v prohlížeči",
   "f2400365e53495c3": "Další způsoby připojení",
-  "90ad13e5c4703e22": "Pro automatický návrat použijte desktopovou aplikaci T3 Code",
+  "90ad13e5c4703e22": "Pro automatický návrat použijte desktopovou aplikaci",
   "ee07cdc25d1562d0": "Aktualizovat Codex",
   "c4e68ca143d1cb28": "Změnit účet",
   "d356add77d113720": "Odpojit",
@@ -18340,7 +18352,7 @@
   "4b3ae2362abf9fda": "Backend WSL",
   "40054beb65cb31c5": "(výchozí)",
   "d239ed7c6e542da6": "Pouze WSL",
-  "b9afdfa7a2a0bdc8": "Spustí jen backend WSL. Při změně se T3 Code restartuje.",
+  "b9afdfa7a2a0bdc8": "Spustí jen backend WSL. Při změně se Lazurio Chat restartuje.",
   "ba3bf51fa2a6ae22": "Spouštět pouze WSL",
   "6a8d63ab52d247dd": "Zpřístupní tento backend přes Tailscale Serve na adrese HTTPS v MagicDNS.",
   "98d6a6eacdf5ff2b": "Zapnout Tailscale HTTPS",
@@ -18363,8 +18375,8 @@
   "a353886ba6693ab7": "Autorizovaní klienti",
   "320abbac2c297ca3": "Zapnout síťový přístup?",
   "e3f8e8aa11137a18": "Vypnout síťový přístup?",
-  "3b8f7de77090e308": "Umožní dalším vašim zařízením připojit se k aplikaci T3 Code přes síť. Přístup jim dáte spárováním. T3 Code se restartuje.",
-  "c54e82dfb776c756": "Zařízení připojená přes místní síť se odpojí. Stávající tunely, například T3 Connect nebo Tailscale HTTPS, budou dál fungovat. T3 Code se restartuje.",
+  "3b8f7de77090e308": "Umožní dalším vašim zařízením připojit se k Lazurio Chatu přes síť. Přístup jim dáte spárováním. Lazurio Chat se restartuje.",
+  "c54e82dfb776c756": "Zařízení připojená přes místní síť se odpojí. Stávající tunely, například T3 Connect nebo Tailscale HTTPS, budou dál fungovat. Lazurio Chat se restartuje.",
   "cbe80eca0e698d0a": "Restartovat a zapnout",
   "2628614d596fcd69": "Restartovat a vypnout",
   "a2d5eb6f5a1d67ea": "Vypnout WSL a přepnout zpět na Windows?",
@@ -18373,12 +18385,12 @@
   "25514bc3306419ab": "Spustit backend WSL",
   "05274816cd0b8669": "Spouštět pouze backend WSL?",
   "c3e67c8230a47a12": "Znovu zapnout backend Windows?",
-  "3cc29418bc44d000": "T3 Code se restartuje s backendem Windows. Vlákna a projekty otevřené ve WSL zůstanou v bezpečí uvnitř distribuce a budou znovu dostupné, až WSL zase zapnete.",
-  "fe18ba9e7509e759": "Backend WSL se zastaví. Vlákna a projekty otevřené ve WSL zůstanou v bezpečí uvnitř distribuce, ale v aplikaci T3 Code nebudou dostupné, dokud WSL znovu nezapnete.",
-  "fbf7274fe7a1fbfe": "T3 Code restartuje backend WSL na nové distribuci. Relace, které ještě běží na stávající distribuci, se přeruší.",
+  "3cc29418bc44d000": "Lazurio Chat se restartuje s backendem Windows. Vlákna a projekty otevřené ve WSL zůstanou v bezpečí uvnitř distribuce a budou znovu dostupné, až WSL zase zapnete.",
+  "fe18ba9e7509e759": "Backend WSL se zastaví. Vlákna a projekty otevřené ve WSL zůstanou v bezpečí uvnitř distribuce, ale v Lazurio Chatu nebudou dostupné, dokud WSL znovu nezapnete.",
+  "fbf7274fe7a1fbfe": "Lazurio Chat restartuje backend WSL na nové distribuci. Relace, které ještě běží na stávající distribuci, se přeruší.",
   "bf5ef5a44a36a059": "Chcete spouštět backend WSL vedle backendu Windows, nebo backend Windows zastavit a používat jen WSL? Později to můžete změnit v Nastavení.",
-  "0255a98cce960cf6": "T3 Code se restartuje a spustí jen backend WSL. Projekty na straně Windows nebudou přístupné, dokud tuto volbu zase nevypnete.",
-  "1014abcc6eb046f1": "T3 Code se restartuje a vedle WSL znovu spustí i backend Windows.",
+  "0255a98cce960cf6": "Lazurio Chat se restartuje a spustí jen backend WSL. Projekty na straně Windows nebudou přístupné, dokud tuto volbu zase nevypnete.",
+  "1014abcc6eb046f1": "Lazurio Chat se restartuje a vedle WSL znovu spustí i backend Windows.",
   "033c5775e5fb5b00": "Používat pouze WSL",
   "c920939b5c6dd8af": "Spouštět oba backendy",
   "81c78109f4ae0e38": "Přepnout na Windows",
@@ -18408,10 +18420,10 @@
   "5efa21c55ba2ac54": "Toto připojení může vytvářet přístupové odkazy, ale nemůže zobrazit autorizované klienty.",
   "40335d08877bc746": "Uplatňuje se…",
   "84fc63fcbcce915e": "Vypnout Tailscale HTTPS?",
-  "ffc4349140138783": "T3 Code restartuje místní backend bez Tailscale Serve.",
+  "ffc4349140138783": "Lazurio Chat restartuje místní backend bez Tailscale Serve.",
   "336b538d6e55ed78": "Restartování…",
   "cd7ad8d91a063d09": "Nastavit Tailscale HTTPS?",
-  "fba4061567111460": "T3 Code restartuje místní backend se zapnutým Tailscale Serve a požádá Tailscale, aby na něj směroval provoz HTTPS.",
+  "fba4061567111460": "Lazurio Chat restartuje místní backend se zapnutým Tailscale Serve a požádá Tailscale, aby na něj směroval provoz HTTPS.",
   "2a0148ea9068a814": "Port HTTPS",
   "7f4f2ba57d3d1c76": "Zadejte port od 1 do 65535.",
   "82af9c66caf2f40c": "Koncový bod HTTPS",
@@ -18443,9 +18455,9 @@
   "60edca873aeab5aa": "Tyto databáze pořád zabírají místo, které se uvolnilo pročištěním historie. Pokud ho chcete získat zpět, spusťte na každém počítači tento příkaz. Restartuje službu na pozadí. Jestli prostředí hostuje desktopová aplikace, nejdřív ji ukončete.",
   "63e94f9165c2d8be": [["amount"], " v prostředí ", ["environment"]],
   "5e566004b35a229c": ["Uvolňuje se ", ["amount"], " v prostředí ", ["environment"]],
-  "b1212aaa86cd9e37": ["T3 Code se tam restartuje a asi za ", ["minutes"], " min bude zpět."],
+  "b1212aaa86cd9e37": ["Lazurio Chat se tam restartuje a asi za ", ["minutes"], " min bude zpět."],
   "891e6a0042a5823d": ["Nepodařilo se uvolnit místo v prostředí ", ["environment"]],
-  "ef19ce3a31623053": ["Restartuje tam T3 Code. Bude offline asi ", ["minutes"], " min."],
+  "ef19ce3a31623053": ["Restartuje tam Lazurio Chat. Bude offline asi ", ["minutes"], " min."],
   "127d03b4d22e1c7e": ["Poslední pokus se nezdařil: ", ["reason"]],
   "2b083cdcf213ce2f": "Uvolnit",
   "32441d85d8403ba4": "Zkopírovat příkaz",
@@ -18463,7 +18475,7 @@
     "?"
   ],
   "40864ced7f2450e1": [
-    "T3 Code v prostředí ",
+    "Lazurio Chat v prostředí ",
     {
       "i": 1,
       "v": "v"
@@ -18592,7 +18604,7 @@
   "e2ac02a6e1c73828": ["Nepodařilo se odeslat signál ", ["signal"], "."],
   "ce6972cd8f367f64": ["Nepodařilo se odeslat signál ", ["signal"]],
   "ffdd21efa04271ce": "Proces již skončil",
-  "9dc8e988e685158a": "Proces není podřízeným procesem serveru T3. Možná už skončil.",
+  "9dc8e988e685158a": "Proces není podřízeným procesem serveru Lazurio Chatu. Možná už skončil.",
   "ed33043f6024489c": "Připojte prostředí a zobrazí se diagnostika.",
   "09dcfad3da6317c4": "Kontrola přístupu k diagnostice…",
   "3eb589386105b027": "Běžící procesy",
@@ -18607,7 +18619,7 @@
   "d489f6ab9a0ef0cd": "Historie prostředků",
   "2f19f17367b3ab23": "Obnovit historii prostředků",
   "cb4cf9fd738f6d4d": "Čas CPU",
-  "4721d7f4ca1f7953": "Přibližný aktivní čas CPU kořenového procesu serveru T3 a jeho potomků ve vybraném období. Roste, jen když vzorkované procesy využívají CPU, a jak se období posouvá, starší vzorky z něj vypadávají.",
+  "4721d7f4ca1f7953": "Přibližný aktivní čas CPU kořenového procesu serveru Lazurio Chatu a jeho potomků ve vybraném období. Roste, jen když vzorkované procesy využívají CPU, a jak se období posouvá, starší vzorky z něj vypadávají.",
   "683c45c1912cd9de": "Vzorky",
   "c3b9d0afcb711282": "Vzorky procesů, které server uchovává v paměti. Server vzorkuje, jen když je diagnostika otevřená, a po jeho restartu se vzorky vymažou.",
   "6fc1033f8bf7f4ed": "Interval",
@@ -19186,9 +19198,9 @@
   "82af8a0e0d14fc69": "Vlastní vyhledávací URL",
   "31d7676b713825e4": "Na místo hledaných výrazů použijte %s.",
   "a34a786b38317a5a": "Zadejte URL s http nebo https, která obsahuje %s. Do té doby se vyhledává přes DuckDuckGo.",
-  "990d57f287b68a18": "Kliknutím na odkaz otevřete pull request v aplikaci T3 Code. Když volbu vypnete, odkazy na pull requesty se otevřou jako jiné odkazy přímo na vašem Git hostingu.",
-  "7db68e9926f245ec": "Obnovit výchozí nastavení otevírání pull requestů v aplikaci T3 Code",
-  "90aa1603550454ad": "Otevírat pull requesty v aplikaci T3 Code",
+  "990d57f287b68a18": "Kliknutím na odkaz otevřete pull request v Lazurio Chatu. Když volbu vypnete, odkazy na pull requesty se otevřou jako jiné odkazy přímo na vašem Git hostingu.",
+  "7db68e9926f245ec": "Obnovit výchozí nastavení otevírání pull requestů v Lazurio Chatu",
+  "90aa1603550454ad": "Otevírat pull requesty v Lazurio Chatu",
   "62017ef7b25bf4cd": "Nastavení zařízení se neuložilo ve všech prostředích",
   "1fa14cc049b3d8bc": ["Nepodařilo se aktualizovat prostředí ", ["environments"], "."],
   "b54d5742ca89d371": "Aktualizovat",
@@ -19419,7 +19431,7 @@
   "0d1271defa812dae": "Otevřít keybindings.json",
   "ba861fd9cbf4595e": "Pokud chcete měnit klávesové zkratky, připojte prostředí.",
   "d2579ef5c9a5da83": "Toto připojení umožňuje klávesové zkratky zobrazit, ale ne měnit.",
-  "64b7e0256ef5677d": "T3 Code tuto podmínku zatím nezná. Můžete ji uložit, ale nemusí se uplatnit, pokud ji runtime neposkytuje.",
+  "64b7e0256ef5677d": "Lazurio Chat tuto podmínku zatím nezná. Můžete ji uložit, ale nemusí se uplatnit, pokud ji runtime neposkytuje.",
   "be1f3ea0fa490562": "Když mohou platit obě podmínky, použije se nejnovější odpovídající zkratka.",
   "bc73d7a0c9ccc021": "Pokud chcete pokračovat ve vizuálních úpravách, opravte výraz výše.",
   "7189314b73d9fe61": "Nepřiřazeno",
@@ -19431,8 +19443,8 @@
   "67b629d0f2dcabdb": "Na požádání",
   "7649181bd2173f19": "Automaticky",
   "a0027242afc82925": "Agenti neposílají týmu T3 žádnou zpětnou vazbu.",
-  "a5660eb857f3a3e2": "Když o to požádáte, agenti vám ukážou krátkou zprávu o T3 Code a po vašem schválení ji odešlou týmu T3.",
-  "f3bab99c3035d8e4": "Agenti také sami hlásí problémy s T3 Code, na které narazí, například selhání nástroje T3.",
+  "a5660eb857f3a3e2": "Když o to požádáte, agenti vám ukážou krátkou zprávu o Lazurio Chatu a po vašem schválení ji odešlou týmu T3.",
+  "f3bab99c3035d8e4": "Agenti také sami hlásí problémy s Lazurio Chatem, na které narazí, například selhání některého z jeho nástrojů.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Seskupí vlákna v bočním panelu do složek podle projektů. Připnutá vlákna zůstanou nahoře, Odložená a Vyřízená pod složkami.",
   "36cb362e5532a52c": "Vypnout jednoduchý boční panel",
@@ -19449,7 +19461,7 @@
   "53d1365efb943e75": "Sdílejte vlákno s hostem, který ho živě sleduje v prohlížeči a posílá zprávy, které schválíte. Pokud chcete používat odkazy pro hosty, přihlaste se k T3 Connect.",
   "8d64869059ad6f90": "Odkazy pro hosty",
   "1c1929d5704758d3": "Propojená prostředí",
-  "612cd1682e2c6ea7": "Spouští vícekrokové workflow ze souborů ve složce workflows v domovské složce T3 na tomto serveru. Otevřete je z palety příkazů. Když je volba vypnutá, nic z této složky se nespustí a běhy počkají, dokud ji znovu nezapnete.",
+  "612cd1682e2c6ea7": "Spouští vícekrokové workflow ze souborů ve složce workflows v domovské složce aplikace na tomto serveru. Otevřete je z palety příkazů. Když je volba vypnutá, nic z této složky se nespustí a běhy počkají, dokud ji znovu nezapnete.",
   "b43641ed4dc3539a": "Workflow",
   "1740c3938dd7faa9": "Kolik přeskočených běhů si každý workflow uchovává v historii. Starší přeskočené běhy se mažou. Běhy, při kterých se něco provedlo, zůstávají vždy.",
   "a8db80235fa5f820": "Obnovit výchozí počet uchovávaných přeskočených běhů",
@@ -19458,10 +19470,10 @@
   "8c876bf61f962449": "Po dokončení tahu zobrazí v prázdném editoru zpráv odhad vaší další zprávy, pokud to poskytovatel podporuje. Na webu a v desktopové aplikaci ji použijete klávesou Tab, v mobilu mezerníkem. Každý návrh je další požadavek s využitím mezipaměti, který se počítá do vašeho tarifu. U otevřených vláken se změna může projevit až po restartu.",
   "ab8c13ed56c1c28b": "Navrhovat další prompt",
   "bfe8496c33b2169d": "Zhušťování na pozadí",
-  "4674823505f89562": "Agenti přistupují k HTTP MCP serverům přes T3 Code, který je přihlásí a přihlašovací údaje drží mimo konfiguraci agenta. K serverům, ke kterým jste se přihlásili jinde, se tu přihlaste znovu. Otevřená vlákna se přepnou, až se jejich agent restartuje.",
+  "4674823505f89562": "Agenti přistupují k HTTP MCP serverům přes Lazurio Chat, který je přihlásí a přihlašovací údaje drží mimo konfiguraci agenta. K serverům, ke kterým jste se přihlásili jinde, se tu přihlaste znovu. Otevřená vlákna se přepnou, až se jejich agent restartuje.",
   "889c35cc22f62748": "MCP brána",
   "a9a30551ce8c448f": "Hostitelé zařízení Simlock",
-  "852caba091be79ab": "Na Macu klonuje nové worktree z checkoutu uloženého v mezipaměti v domovské složce T3, místo aby zapisoval každý soubor. Když to nejde, použije běžný checkout Gitu. Vypnutím se mezipaměť smaže.",
+  "852caba091be79ab": "Na Macu klonuje nové worktree z checkoutu uloženého v mezipaměti v domovské složce aplikace, místo aby zapisoval každý soubor. Když to nejde, použije běžný checkout Gitu. Vypnutím se mezipaměť smaže.",
   "eaa192350a5a77de": "Rychlý checkout worktree",
   "c883c4e2a030429c": "Vybrané počítače používají různé režimy zpětné vazby agentů.",
   "81db114dcfa23e26": "Zpětná vazba agentů",
@@ -19491,7 +19503,7 @@
       "i": 2,
       "c": "Zařízení"
     },
-    ". Funkce je v alfa verzi a může se změnit nebo přestat fungovat. T3 Code Simlock nikdy neinstaluje."
+    ". Funkce je v alfa verzi a může se změnit nebo přestat fungovat. Lazurio Chat Simlock nikdy neinstaluje."
   ],
   "3836976622328d61": "Oprávnění zdejších agentů na druhém počítači",
   "b20c269e7ad96f42": "Agent tam nikdy nezíská větší přístup, než jaký mu dává jeho režim tady. Bez plného přístupu může měnit jen vlákna spuštěná tímto propojením, ne vlastní vlákna, projekty ani nastavení daného počítače.",
@@ -19589,7 +19601,7 @@
   "03860d65c4052ab5": "Zjišťuje se, které počítače už jsou propojené…",
   "6ae265d3fb660da8": "Nepodařilo se načíst propojená prostředí",
   "0b6c86f601844b68": "Žádná propojená prostředí",
-  "d50466100b38d76a": "Propojte další počítač, na kterém běží T3 Code, například VPS, aby tam zdejší agenti mohli spouštět a řídit vlákna.",
+  "d50466100b38d76a": "Propojte další počítač, na kterém běží Lazurio Chat, například VPS, aby tam zdejší agenti mohli spouštět a řídit vlákna.",
   "193ef0f7d070bed2": [
     "Prostředí ",
     ["via"],
@@ -19652,25 +19664,25 @@
   "0437f14dc850d81d": ["Předvolba zátěže pro prostředí ", ["environment"]],
   "a49a651079f9664d": "Nová vlákna ve sdílených projektech se spouštějí na počítači, který má nejvíc volného CPU a paměti, s ohledem na předvolbu každého počítače.",
   "eee9cceb562f819c": "Toto nastavení se nepodařilo změnit.",
-  "d05c902c7595fac6": "Spouští agenty na tomto počítači. Vypněte, pokud chcete T3 Code používat jen se vzdálenými prostředími.",
+  "d05c902c7595fac6": "Spouští agenty na tomto počítači. Vypněte, pokud chcete Lazurio Chat používat jen se vzdálenými prostředími.",
   "6dae9abc78e31699": "Vypnuto. Agenti běží jen ve vzdálených prostředích.",
   "c876a52d35e9bda6": "Místní prostředí",
   "98f22d2462790e6b": "Vypnout místní prostředí?",
   "b0923967c1b81c03": "Zapnout místní prostředí?",
-  "7df5338e0ff40aa1": "T3 Code se restartuje a server na tomto počítači už nespustí. Zastaví se tu všichni běžící agenti i všechny spuštěné terminály. Ostatní zařízení se k tomuto počítači už nebudou moct připojit. Vašich projektů, historie ani vzdálených prostředí se to nedotkne.",
-  "e23483a27292247a": "T3 Code se restartuje a znovu na tomto počítači spustí server.",
+  "7df5338e0ff40aa1": "Lazurio Chat se restartuje a server na tomto počítači už nespustí. Zastaví se tu všichni běžící agenti i všechny spuštěné terminály. Ostatní zařízení se k tomuto počítači už nebudou moct připojit. Vašich projektů, historie ani vzdálených prostředí se to nedotkne.",
+  "e23483a27292247a": "Lazurio Chat se restartuje a znovu na tomto počítači spustí server.",
   "ad4c0dc7cb149010": "Restartovat a vypnout",
   "6cf55bab5d92fa90": "Restartovat a zapnout",
   "46d479d1b152442f": ["Server ", ["server"], " uložen"],
   "d4a54e392cc7b9aa": ["Server ", ["server"], " přidán"],
   "f59c4eab59b5c8dd": "Přidat MCP server",
   "d3262164682ff1f5": ["Upravit server ", ["server"]],
-  "66436082d2f0231b": ["Přidat server ", ["server"], " do aplikace T3 Code"],
-  "8c7e8e15a62e2dea": "Jak se k němu T3 Code připojuje",
+  "66436082d2f0231b": ["Přidat server ", ["server"], " do Lazurio Chatu"],
+  "8c7e8e15a62e2dea": "Jak se k němu Lazurio Chat připojuje",
   "b9c4c7d3dfe7987e": "Registrace klienta",
   "e97d4e7821636f8b": "Uloženo. Zadáním nové hodnoty nahradíte tu uloženou.",
   "29dd981bf838aad1": "Jen pokud ho klient má",
-  "a09e9567c6f08d66": ["T3 Code tato nastavení neukládá: ", ["settings"], "."],
+  "a09e9567c6f08d66": ["Lazurio Chat tato nastavení neukládá: ", ["settings"], "."],
   "be21b2f58d2e4c60": "Název hlavičky",
   "1894118c5ac15892": "Název proměnné",
   "3bcdb4aa83c99ebf": "Hodnota",
@@ -19678,7 +19690,7 @@
   "9d81377ebcc1ad8c": ["Hodnota proměnné ", ["name"]],
   "305dbd9eab931373": "Odebrat hlavičku",
   "a8f1086a51ee475d": "Odebrat proměnnou",
-  "6c0859dc1af3b156": "Každý agent ho dostane z aplikace T3 Code. Vlastní konfigurace agenta zůstane beze změny.",
+  "6c0859dc1af3b156": "Každý agent ho dostane z Lazurio Chatu. Vlastní konfigurace agenta zůstane beze změny.",
   "c6441dec648218e1": "Dostane ho každý agent v tomto prostředí.",
   "dc634d8a4725cea7": "URL",
   "4b38d6d240fa28ea": "Argumenty, jeden na řádek",
@@ -19698,15 +19710,15 @@
   "8bc4b2121710b2ea": "Registrace klienta",
   "5f35cdb6701a255d": "Automatická",
   "503855211a14e0ae": "Ruční",
-  "f119b08bc6441449": "Použije klienta, kterého máte u serveru zaregistrovaného. Hodí se pro servery, které aplikaci T3 Code registraci klienta nedovolí, například servery Google.",
-  "86e96d05466345ab": "T3 Code si klienta zaregistruje sám, když server používá přihlášení přes OAuth a registraci dovoluje.",
+  "f119b08bc6441449": "Použije klienta, kterého máte u serveru zaregistrovaného. Hodí se pro servery, které Lazurio Chatu registraci klienta nedovolí, například servery Google.",
+  "86e96d05466345ab": "Lazurio Chat si klienta zaregistruje sám, když server používá přihlášení přes OAuth a registraci dovoluje.",
   "43c1f0f9ff920a00": "ID klienta",
   "c684ff9c409fc8c0": "Tajný klíč klienta",
   "2645be659a9140fb": "Vydavatel, pokud to není sám server",
   "7cdd2d273988c65d": "Koncový bod tokenu, pokud není na adrese vydavatele",
   "ef9d2fa913e924e7": "Tento MCP server už neexistuje.",
   "27b44316eab62b46": "Přidat server",
-  "47ad995f980033f7": "T3 Code už má server s tímto názvem.",
+  "47ad995f980033f7": "Lazurio Chat už má server s tímto názvem.",
   "d5ae1220fef464ca": "Použijte malá písmena, číslice, - a _. Začněte písmenem.",
   "b8f689eb90bde889": "Zadejte příkaz, který server spouští.",
   "5997d8db800cf069": "Zadejte URL serveru.",
@@ -19744,7 +19756,7 @@
   "a70037f5ab490816": ["Odkaz na ", ["store"]],
   "cdcdc54a444a3636": "Naskenujte fotoaparátem telefonu.",
   "3f2d35c74165d3fb": [
-    "V aplikaci T3 Code nedoporučujeme spravovat více účtů ",
+    "V Lazurio Chatu nedoporučujeme spravovat více účtů ",
     {
       "i": 1,
       "v": "v"
@@ -20235,7 +20247,7 @@
   "49c842ce00271970": "Cesta ke spustitelnému souboru Kiro CLI.",
   "8c50f508a32ef536": "Cesta ke spustitelnému souboru Muse Code v tomto prostředí. Přihlaste se na hostitelském počítači příkazem muse login.",
   "55c5e772a15a272b": "Cesta ke spustitelnému souboru OpenCode.",
-  "a52641d13d0ce376": "Když pole necháte prázdné, T3 Code spustí server sám, až bude potřeba.",
+  "a52641d13d0ce376": "Když pole necháte prázdné, Lazurio Chat spustí server sám, až bude potřeba.",
   "85ed7d87f9d82e97": "Ukládá se odděleně na hostitelském počítači.",
   "05100e67460b0231": "Cesta ke spustitelnému souboru programovacího agenta Pi.",
   "0cd1d572e8d4d0de": "Další argumenty CLI předané příkazu pi --mode rpc při spuštění relace.",
@@ -20284,8 +20296,8 @@
   "e466d65f3252de93": ["Nepodařilo se aktualizovat poskytovatele ", ["provider"]],
   "f3d22b20bb1626fd": "Příkaz pro aktualizaci poskytovatele se nepodařilo spustit.",
   "bf8dc75bfb03ff52": "Nepodařilo se aktualizovat instanci poskytovatele",
-  "1e152e52e1854268": "Toto prostředí toto nastavení nepodporuje. Aktualizujte v něm T3 Code.",
-  "16cd2351d95d9dbc": "Ve verzi T3 Code, která v tomto prostředí běží, už toto nastavení neexistuje.",
+  "1e152e52e1854268": "Toto prostředí toto nastavení nepodporuje. Aktualizujte v něm Lazurio Chat.",
+  "16cd2351d95d9dbc": "Ve verzi Lazurio Chatu, která v tomto prostředí běží, už toto nastavení neexistuje.",
   "169deb753849aaea": ["Odebrat instanci poskytovatele ", ["provider"], "?"],
   "c7cbf68c5346e288": "Nepodařilo se smazat instanci poskytovatele",
   "e2b388715f77b641": "Poskytovatel byl smazán, ale spravované soubory zůstaly",
@@ -20362,7 +20374,7 @@
   "e91d7f236678f00d": ["Směrování pull requestů v prostředí ", ["environment"]],
   "ae4761ddc038b102": "Počítače, kterým zde důvěřujete, mohou vzájemně využívat svůj přístup ke správě verzí ke čtení dat PR. Směrování povolte u obou počítačů. Volba Číst a provádět akce může využít širší oprávnění, než má počítač, kterému PR patří. Nastavení platí jen pro toto zařízení.",
   "add9fe899cdbb545": "Pokud chcete toto prostředí přejmenovat, připojte se k němu.",
-  "b628f596e7e9e45d": "Pokud chcete toto prostředí přejmenovat, aktualizujte v něm T3 Code.",
+  "b628f596e7e9e45d": "Pokud chcete toto prostředí přejmenovat, aktualizujte v něm Lazurio Chat.",
   "d9b307729a2ddeaf": "Název počítače",
   "7a5b4572ef7aeae7": "Přejmenovat prostředí",
   "5316e9d9a5da0eb9": [["value"], " s"],
@@ -20389,7 +20401,7 @@
   "400a0f9306c4cf67": "Renderer",
   "c087e1da0dc9378b": "Pomocný proces Electronu",
   "3cbac41eddac50a5": "Monitor",
-  "82d18b1120d49c38": "Proces T3",
+  "82d18b1120d49c38": "Proces Lazurio Chatu",
   "addc78bb457301d6": "Bajty v úložišti",
   "dbcb24b060cb8669": "Logické bajty",
   "002cdca641ce0cb6": "Všechny bajty I/O",
@@ -20527,7 +20539,7 @@
   "cd6fd6913adfa373": "Počet",
   "4d05417a58dd4fc2": "Zatím nebylo zaznamenáno žádné instrumentované I/O aplikace.",
   "ca04162de1fbce83": "Obnovit snímek telemetrie",
-  "2b067fba95e3312b": "Systémové nároky T3",
+  "2b067fba95e3312b": "Systémové nároky Lazurio Chatu",
   "68adbf70a881158a": "Živé nativní čítače serveru, poskytovatelů, terminálů, desktopových procesů i samotného monitoru.",
   "d8aa38c63052c605": "Znovu spustit monitor",
   "1486685f8451aff4": "Stav hostitele",
@@ -20544,7 +20556,7 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Logické bajty podle operace",
-  "1f9cf5bf4b81c465": "Nativní čítače ukazují, který proces čte nebo zapisuje. Čítače aplikace rozlišují známé operace T3. Díky tomu lze zjistit, jak špičky v aktivitě jednotlivých procesů souvisejí s konkrétními postupy ukládání dat a zápisu do logů.",
+  "1f9cf5bf4b81c465": "Nativní čítače ukazují, který proces čte nebo zapisuje. Čítače aplikace rozlišují známé operace Lazurio Chatu. Díky tomu lze zjistit, jak špičky v aktivitě jednotlivých procesů souvisejí s konkrétními postupy ukládání dat a zápisu do logů.",
   "e3349eb2353ee27c": "Schvalování nových zařízení je vypnuté, takže se zařízení, kterému přístup odeberete, může samo znovu připojit, pokud je přihlášené k vašemu účtu T3 Connect.",
   "080160002915c666": "Vyžadovat schválení nových zařízení",
   "73dd0f86f5363431": "Než se zařízení bude moci znovu připojit, je potřeba ho zde schválit.",
@@ -20616,7 +20628,7 @@
   "62af7bbbac72b205": "T3 Connect je zapnutý. Dostupnost se zatím neověřila.",
   "fecead165d17a845": "T3 Connect není synchronizovaný. Toto prostředí je propojené jen kvůli odesílání informací o aktivitě agentů do mobilu, takže se ostatní zařízení nemohou připojit. Opravíte to zapnutím T3 Connect.",
   "96c9afd98d0a44c0": "Toto prostředí bylo odebráno z T3 Connect. Znovu ho propojíte příkazem `t3 connect link` na počítači, kde běží.",
-  "a34cfac991ecd766": "Na počítači s tímto prostředím spusťte `t3 connect link` a potom tam restartujte T3 Code.",
+  "a34cfac991ecd766": "Na počítači s tímto prostředím spusťte `t3 connect link` a potom tam restartujte Lazurio Chat.",
   "6e2e0ba1e1976ebf": "Přihlaste se, aby se aktivita odesílala do mobilních oznámení a živých aktivit.",
   "ca17332d83eb1bd3": "Odesílá aktivitu do mobilních oznámení a živých aktivit bez T3 Connect.",
   "d7034d415686736e": "Odesílat informace o aktivitě agentů do mobilních klientů",
@@ -20750,7 +20762,7 @@
   "4f24fa4f183c947d": "Neplatný interval",
   "20ff7cde5d7004c3": "Zadejte interval alespoň 1 minutu.",
   "5e234c337a1af33b": "Jednorázové spuštění tu není dostupné",
-  "5c0fceefa6b12b2c": "V tomto prostředí běží starší verze T3 Code. Pokud chcete naplánovat jednorázovou úlohu, aktualizujte ji, nebo vyberte jiný rozvrh.",
+  "5c0fceefa6b12b2c": "V tomto prostředí běží starší verze Lazurio Chatu. Pokud chcete naplánovat jednorázovou úlohu, aktualizujte ji, nebo vyberte jiný rozvrh.",
   "99799e968e7056d2": "Cesta k checkoutu je povinná",
   "cab08d42617e77cc": "Zadejte cestu k checkoutu, ve kterém se má úloha spouštět.",
   "e9cb2528597b7ea5": "Nepodařilo se uložit naplánovanou úlohu",
@@ -20903,7 +20915,7 @@
       "i": 1,
       "v": "v"
     },
-    ", aktualizujte v něm T3 Code."
+    ", aktualizujte v něm Lazurio Chat."
   ],
   "13d4f258e93f1dc1": "Připojte prostředí, abyste mohli spravovat zdroje tajných údajů, ze kterých proměnné poskytovatelů v tomto prostředí načítají hodnoty.",
   "88466f5a03be2419": "Nastavení platí pro celé prostředí. Chcete-li ho změnit, vyberte prostředí.",
@@ -21240,9 +21252,9 @@
   ],
   "f21837892a7c1322": "Prohlédněte si své agenty, importujte projekty a nastavte si telefon.",
   "4caaafb5bd6e5556": "Právní informace",
-  "3f03f3e80b3c8c28": "Jak nakládáme s vašimi údaji, včetně pseudonymních údajů o používání produktu, které T3 Code shromažďuje.",
+  "3f03f3e80b3c8c28": "Jak se nakládá s vašimi údaji, včetně pseudonymních údajů o používání produktu, které aplikace shromažďuje.",
   "839480a750be0623": ["Jak nakládáme s vašimi údaji. ", ["telemetryOff"]],
-  "54519fa37a8ba2b2": "Licenční informace k závislostem, podkladům a volitelným nástrojům, které T3 Code používá.",
+  "54519fa37a8ba2b2": "Licenční informace k závislostem, podkladům a volitelným nástrojům, které Lazurio Chat používá.",
   "e39a57514be028e9": "Zkontrolovat",
   "7c0512387c3a42ea": "Stabilní",
   "3476687eaa175b32": "Nightly",
@@ -21606,7 +21618,7 @@
   "7c4ba57761477cff": "Nepodařilo se povolit zachytávání textu aplikace",
   "f39eb68f8fe1edc6": "Tuto klávesovou zkratku se nepodařilo zkontrolovat.",
   "33de3826e1268c6a": "Stiskněte zkratku. Klávesou Esc akci zrušíte.",
-  "fe5dae7423558ddf": ["T3 Code už tuto zkratku používá pro „", ["command"], "“."],
+  "fe5dae7423558ddf": ["Lazurio Chat už tuto zkratku používá pro „", ["command"], "“."],
   "eb34ce091b425e55": "Kontrola klávesové zkratky…",
   "8babdbdd84de9c84": "Připraveno k uložení.",
   "3f6cbae9912730a2": "Zkuste třeba klávesovou zkratku Ctrl+Shift+2.",
@@ -21668,7 +21680,7 @@
   "0cc7fef8947a1735": "Zkuste pomocníka pro zachytávání přeinstalovat a potom spusťte kontrolu znovu.",
   "09b4a36d585552d2": "Aktualizujte pomocníka pro zachytávání",
   "b360e6afc4560223": "Povolte snímky",
-  "be40edef8eae1849": "Pomocník pro zachytávání umožňuje zachytit jiné aplikace a vrátit se ke konceptu. Je součástí T3 Code.",
+  "be40edef8eae1849": "Pomocník pro zachytávání umožňuje zachytit jiné aplikace a vrátit se ke konceptu. Je součástí Lazurio Chatu.",
   "1c17416799e52ded": "Okno vyberete pokaždé",
   "83c414f0c86928ae": "Vaše desktopové prostředí nepodporuje automatické zachytávání. Okno k zachycení místo toho vyberete.",
   "f23678ed61f02362": "Váš systém vás může při prvním zachytávání požádat o oprávnění.",
@@ -21699,7 +21711,7 @@
   "065d4e8c98bf7fd1": "Přeinstalovat pomocníka",
   "96f626130ea0ccc5": "Zachytávání vyžaduje pozornost. Vraťte se zpět a zkontrolujte přístup.",
   "435b1ca4e061c17d": "Tento krok se nepodařilo dokončit. Zkuste to znovu nebo se podívejte do části Pokročilé.",
-  "cb2d986e3d65b30a": "Je součástí T3 Code. Nic nestahujete.",
+  "cb2d986e3d65b30a": "Je součástí Lazurio Chatu. Nic nestahujete.",
   "e67452f247cc5272": "Vypnout rozšíření",
   "199401965e68b97b": "Odebrat pomocníka pro zachytávání",
   "1da20f6040c60f86": [
@@ -21892,7 +21904,7 @@
   "2cc1ee6977e4b43a": "Pro dokončení přihlášení schvalte aplikaci na GitHubu.",
   "7979a498bb621ce5": "Výrazně vyšší limit požadavků na GitHub API než u osobního tokenu nebo přihlášení přes gh.",
   "f3884f4e29e50718": "Přihlásit se přes GitHub",
-  "edf393ff951b533a": "Vítá vás T3 Code",
+  "edf393ff951b533a": "Vítá vás Lazurio Chat",
   "f932a5c20cca3fa7": "Nejvíc z aplikace získáte, když se přihlásíte",
   "4ce0ed431793c08c": "Přihlásit se přes Google",
   "ac1c9d60f51adb0b": "Přihlásit se e-mailem",
@@ -22139,7 +22151,7 @@
   "4d6851557ad60082": "Změny bez commitu",
   "768b9a26068535b1": "Upravené sledované soubory",
   "80efb3b748eec039": [["counts"], " na každém počítači"],
-  "a075d846d0c9faef": "Složka na libovolném disku, ve které se vytvářejí nové worktree, například D:\\worktrees nebo ~/worktrees. Stávající worktree zůstanou na svém místě. Když pole necháte prázdné, použije se domovská složka T3.",
+  "a075d846d0c9faef": "Složka na libovolném disku, ve které se vytvářejí nové worktree, například D:\\worktrees nebo ~/worktrees. Stávající worktree zůstanou na svém místě. Když pole necháte prázdné, použije se domovská složka aplikace.",
   "d8db23c37e3b4683": "Obnovit výchozí umístění worktree",
   "06488e13efb35ebc": "Umístění worktree",
   "95e2dbc011342486": [["label"], ": snížit"],
@@ -22581,7 +22593,7 @@
   "2d5c2ae988aab0e2": "Tento soubor tématu není platný.",
   "e0dba26c06830eb7": "Vybrat soubory",
   "7a0519cb192a9918": "Načítání…",
-  "d9faaa2e9a656592": "Přetáhněte sem soubory .json z T3 Code nebo VS Code",
+  "d9faaa2e9a656592": "Přetáhněte sem soubory .json z Lazurio Chatu nebo VS Code",
   "d9b33fc9ec6e71e5": "Přidat téma",
   "bd980445dcea2bc1": "nebo importujte soubor",
   "00980f2deaad3a4c": "JSON tématu",
@@ -22766,18 +22778,18 @@
   ],
   "7acaee18e3a7470e": [["provider"], " vyžaduje přihlášení"],
   "30a9a76e5bc07697": ["Nepodařilo se spustit u poskytovatele ", ["provider"]],
-  "961326a902d7b9df": ["Odebrat server ", ["server"], " z T3 Code"],
-  "84f36e855a325b37": "Agenti v aplikaci T3 Code přestanou tento server načítat. Původní konfigurace zůstane beze změny. Znovu ho můžete zapnout v části Nalezeno u vašich agentů.",
+  "961326a902d7b9df": ["Odebrat server ", ["server"], " z Lazurio Chatu"],
+  "84f36e855a325b37": "Agenti v Lazurio Chatu přestanou tento server načítat. Původní konfigurace zůstane beze změny. Znovu ho můžete zapnout v části Nalezeno u vašich agentů.",
   "ed16b7112186fcee": "Nalezeno u vašich agentů",
   "ac0e43322ffe0fa7": "Zobrazit servery z",
-  "79a8700babd53540": "Už je v T3 Code.",
-  "4d1ac47e59ac5c68": "Používá SSE, které T3 Code nepodporuje.",
+  "79a8700babd53540": "Už je v Lazurio Chatu.",
+  "4d1ac47e59ac5c68": "Používá SSE, které Lazurio Chat nepodporuje.",
   "62f675cebd956a18": "Vypnutý",
-  "e2ee6e4a9f2bcaaa": "Vypnutý v nastavení. T3 Code má jeho přihlášení stále uložené.",
+  "e2ee6e4a9f2bcaaa": "Vypnutý v nastavení. Lazurio Chat má jeho přihlášení stále uložené.",
   "0462bb0803bc46c8": "Místní",
-  "cc1a9b02fe13c9a9": "Běží na tomto počítači. T3 Code má jeho přihlášení stále uložené.",
+  "cc1a9b02fe13c9a9": "Běží na tomto počítači. Lazurio Chat má jeho přihlášení stále uložené.",
   "4fb23f60717d69d3": "Nešifrované HTTP",
-  "507dc2d8e54de112": "Nešifrované HTTP na jiný počítač; T3 Code tam přihlášení nepošle. T3 Code má jeho přihlášení stále uložené.",
+  "507dc2d8e54de112": "Nešifrované HTTP na jiný počítač; Lazurio Chat tam přihlášení nepošle. Lazurio Chat má jeho přihlášení stále uložené.",
   "eb18941d08cbd941": "Nedostupný",
   "56f2dbd498ad43c7": "Nepodařilo se k němu připojit a zjistit, jestli vyžaduje přihlášení.",
   "6e26e63dc5feafca": "Používá hlavičky",
@@ -22787,7 +22799,7 @@
   "9eac33b5dfe37339": "Nevyžaduje přihlášení. Mají ho k dispozici všichni agenti.",
   "c81395b5770debd2": "Nevyžaduje přihlášení. Mají ho k dispozici všichni agenti v tomto projektu.",
   "df44fd2648fe2216": "Běží na tomto počítači, agenti ho spouštějí sami.",
-  "9707bea3eb79cb1a": "Nešifrované HTTP na jiný počítač; T3 Code tam přihlášení nepošle.",
+  "9707bea3eb79cb1a": "Nešifrované HTTP na jiný počítač; Lazurio Chat tam přihlášení nepošle.",
   "87f474254f5564fe": "Vypnutý v nastavení.",
   "d7bf7c4fdd617190": "Kontrola vašich MCP serverů…",
   "0b5843cf39b250c2": "MCP servery se nepodařilo zkontrolovat",
@@ -22804,9 +22816,9 @@
   "09699211838572a5": "Vyžaduje přihlášení",
   "4cfc9c05b5b568d7": "Ostatní servery",
   "ce3e67b64d87bb9c": "Odhlašování…",
-  "1982fcdabf3508e7": "T3 Code se odhlásí, pokud toto přihlášení nepoužívá jiná konfigurace.",
-  "e1c877654d08f0ac": "Agenti ho přestanou dostávat z aplikace T3 Code.",
-  "871c4d2ef9412bb1": "Servery z konfigurací vašich agentů. Přidáním se server zkopíruje do T3 Code, soubory agentů se nezmění.",
+  "1982fcdabf3508e7": "Lazurio Chat se odhlásí, pokud toto přihlášení nepoužívá jiná konfigurace.",
+  "e1c877654d08f0ac": "Agenti ho přestanou dostávat z Lazurio Chatu.",
+  "871c4d2ef9412bb1": "Servery z konfigurací vašich agentů. Přidáním se server zkopíruje do Lazurio Chatu, soubory agentů se nezmění.",
   "7d15dc75ec276b91": "Načítání konfigurací vašich agentů…",
   "14f96c8b70800339": "Konfigurace agentů se nepodařilo načíst",
   "afa0931235ed3081": "Žádné MCP servery nenalezeny",
@@ -22863,7 +22875,7 @@
   ],
   "203b0c7de6b8a59b": ["Přepnout na kanál ", ["label"], "?"],
   "b12bea69716ccd10": "Aktualizace této aplikace jsou tu vypnuté. Pokud chcete přepnout, přeinstalujte ji sami.",
-  "b5e89aa812a44aa8": "Pokud se aplikace T3 Code po restartu sama neotevře, otevřete ji znovu.",
+  "b5e89aa812a44aa8": "Pokud se Lazurio Chat po restartu sám neotevře, otevřete ho znovu.",
   "af1ffbe630449b72": ["Přepnout na kanál ", ["label"]],
   "3f2a49a89d19f97d": [
     "Přepnout na kanál ",
@@ -23133,7 +23145,7 @@
   "d0e96f3fe761fab8": "Vlastní koncový bod API",
   "8666717172688da8": "Kontrola stavu poskytovatele",
   "e855a298a345f695": "Čeká se, až server nahlásí podrobnosti o instalaci a ověření.",
-  "c0e943a50a58a9bf": "Tento poskytovatel je nainstalovaný, ale v T3 Code je pro nové relace vypnutý.",
+  "c0e943a50a58a9bf": "Tento poskytovatel je nainstalovaný, ale v Lazurio Chatu je pro nové relace vypnutý.",
   "0e32cc7d63961210": "Nenalezeno",
   "f07b905ec4f8c3cb": "CLI se v PATH nenašlo.",
   "08edaeb8f59af541": ["Neověřeno · ", ["method"]],
@@ -23537,7 +23549,7 @@
   "559c03ba240f117f": "Server tohoto počítače ještě není připojený",
   "4f9941ad8ed5c541": "Zkuste to znovu, až se připojí.",
   "9a31dcf7a4717ebd": ["Nepodařilo se přidat „", ["name"], "“"],
-  "b77bc7ec08065beb": "Aplikaci T3 Code se nepodařilo přečíst cestu ke složce.",
+  "b77bc7ec08065beb": "Cestu ke složce se nepodařilo přečíst.",
   "975137f883225ea8": "Jako projekty lze přidat pouze složky",
   "b1334089f58d4000": "Přetažením na vlákno připojíte soubory jako přílohy.",
   "ba96aa0a018ba351": "Přetažením složek přidáte projekty",
@@ -23613,7 +23625,7 @@
   "cc68f10e6c5a1150": "Agenti čekají, než systém uvolní paměť, takže mohou přestat reagovat. Ostatním pomůže, když zastavíte agenta s nejvyšší spotřebou paměti.",
   "86bfd4007360f1b2": "Jakmile se disk zaplní, agenti přestanou fungovat. Odeberte worktree, které už nepotřebujete.",
   "54088d2b7b56b87b": [
-    "Tam, kde má T3 Code data a worktree, zbývá ",
+    "Tam, kde má Lazurio Chat data a worktree, zbývá ",
     ["free"],
     ". Jakmile se místo zaplní, agenti přestanou fungovat. Odeberte worktree, které už nepotřebujete."
   ],
@@ -23950,7 +23962,7 @@
   "3d9a2f6b9c114039": "Poskytovatelé",
   "f4baf8deafbb227d": "Přeskočeno",
   "f938bb483eb3d189": "restartuje se jako poslední",
-  "c7a96a282279387e": "aktualizujte T3 Code na tom počítači",
+  "c7a96a282279387e": "aktualizujte Lazurio Chat na tom počítači",
   "4a537961b4c9ed6d": "nepřipojeno",
   "b65827a0bb2842d9": "vyžaduje ruční aktualizaci",
   "034c3b83bc55849a": ["na kanálu ", ["channel"]],
@@ -24258,7 +24270,7 @@
   "a7be9c004ebea0fa": ["Bez odezvy ani po ", ["minutes"], " min"],
   "2d7f09fb99b5c4a9": "Aktualizace se neprovedla",
   "03deefc7f37055c1": [
-    "T3 Code je stále ve verzi ",
+    "Lazurio Chat je stále ve verzi ",
     ["current"],
     ". Nainstalujte verzi ",
     ["version"],
@@ -24290,13 +24302,13 @@
   "e7bc1ae8c3cc7ad1": [["step"], ", krok ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", krok ", ["number"]],
   "8d802467f2a7f93b": "Zobrazit využití agentů?",
-  "7722abfa18e471c0": "T3 Code čte tyto údaje od jednotlivých agentů z celého systému. Vyberte, u kterých agentů to povolíte.",
+  "7722abfa18e471c0": "Lazurio Chat čte tyto údaje od jednotlivých agentů z celého systému. Vyberte, u kterých agentů to povolíte.",
   "d0eb90f0a42166b7": "Nepovolit",
   "c23c1f8ee3808edb": "Povolit",
   "bdce0ad68690fdc1": "Čte historii relací agenta a jeho přihlašovací údaje. Pomocí nich přiřadí limity k vašemu účtu a u společnosti Anthropic zjistí počet kreditů pro reset.",
   "693a46777fff9c2c": "Čte databázi využití agenta a pomocí jeho klíče Go zjistí u služby OpenCode vaše limity Go.",
   "642b2fc0473884a4": "Čte historii konverzací agenta a jeho přihlašovací údaje. Pomocí nich zjistí vaše limity u Googlu.",
-  "c28218a21b0c1bc4": "Zjistí u Grok Build využití vašeho účtu pomocí klíče API zadaného v aplikaci T3 Code.",
+  "c28218a21b0c1bc4": "Zjistí u Grok Build využití vašeho účtu pomocí klíče API zadaného v Lazurio Chatu.",
   "dd05e52097323d6a": "Čte historii relací agenta.",
   "7c9ec5cf59c9dbda": "Čerpáte rychleji, než odpovídá uplynulé části období",
   "5c8b7faca2aff2b3": "Čerpání odpovídá uplynulé části období",
@@ -24368,7 +24380,7 @@
     }
   ],
   "8bd6f07136317c8f": "Žádný poskytovatel ve vybraných prostředích nehlásí limity předplatného.",
-  "2bebb2c9c65ced7b": "T3 Code neumí zobrazit limity připojení přes ChatGPT. Využití si můžete ověřit v ChatGPT. Pokud chcete limity vidět tady, přihlaste se v Codex CLI účtem s předplatným.",
+  "2bebb2c9c65ced7b": "Lazurio Chat neumí zobrazit limity připojení přes ChatGPT. Využití si můžete ověřit v ChatGPT. Pokud chcete limity vidět tady, přihlaste se v Codex CLI účtem s předplatným.",
   "d57eef71f53204b9": "Náklady",
   "794c799ae95f95cd": "Bez ceny",
   "f22f04439026c7a9": "Tokeny",
@@ -25290,7 +25302,7 @@
       "i": 2,
       "v": "v"
     },
-    ", T3 Code",
+    ", Lazurio Chat",
     " ",
     {
       "i": 3,
@@ -25330,10 +25342,14 @@
   "b71568956ab7ff02": ["Připnout prostředí ", ["label"]],
   "4b3c32488aeb6888": ["Relace tohoto zařízení na počítači ", ["host"], " vypršela"],
   "4f999b756625e3c9": ["Tomuto zařízení byl odebrán přístup k počítači ", ["host"]],
-  "2c0262f6931c8c4d": ["T3 Code na počítači ", ["host"], " nedostal přihlášení tohoto zařízení"],
+  "2c0262f6931c8c4d": [
+    "Lazurio Chat na počítači ",
+    ["host"],
+    " nedostal přihlášení tohoto zařízení"
+  ],
   "96b19540d3b0d48b": "Služba T3 Connect odmítla doklad o přihlášení tohoto zařízení",
   "133b5b6c6db541b9": [
-    "T3 Code na počítači ",
+    "Lazurio Chat na počítači ",
     ["host"],
     " odmítl doklad o přihlášení tohoto zařízení"
   ],
@@ -25390,7 +25406,7 @@
     ", který potřebná oprávnění uděluje."
   ],
   "a424fe10a4cfed9d": [
-    "T3 Code na počítači ",
+    "Lazurio Chat na počítači ",
     ["host"],
     " nepřijal přihlášení tohoto zařízení. Zkuste to znovu, nebo se odhlaste z T3 Connect a přihlaste se znovu."
   ],
@@ -25555,7 +25571,7 @@
   "a7ed9f047a895afc": "Při předčítání přeskakovat bloky kódu",
   "c4bc14284dfb850e": "Ukázka",
   "327315889483ee44": "Přehraje krátkou ukázku s vybraným poskytovatelem řeči.",
-  "184c28e16922152d": "Tady je T3 Code. Odpověď vašeho agenta je připravená k předčítání.",
+  "184c28e16922152d": "Tady je Lazurio Chat. Odpověď vašeho agenta je připravená k předčítání.",
   "95be9183d2878d55": "Zastavit ukázku",
   "92d17671e6a4dff8": "Přehrát ukázku",
   "3b7e02db063aee0c": [
@@ -25588,7 +25604,7 @@
   "8aa9ad39cfb09049": "Relay omezuje aktualizace aktivity agentů z tohoto prostředí.",
   "a00650204a67f954": "Přímo lze spárovat jen adresu, kterou našla služba T3 Connect.",
   "3706b4712aa54731": "Než prostředí spárujete přímo, připojte se k němu.",
-  "19ec7f443ee94399": "Chcete-li prostředí spárovat přímo, aktualizujte v něm T3 Code.",
+  "19ec7f443ee94399": "Chcete-li prostředí spárovat přímo, aktualizujte v něm Lazurio Chat.",
   "2f27f3ecb9bf8c15": ["Prostředí nedokázalo vydat párovací kód: ", ["cause"]],
   "fdf05ae83a79abfe": "Toto prostředí už není uložené.",
   "515cd49a93147b17": "Toto zařízení nedokázalo podepsat žádost o spárování.",
@@ -25722,8 +25738,8 @@
   "36f90da0385c22bf": ["Připojování k prostředí ", ["target"], "…"],
   "a225a064cdcfc41a": ["Prostředí ", ["target"], " toto zařízení ještě neschválilo."],
   "9a0dec0467a9d35e": ["K prostředí ", ["target"], " se nepodařilo připojit."],
-  "308d0f4d21435be5": ["Prostředí ", ["target"], " není v T3 Code online."],
-  "8b02d3cdb4d6ac64": "Spusťte tam T3 Code a pak se znovu připojte. Propojení se obejde bez párovacího kódu.",
+  "308d0f4d21435be5": ["Prostředí ", ["target"], " není v Lazurio Chatu online."],
+  "8b02d3cdb4d6ac64": "Spusťte tam Lazurio Chat a pak se znovu připojte. Propojení se obejde bez párovacího kódu.",
   "fa895ba7c209a3e5": [
     "Vaše relace na počítači ",
     {
@@ -25787,7 +25803,11 @@
   "50423d47fe8e463f": "Tato kopie nemůže instalovat aktualizace. Spusťte přímo AppImage, nebo na Ubuntu či Debianu nainstalujte balíček .deb.",
   "c38ec1ad5100c82e": "Nutná ruční aktualizace",
   "bfd4ecb7c3b3287e": "Otevřít stránku ke stažení",
-  "f463760dbdf1e4fa": ["Aktualizujte T3 Code na tomto počítači ručně na verzi ", ["version"], "."],
+  "f463760dbdf1e4fa": [
+    "Aktualizujte Lazurio Chat na tomto počítači ručně na verzi ",
+    ["version"],
+    "."
+  ],
   "280f5129804c69ed": [["label"], " (volitelné)"],
   "025dcc42eb22e58a": "Otevírat vlákna u vaší poslední zprávy",
   "3b2d9ef9d4799c03": "Otevírání vláken",
@@ -25816,10 +25836,10 @@
       "count",
       "plural",
       {
-        "one": ["Sepsáno ", ["count"], " hlášení se zpětnou vazbou k T3"],
-        "few": ["Sepsána ", ["count"], " hlášení se zpětnou vazbou k T3"],
-        "many": ["Sepsáno ", ["count"], " hlášení se zpětnou vazbou k T3"],
-        "other": ["Sepsáno ", ["count"], " hlášení se zpětnou vazbou k T3"]
+        "one": ["Sepsáno ", ["count"], " hlášení se zpětnou vazbou pro tým T3"],
+        "few": ["Sepsána ", ["count"], " hlášení se zpětnou vazbou pro tým T3"],
+        "many": ["Sepsáno ", ["count"], " hlášení se zpětnou vazbou pro tým T3"],
+        "other": ["Sepsáno ", ["count"], " hlášení se zpětnou vazbou pro tým T3"]
       }
     ]
   ],
@@ -25828,10 +25848,10 @@
       "count",
       "plural",
       {
-        "one": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou k T3"],
-        "few": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou k T3"],
-        "many": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou k T3"],
-        "other": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou k T3"]
+        "one": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou pro tým T3"],
+        "few": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou pro tým T3"],
+        "many": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou pro tým T3"],
+        "other": ["Pokus sepsat ", ["count"], " hlášení se zpětnou vazbou pro tým T3"]
       }
     ]
   ],
@@ -25840,12 +25860,12 @@
       "status",
       "select",
       {
-        "completed": "Sepsána zpětná vazba k T3",
-        "declined": "Odmítnuto sepsání zpětné vazby k T3",
-        "failed": "Nepodařilo se sepsat zpětnou vazbu k T3",
-        "inProgress": "Sepisování zpětné vazby k T3",
-        "other": "Sepisování zpětné vazby k T3",
-        "stopped": "Zastaveno sepisování zpětné vazby k T3"
+        "completed": "Sepsána zpětná vazba pro tým T3",
+        "declined": "Odmítnuto sepsání zpětné vazby pro tým T3",
+        "failed": "Nepodařilo se sepsat zpětnou vazbu pro tým T3",
+        "inProgress": "Sepisování zpětné vazby pro tým T3",
+        "other": "Sepisování zpětné vazby pro tým T3",
+        "stopped": "Zastaveno sepisování zpětné vazby pro tým T3"
       }
     ]
   ],
@@ -25854,10 +25874,10 @@
       "count",
       "plural",
       {
-        "one": ["Prohledány nástroje T3 ", ["count"], "krát"],
-        "few": ["Prohledány nástroje T3 ", ["count"], "krát"],
-        "many": ["Prohledány nástroje T3 ", ["count"], "krát"],
-        "other": ["Prohledány nástroje T3 ", ["count"], "krát"]
+        "one": ["Prohledány nástroje Lazurio Chatu ", ["count"], "krát"],
+        "few": ["Prohledány nástroje Lazurio Chatu ", ["count"], "krát"],
+        "many": ["Prohledány nástroje Lazurio Chatu ", ["count"], "krát"],
+        "other": ["Prohledány nástroje Lazurio Chatu ", ["count"], "krát"]
       }
     ]
   ],
@@ -25866,10 +25886,10 @@
       "count",
       "plural",
       {
-        "one": [["count"], " pokus prohledat nástroje T3"],
-        "few": [["count"], " pokusy prohledat nástroje T3"],
-        "many": [["count"], " pokusu prohledat nástroje T3"],
-        "other": [["count"], " pokusů prohledat nástroje T3"]
+        "one": [["count"], " pokus prohledat nástroje Lazurio Chatu"],
+        "few": [["count"], " pokusy prohledat nástroje Lazurio Chatu"],
+        "many": [["count"], " pokusu prohledat nástroje Lazurio Chatu"],
+        "other": [["count"], " pokusů prohledat nástroje Lazurio Chatu"]
       }
     ]
   ],
@@ -25878,12 +25898,12 @@
       "status",
       "select",
       {
-        "completed": "Prohledány nástroje T3",
-        "declined": "Odmítnuto prohledání nástrojů T3",
-        "failed": "Nepodařilo se prohledat nástroje T3",
-        "inProgress": "Prohledávání nástrojů T3",
-        "other": "Prohledávání nástrojů T3",
-        "stopped": "Zastaveno prohledávání nástrojů T3"
+        "completed": "Prohledány nástroje Lazurio Chatu",
+        "declined": "Odmítnuto prohledání nástrojů Lazurio Chatu",
+        "failed": "Nepodařilo se prohledat nástroje Lazurio Chatu",
+        "inProgress": "Prohledávání nástrojů Lazurio Chatu",
+        "other": "Prohledávání nástrojů Lazurio Chatu",
+        "stopped": "Zastaveno prohledávání nástrojů Lazurio Chatu"
       }
     ]
   ],
