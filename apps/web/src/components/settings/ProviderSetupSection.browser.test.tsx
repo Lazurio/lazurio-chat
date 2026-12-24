@@ -259,19 +259,27 @@ describe("updates a managed policy turns off", () => {
     return () => [...container.querySelectorAll("button")].map((element) => element.textContent);
   }
 
-  it("offers no newer Antigravity, but still reinstalls the installed one", async () => {
+  it("installs only a missing Antigravity", async () => {
     resetSetup();
     setup.installation = outdated("antigravity");
     const labels = await mount(section());
     expect(labels()).toContain("Update Antigravity");
     await setPolicy(updatesOff);
-    expect(labels().join()).not.toMatch(/Update|Reinstall/);
-    setup.installation = { ...outdated("antigravity"), version: "1.0.0" };
-    await publish();
-    expect(labels()).toContain("Reinstall Antigravity");
-    setup.installation = null;
-    await publish();
-    expect(labels().join()).not.toMatch(/Install|Update|Reinstall/);
+    // Newer, same and unknown target versions: the server would pick the version either way.
+    for (const installation of [
+      outdated("antigravity"),
+      { ...outdated("antigravity"), version: "1.0.0" },
+      { ...outdated("antigravity"), version: null },
+      null,
+    ]) {
+      setup.installation = installation;
+      await publish();
+      expect(labels().join()).not.toMatch(/Install|Update|Reinstall/);
+    }
+    setup.installation = { ...outdated("antigravity"), installedVersion: null };
+    const missing = await mount(section({ provider: { ...provider, installed: false } }));
+    await setPolicy(updatesOff);
+    expect(missing()).toContain("Install Antigravity");
   });
 
   it("offers no newer Codex", async () => {

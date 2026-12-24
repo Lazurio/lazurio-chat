@@ -44,7 +44,6 @@ import {
   readChatGptSignInRouting,
 } from "./providerSignInRouting";
 import {
-  isInstallUpdateAvailable,
   settleAuthorizationPage,
   settleHandoffAuthorizationPage,
   settleProviderInstall,
@@ -214,7 +213,11 @@ function ManagedCodexSetup({
   const authenticated = provider?.auth.status === "authenticated";
   const updatesOff = managedUpdatesDenial(useManagedPolicy(environmentId)) !== undefined;
   const updateAvailable =
-    !updatesOff && installation?.source !== "local" && isInstallUpdateAvailable(installation);
+    !updatesOff &&
+    installed &&
+    installation?.source !== "local" &&
+    installation?.version != null &&
+    installation.version !== installation.installedVersion;
   const finishingSignIn =
     awaitingProvider !== null &&
     !authenticated &&

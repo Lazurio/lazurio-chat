@@ -24,7 +24,6 @@ import { useManagedPolicy } from "../../state/managedPolicy";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
-import { isInstallUpdateAvailable } from "./CodexSetupSection.logic";
 import { SettingsRow } from "./settingsLayout";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -161,12 +160,8 @@ function ProviderSetupActions({
     installation?.phase === "verifying";
   const usesCustomBinary = Boolean(binaryPath?.trim());
   const updatesOff = managedUpdatesDenial(useManagedPolicy(environmentId)) !== undefined;
-  const updateAvailable = isInstallUpdateAvailable(installation);
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
-  // Until the installed version is known, installing could replace it with a newer one.
-  const installWouldUpdate =
-    updatesOff && installed && (installation?.installedVersion == null || updateAvailable);
   const queryError = authQuery.error ?? installQuery.error;
   const actionsDisabled = pendingLabel !== null || queryError !== null;
   const installationStatusMessage =
@@ -304,7 +299,8 @@ function ProviderSetupActions({
                 ) : !installActive &&
                   provider.setup?.canInstall &&
                   !usesCustomBinary &&
-                  !installWouldUpdate &&
+                  // The server picks the version, so installing again could update.
+                  !(updatesOff && installed) &&
                   (managedRuntime ||
                     !installed ||
                     // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode)
@@ -321,7 +317,8 @@ function ProviderSetupActions({
                     }
                   >
                     {installation?.installedVersion
-                      ? updateAvailable
+                      ? installation.version &&
+                        installation.version !== installation.installedVersion
                         ? gt`Update ${{ name }}`
                         : gt`Reinstall ${{ name }}`
                       : installation?.phase === "failed" || installation?.phase === "cancelled"

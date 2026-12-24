@@ -13,15 +13,6 @@ export function readCodexSetupMode(config: unknown): "managed" | "existing" {
     : "existing";
 }
 
-/** Whether installing now would replace the installed version with another one. */
-export function isInstallUpdateAvailable(installation: ProviderInstallState | null): boolean {
-  return (
-    installation?.installedVersion != null &&
-    Boolean(installation.version) &&
-    installation.version !== installation.installedVersion
-  );
-}
-
 const RUNNING_INSTALL_PHASES = new Set(["downloading", "extracting", "verifying"]);
 
 /**
