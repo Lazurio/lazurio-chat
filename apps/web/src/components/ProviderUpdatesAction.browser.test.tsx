@@ -3,6 +3,7 @@ import {
   AuthProvidersManageScope,
   type AuthSessionState,
   EnvironmentId,
+  type ManagedPolicySummary,
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
@@ -19,6 +20,7 @@ const state = vi.hoisted(() => ({
     environmentId: EnvironmentId;
     label: string;
     connection: { phase: "connected" | "disconnected" };
+    serverConfig?: { managedPolicy: ManagedPolicySummary };
   }[],
   providers: new Map<EnvironmentId, ReadonlyArray<ServerProvider>>(),
   pending: new Map<EnvironmentId, Promise<void>>(),
@@ -199,6 +201,38 @@ it("provider updates and checks exclude connections without a confirmed manageme
     await updates.updateAll({ quiet: true });
   });
   expect(state.requests).toEqual([]);
+});
+
+it("offers no provider updates where the managed policy turns updates off", async () => {
+  const { sessions } = setup();
+  const [off, open] = state.environments;
+  sessions.set(off!.environmentId, Atom.make(session([AuthProvidersManageScope])));
+  off!.serverConfig = {
+    managedPolicy: {
+      organization: "Example",
+      lockedSettings: [],
+      limits: { updates: { mode: "off" } },
+    },
+  };
+  open!.serverConfig = { managedPolicy: { organization: "Example", lockedSettings: [] } };
+  let updates!: ReturnType<typeof useProviderUpdates>;
+  function Probe() {
+    const next = useProviderUpdates();
+    useEffect(() => {
+      updates = next;
+    }, [next]);
+    return null;
+  }
+  await using _screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <Probe />
+    </RegistryContext.Provider>,
+  );
+  expect(updates.machines.map(({ environmentId }) => environmentId)).toEqual([open!.environmentId]);
+  await act(async () => {
+    await updates.updateAll({ quiet: true });
+  });
+  expect(state.requests).toEqual([open!.environmentId]);
 });
 
 it("reports a finished machine while another machine is still updating", async () => {
