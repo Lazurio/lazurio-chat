@@ -368,6 +368,7 @@ describe("provider installation routing", () => {
     { kind: "antigravity", installedVersion: "1.0.0", expected: [] },
     { kind: "antigravity", agyOnPath: true, expected: [] },
     { kind: "antigravity", expected: ["vendor-start:antigravity"] },
+    { kind: "claudeAgent", expected: ["vendor-start:claudeAgent"] },
   ] as const)(
     "where updates are off, starting an install of $kind over $installedVersion runs $expected",
     ({ kind, expected, ...found }) =>
@@ -389,6 +390,9 @@ describe("provider installation routing", () => {
         });
         const answer = yield* harness.router.start({ instanceId: id });
         assert.deepEqual(harness.calls, [...expected]);
+        for (const { keepExisting } of harness.vendorStarts) {
+          assert.strictEqual(keepExisting, "Example manages T3 Code updates.");
+        }
         if ("installedVersion" in found) {
           assert.strictEqual(answer.installedVersion, found.installedVersion);
         }

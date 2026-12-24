@@ -91,6 +91,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const scope = yield* Effect.scope;
+  const updatesDenial = managedUpdatesDenial(settings.managedPolicy);
 
   const readEntries = Effect.fn("ProviderInstallation.readEntries")(function* (
     instanceId: ProviderInstanceId,
@@ -134,11 +135,11 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
   });
 
   const vendorRoute = (driver: VendorCliInstallDriver, env: NodeJS.ProcessEnv): InstallRoute => ({
-    start: vendorInstallation.start({ driver, env }),
+    start: vendorInstallation.start({ driver, env, keepExisting: updatesDenial }),
     cancel: (operationId) => vendorInstallation.cancel(driver, operationId),
     changes: vendorInstallation.changes(driver),
     checkForUpdate: Effect.void,
-    // The vendor scripts stop at an installed CLI.
+    // `keepExisting` covers these: only the vendor service knows whether the CLI works.
     installed: Effect.undefined,
     remove: undefined,
   });
@@ -174,6 +175,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
         ),
       ),
       fallback: antigravityInstallation,
+      keepExisting: updatesDenial,
     });
     return {
       ...managed,
@@ -344,7 +346,7 @@ const make = Effect.fn("makeProviderInstallation")(function* () {
     const { route } = yield* requireRoute(input.instanceId, "install", true);
     // Where updates are off, only a missing client is installed. Clients can ask before they know
     // that one is there, so the answer is its state, as after an install.
-    if (managedUpdatesDenial(settings.managedPolicy) !== undefined) {
+    if (updatesDenial !== undefined) {
       const installed = yield* route.installed;
       if (installed !== undefined) return installed;
     }
