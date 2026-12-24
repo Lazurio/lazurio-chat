@@ -1,3 +1,4 @@
+import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
@@ -19,9 +20,11 @@ import { Trash2Icon } from "lucide-react";
 
 import { ensureLocalApi } from "../../localApi";
 import { useEnvironmentQuery } from "../../state/query";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
+import { isInstallUpdateAvailable } from "./CodexSetupSection.logic";
 import { SettingsRow } from "./settingsLayout";
 import { ProviderAuthenticationSection } from "./ProviderAuthenticationSection";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -157,6 +160,8 @@ function ProviderSetupActions({
     installation?.phase === "extracting" ||
     installation?.phase === "verifying";
   const usesCustomBinary = Boolean(binaryPath?.trim());
+  const updatesOff = managedUpdatesDenial(useManagedPolicy(environmentId)) !== undefined;
+  const updateAvailable = isInstallUpdateAvailable(installation);
   const installed =
     provider.installed || (!usesCustomBinary && installation?.installedVersion != null);
   const queryError = authQuery.error ?? installQuery.error;
@@ -296,6 +301,7 @@ function ProviderSetupActions({
                 ) : !installActive &&
                   provider.setup?.canInstall &&
                   !usesCustomBinary &&
+                  !(updateAvailable && updatesOff) &&
                   (managedRuntime ||
                     !installed ||
                     // The vendor scripts (Claude Code, and Codex outside ChatGPT account mode)
@@ -312,8 +318,7 @@ function ProviderSetupActions({
                     }
                   >
                     {installation?.installedVersion
-                      ? installation.version &&
-                        installation.version !== installation.installedVersion
+                      ? updateAvailable
                         ? gt`Update ${{ name }}`
                         : gt`Reinstall ${{ name }}`
                       : installation?.phase === "failed" || installation?.phase === "cancelled"
