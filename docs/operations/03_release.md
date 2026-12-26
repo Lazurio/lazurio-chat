@@ -1,5 +1,34 @@
 # Release Runbook
 
+For Lazurio Chat Linux releases, use [the distribution workflow](../../.github/workflows/lazurio-release.yml). The following approval checks apply to both preview and stable. The upstream instructions below do not authorize a release.
+
+## Delegated release approval
+
+This procedure requires separate authorization and verification before
+activation. Current mandates remain in force. Approval authority grants
+no dispatch rights.
+
+First test both directions of approval between two authorized founders
+in isolation. Verify that every self-approval fails. Before activation,
+read back the `lazurio-chat-release` environment. Require all existing
+reviewers and the three founders' direct accounts by ID, deployments from
+the `main` branch only, `prevent_self_review: true` and
+`can_admins_bypass: false`. Require independent technical review of the
+same commit separately. GitHub accepts one reviewer, so a passing job
+alone cannot prove both decisions.
+
+For each attempt verify the repository, version, source SHA, run ID and
+attempt number against trusted records. Identify the requester, original
+actor and rerun initiator (`actor` and `triggering_actor`), including
+the people represented by agents. One independent founder may decide.
+Nobody may approve their own work or a run they requested, started or
+retried, even through another account. An agent may approve only on that
+founder's explicit, traceable instruction for this release. Stop on unknown
+identity or changed revision. Recheck every new attempt and retain all
+other release checks.
+
+## Upstream release reference
+
 Unified release workflow: `.github/workflows/release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly` (plus `preview` for maintainer test builds).
 
 ## Channels and triggers
