@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { ArrowLeftIcon, UnplugIcon } from "lucide-react";
-import { use, useRef } from "react";
+import { use, useRef, type Ref } from "react";
 
 import { useNavigateToMainApp } from "~/components/sidebar/mainAppLocation";
 import { Button } from "~/components/ui/button";
@@ -47,7 +47,6 @@ export function ScreenPage({
   readonly at: string | undefined;
 }) {
   const navigate = useNavigate();
-  const ready = use(ShellPanel) !== null;
   return (
     <SidebarInset
       {...workspaceAreaProps("screen", 1)}
@@ -55,31 +54,54 @@ export function ScreenPage({
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <ScreenHeader />
-        {!ready ? (
-          <WaitForShell />
-        ) : !isScreen(screen) || !shellDrawsScreens() ? (
-          <Unavailable tools />
-        ) : (
-          <ShellElement
-            name="lazurio-screen"
-            screen={screen}
-            at={at}
-            tabIndex={-1}
-            ref={focusContent}
-            className="block min-h-0 flex-1 outline-none"
-            onlazurio-screen={({ detail }: ShellScreenEvent) => {
-              // "close" is for a dialog around the screen. Escape leaves no page of Chat.
-              if (detail.kind !== "navigate") return;
-              void navigate({
-                to: "/lazurio/$screen",
-                params: { screen },
-                search: { at: detail.at || undefined },
-              });
-            }}
-          />
-        )}
+        <ScreenContent
+          screen={isScreen(screen) ? screen : undefined}
+          at={at}
+          ref={focusContent}
+          // "close" is for a dialog around the screen. Escape leaves no page of Chat.
+          onNavigate={(place) =>
+            void navigate({
+              to: "/lazurio/$screen",
+              params: { screen },
+              search: { at: place || undefined },
+            })
+          }
+        />
       </div>
     </SidebarInset>
+  );
+}
+
+/** The shell's element of a screen, or what to do when the shell cannot draw it. */
+export function ScreenContent({
+  screen,
+  at,
+  ref,
+  onNavigate,
+  onClose,
+}: {
+  readonly screen: string | undefined;
+  readonly at: string | undefined;
+  readonly ref?: Ref<HTMLElement>;
+  readonly onNavigate: (at: string) => void;
+  readonly onClose?: (element: HTMLElement) => void;
+}) {
+  const ready = use(ShellPanel) !== null;
+  if (!ready) return <WaitForShell />;
+  if (screen === undefined || !shellDrawsScreens()) return <Unavailable tools />;
+  return (
+    <ShellElement
+      name="lazurio-screen"
+      screen={screen}
+      at={at}
+      tabIndex={-1}
+      {...(ref ? { ref } : {})}
+      className="block min-h-0 flex-1 outline-none"
+      onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {
+        if (detail.kind === "navigate") onNavigate(detail.at);
+        else if (currentTarget instanceof HTMLElement) onClose?.(currentTarget);
+      }}
+    />
   );
 }
 

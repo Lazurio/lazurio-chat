@@ -12,6 +12,7 @@ import {
 } from "../../hooks/useEnvironmentPin";
 import { useOrderWhileOpen } from "../../hooks/useOrderWhileOpen";
 import { shortcutLabelForCommand } from "../../keybindings";
+import { LAZURIO_SETTINGS_LABELS } from "../../lazurio/settings";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import { primaryServerKeybindingsAtom } from "../../state/server";
@@ -72,6 +73,7 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/access",
   "/settings/about",
   "/settings/open-source-licenses",
+  ...Object.keys(LAZURIO_SETTINGS_LABELS),
 ]);
 
 interface SettingsScopeMenuProps {
