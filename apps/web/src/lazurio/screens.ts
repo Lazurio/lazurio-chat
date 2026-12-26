@@ -4,7 +4,7 @@ type Screen = (typeof SCREENS)[number];
 
 export const isScreen = (name: string): name is Screen => SCREENS.some((screen) => screen === name);
 
-export const screenAddress = (screen: Screen) => `/lazurio/${screen}` as const;
+const screenAddress = (screen: Screen) => `/lazurio/${screen}` as const;
 
 /** The screen at one of Chat's own paths. */
 export const screenAt = (pathname: string) =>
