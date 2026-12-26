@@ -96,6 +96,8 @@ const unitTestProject = {
   resolve: { alias: [{ find: /^gt-react$/, replacement: "gt-react/testing" }] },
   test: {
     name: "unit",
+    // Load the real ESM entry once in Node. Re-transforming every icon on vi.resetModules is costly.
+    server: { deps: { external: ["lucide-react"] } },
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["src/**/*.browser.test.{ts,tsx}"],
     hookTimeout: 15_000,

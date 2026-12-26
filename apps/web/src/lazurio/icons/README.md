@@ -9,8 +9,10 @@ asset in the web build. The generated third-party notices still cover the instal
 
 The exact `lucide-react` path in [the web tsconfig](../../../tsconfig.json) applies to TypeScript,
 Vite and both Vitest projects. Vite already enables `resolve.tsconfigPaths`. The bridge imports the
-package's ESM entry by subpath to avoid resolving itself. Its declarations come from the same
-package. The mobile and desktop projects have no new alias.
+package's ESM entry by subpath to avoid resolving itself. Its declarations come from the same package.
+The unit runner lets Node load that entry directly so resetting a module does not transform the
+whole icon library again.
+The mobile and desktop projects have no new alias.
 
 - `drawings.tsx` maps canonical names to paths. Lucide renders the SVG, including its classes,
   accessibility attributes, children and ref. The default stroke is 1.65 on a 24-unit grid.
@@ -32,5 +34,6 @@ in `dist/esm/lucide-react.js`. Update the mapping and re-exports together. Run
 Verify the license asset in `dist/assets`, run `node apps/web/scripts/verify-eager-chunks.ts`
 and check that the full catalog stays in the lazy picker chunk.
 
-Remove the path in the web tsconfig and this directory together if the client returns to the
+Remove the path in the web tsconfig, the unit project's Lucide external in the Vite config,
+and this directory together if the client returns to the
 package defaults or upstream supplies the same artwork.
