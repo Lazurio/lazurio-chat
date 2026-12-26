@@ -96,13 +96,14 @@ export function ShellTools({
 }) {
   const router = useRouter();
   const current = useLocation({ select: ({ pathname }) => screenAt(pathname) });
+  const screens = hostedScreens();
   return (
     <ShellElement
       name="lazurio-tools"
       layout={layout}
       className={cn("block", className)}
-      screens={hostedScreens()}
-      current={current}
+      screens={screens}
+      current={screens && current}
       onlazurio-navigate={(event) => {
         const screen = screenAt(event.detail.href);
         if (screen === undefined) return;
@@ -142,6 +143,8 @@ function useDestinations() {
   const { more } = useShellPhone();
   const navigateToMainApp = useNavigateToMainApp();
   const utilityPage = useLocation({ select: ({ pathname }) => isSidebarUtilityPage(pathname) });
+  // The tools under More lead to the screens.
+  const screenPage = useLocation({ select: ({ pathname }) => screenAt(pathname) !== undefined });
   return [
     {
       label: gt`Home`,
@@ -155,7 +158,7 @@ function useDestinations() {
     {
       label: gt`More`,
       Icon: LayoutGridIcon,
-      current: more,
+      current: more || screenPage,
       open: () => {
         if (more || panel === null) return;
         // An entry of its own, so Back closes it and returning from an app finds it again.

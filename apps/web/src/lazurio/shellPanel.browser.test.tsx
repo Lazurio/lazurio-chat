@@ -5,9 +5,10 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { AppSidebarLayout } from "~/components/AppSidebarLayout";
-import { SidebarInset } from "~/components/ui/sidebar";
+import { SidebarInset, SidebarProvider } from "~/components/ui/sidebar";
 import * as fakeShell from "../../test/fakeShell";
 import { act, render } from "../../test/render";
+import { ScreenPage } from "./ScreenPage";
 import { ShellPhoneHeader, useShellPhoneHeader } from "./shellPanel";
 import { ShellPanelHost } from "./ShellPanelHost";
 
@@ -291,4 +292,26 @@ it("leaves the Environment to the profile in the wide layout", async () => {
   await using _screen = await openLayout("wide");
   await expect.element(button("Profile")).toBeVisible();
   await expect.element(environment).not.toBeInTheDocument();
+});
+
+// No test of this file defines the screen's element, as with a shell from before it.
+it("leaves Files to an older shell and says where a screen's address leads", async () => {
+  await using _screen = await openLayout("wide");
+  await expect.element(link("Files")).toHaveAttribute("href", "/fake-shell/files");
+
+  await using _page = await render(
+    <ShellPanelHost load={loadFakeShell}>
+      <SidebarProvider>
+        <ScreenPage screen="files" at={undefined} />
+      </SidebarProvider>
+    </ShellPanelHost>,
+    { router: "/lazurio/files" },
+  );
+  const alert = page.getByRole("alert");
+  await expect
+    .element(alert.getByText("Chat cannot show it yet. Open it in Lazurio instead."))
+    .toBeVisible();
+  const files = alert.getByRole("link", { name: "Files" });
+  await expect.element(files).toHaveAttribute("href", "/fake-shell/files");
+  await expect.element(files).not.toHaveAttribute("aria-current");
 });
