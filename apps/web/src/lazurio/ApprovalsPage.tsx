@@ -3,8 +3,8 @@ import {
   type ApprovalItem,
   type ApprovalList,
   type ApprovalsResult,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/lazurioApprovals";
+import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Schema from "effect/Schema";
 import { T, useGT, Var } from "gt-react";
 import { ExternalLinkIcon, ListChecksIcon } from "lucide-react";

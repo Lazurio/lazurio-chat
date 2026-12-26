@@ -1,4 +1,4 @@
-import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts/ipc";
 
 const DOWNLOAD_URL = "https://t3.codes/download";
 const LAST_FAILURE_KEY = "t3code:boot-failed-at";

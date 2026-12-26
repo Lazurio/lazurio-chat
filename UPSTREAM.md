@@ -4,13 +4,13 @@ Lazurio Chat is an unofficial fork based on the T3 Code source code. T3 Tools, I
 
 ## Reference for the initial source
 
-| Upstream field | Reference value |
-| --- | --- |
-| Repository | `pingdotgg/t3code` |
-| Stable release tag | `v0.1.17` |
+| Upstream field                                                                                       | Reference value                            |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| Repository                                                                                           | `pingdotgg/t3code`                         |
+| Stable release tag                                                                                   | `v0.1.17`                                  |
 | [Source commit](https://github.com/pingdotgg/t3code/commit/7d83e0cad934e53da313b1e4e410695d9706669d) | `7d83e0cad934e53da313b1e4e410695d9706669d` |
-| Tree | `8acacace540ee40bd415b8c27f8dd41e919550b9` |
-| Parent list, in order | `e50355e3373a2476681263d035fb11929ff2a799` |
+| Tree                                                                                                 | `8acacace540ee40bd415b8c27f8dd41e919550b9` |
+| Parent list, in order                                                                                | `e50355e3373a2476681263d035fb11929ff2a799` |
 
 These values identify the upstream reference only. They do not identify a project release or describe the contents of any project commit. Verify the actual project revision against the reference. Record the initial differences, including any application changes, using the same evidence as for an update.
 

@@ -1,8 +1,5 @@
-import {
-  ApprovalsError,
-  SourceControlProviderKind,
-  type ApprovalsResult,
-} from "@t3tools/contracts";
+import { ApprovalsError, type ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
+import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

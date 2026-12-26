@@ -1,14 +1,10 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ProviderAuthState, ProviderInstallState } from "@t3tools/contracts/providerSetup";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ManagedPolicySummary,
-  type ProviderAuthState,
-  type ProviderInstallState,
-  type ServerProvider,
-} from "@t3tools/contracts";
-import type { Atom } from "effect/reactivity";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import type * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -136,7 +132,6 @@ function section(options: SectionOptions = {}) {
       binaryPath={options.binaryPath}
       enabled={options.enabled ?? true}
       readOnly={options.readOnly ?? false}
-      onEnable={vi.fn()}
       displayName="Antigravity"
       managedRuntime
     />
@@ -289,7 +284,7 @@ describe("updates a managed policy turns off", () => {
     const labels = await mount(codex("authenticated"));
     expect(labels()).toContain("Update Codex");
     await setPolicy(updatesOff);
-    expect(labels()).toContain("Change account");
+    expect(labels()).toContain("Manage");
     expect(labels()).not.toContain("Update Codex");
   });
 });
