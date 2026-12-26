@@ -98,6 +98,7 @@ export const Settings2 = draw("settings-2", "settings");
 export const ShieldCheck = draw("shield-check", "shield");
 export const SlidersHorizontal = draw("sliders-horizontal", "settings");
 export const SquareArrowOutUpRight = draw("square-arrow-out-up-right", "external");
+export const SquareMenu = draw("square-menu", "details");
 export const SquarePen = draw("square-pen", "new");
 export const Star = draw("star", "star");
 export const Sun = draw("sun", "sun");
