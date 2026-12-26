@@ -1,11 +1,10 @@
+import type { AcpRegistrySearchAgent } from "@t3tools/contracts/acpRegistry";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import { RegistryContext } from "@effect/atom-react";
-import {
-  EnvironmentId,
-  ProviderDriverKind,
-  type AcpRegistrySearchAgent,
-  type ServerConfig,
-} from "@t3tools/contracts";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import type { ServerConfig } from "@t3tools/contracts/server";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { userEvent } from "vite-plus/test/browser";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -131,6 +130,12 @@ async function type(selector: string, value: string) {
   await userEvent.fill(input(selector), value);
   await act(async () => input(selector).blur());
 }
+const choose = (provider: string) =>
+  act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[role="radio"]')]
+      .find((tile) => tile.textContent?.startsWith(provider))!
+      .click(),
+  );
 const signInStep = () => document.querySelector('[aria-label="Sign-in step"]');
 
 function setup() {
@@ -166,13 +171,13 @@ describe("AddProviderInstanceDialog environment routing", () => {
     );
     await using screen = await render(onRegular);
     expect(document.body.textContent).toContain("Grok Build");
-    expect(document.body.textContent).not.toContain("Sign in to Codex");
+    expect(document.body.textContent).not.toContain("Codex CLI");
     await screen.rerender(dialog());
     expect(document.body.textContent).not.toContain("Grok Build");
-    expect(document.body.textContent).toContain("Sign in to Codex");
+    expect(document.body.textContent).toContain("Codex CLI");
     await screen.rerender(onRegular);
     expect(document.body.textContent).toContain("Grok Build");
-    expect(document.body.textContent).not.toContain("Sign in to Codex");
+    expect(document.body.textContent).not.toContain("Codex CLI");
   });
 
   it.each(["cursor", "none", "policy"])(
@@ -189,7 +194,8 @@ describe("AddProviderInstanceDialog environment routing", () => {
       using _config = vi.spyOn(serverEnvironment, "configValueAtom").mockReturnValue(config);
       const wizard = <RegistryContext value={registry}>{dialog()}</RegistryContext>;
       await using screen = await render(wizard);
-      await click("Configure manually");
+      await choose("Codex");
+      await click("Next");
       await type("#add-provider-label", "Private Codex draft");
       const updated: ServerConfig =
         change === "policy"
@@ -212,10 +218,8 @@ describe("AddProviderInstanceDialog environment routing", () => {
       await screen.rerender(null);
       if (change === "none") registry.set(config, drivers("codex"));
       await screen.rerender(wizard);
-      expect(document.body.textContent).toContain(
-        change === "none" ? "Sign in to Codex" : "Grok Build",
-      );
-      await click(change === "none" ? "Configure manually" : "Next");
+      expect(document.body.textContent).toContain(change === "none" ? "Codex CLI" : "Grok Build");
+      await click("Next");
       expect(input("#add-provider-label").value).not.toBe("Private Codex draft");
       await click("Back");
       await click("Cancel");
@@ -230,19 +234,58 @@ describe("AddProviderInstanceDialog environment routing", () => {
       providerInstances: { codex_2: { driver: "codex", enabled: false } },
     });
     await using _screen = await render(dialog());
-    await click("Configure manually");
+    await choose("Codex");
     await click("Next");
-    await click("Add instance");
+    await click("Add provider");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
       instanceId: "codex_3",
       instance: {
         driver: "codex",
         enabled: true,
-        displayName: "Codex",
+        displayName: "Codex 3",
         config: { setupMode: "existing" },
       },
     });
+  });
+
+  // regression: #2813 the wizard advanced past an invalid instance id
+  it("opens Advanced on an invalid ID, then keeps a failed save open with its reason", async () => {
+    setup();
+    settingsHooks.mutate.mockResolvedValueOnce({ _tag: "Failure" });
+    await using _screen = await render(dialog());
+    await choose("Claude");
+    await click("Next");
+    await click("Advanced");
+    await type("#add-provider-instance-id", "1 bad id");
+    await click("Advanced");
+    await click("Add provider");
+    expect(settingsHooks.mutate).not.toHaveBeenCalled();
+    expect(button("Advanced").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(input("#add-provider-instance-id"));
+
+    await type("#add-provider-instance-id", "claude_work");
+    await userEvent.fill(input("#add-provider-claudeAgent-binaryPath"), "/opt/claude");
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain("The settings update failed."),
+    );
+    expect(settingsHooks.mutate).toHaveBeenCalledWith({
+      operation: "create",
+      instanceId: "claude_work",
+      instance: {
+        driver: "claudeAgent",
+        enabled: true,
+        displayName: "Claude 2",
+        config: { binaryPath: "/opt/claude" },
+      },
+    });
+    expect(actions.onOpenChange).not.toHaveBeenCalled();
+    expect(actions.toast).not.toHaveBeenCalled();
+
+    await click("Back");
+    await click("Next");
+    expect(input("#add-provider-instance-id").value).toBe("claude_work");
   });
 
   it("awaits an atomic create before closing and retains prepared ACP metadata", async () => {
@@ -250,11 +293,10 @@ describe("AddProviderInstanceDialog environment routing", () => {
     const mutation = deferred<{ readonly _tag: "Success"; readonly value: unknown }>();
     settingsHooks.mutate.mockReturnValueOnce(mutation.promise);
     await using _screen = await render(dialog());
-    await click("Show more");
     await click("Use Kilo Code");
 
-    expect(document.body.textContent).toContain("v4.2.0 · binary");
-    await click("Continue to sign-in");
+    expect(document.body.textContent).toContain("Version 4.2.0");
+    await click("Add provider");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
       instanceId: "acpRegistry_kilo_code",
@@ -282,18 +324,19 @@ describe("AddProviderInstanceDialog environment routing", () => {
   it("creates a local command in the selected environment without a sign-in step", async () => {
     setup();
     await using _screen = await render(dialog());
-    await click("Show more");
     await click("Use local command");
-    await click("Next");
-    expect(document.body.textContent).toContain("Executable is required.");
+    await type("#add-provider-label", "Deepseek Harness");
+    await click("Add provider");
+    expect(document.body.textContent).toContain("Enter the command that starts the agent.");
     expect(settingsHooks.mutate).not.toHaveBeenCalled();
 
-    await type("#add-provider-acpRegistry-manual-commandPath", "dsh");
+    await type("#add-provider-command-commandPath", "dsh");
     const commandArgs = ["--profile", "acp", " literal $(value) ; ", ""];
     for (const [index, argument] of commandArgs.entries()) {
       await click("Add argument");
       if (argument) await type(`input[aria-label="Argument ${index + 1}"]`, argument);
     }
+    await click("Advanced");
     await click("Add variable");
     await type('input[aria-label="Environment variable name 1"]', "DSH_PROFILE");
     await act(async () =>
@@ -304,9 +347,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
         .click(),
     );
     await type('input[aria-label="Environment variable value 1"]', "work");
-    await click("Next");
-    await type("#add-provider-label", "Deepseek Harness");
-    await click("Add instance");
+    await click("Add provider");
 
     expect(settingsHooks.useMutation).toHaveBeenCalledWith(remoteEnvironmentId);
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
@@ -323,6 +364,10 @@ describe("AddProviderInstanceDialog environment routing", () => {
       },
     });
     expect(actions.onOpenChange).toHaveBeenCalledWith(false);
+    expect(actions.toast).toHaveBeenCalledWith({
+      type: "success",
+      title: "Deepseek Harness added",
+    });
     expect(signInStep()).toBeNull();
   });
 });

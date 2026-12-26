@@ -2,12 +2,9 @@ import { folders, canonicalDirectory } from "../lazurio/folder.ts";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { ServerSettingsService } from "../serverSettings.ts";
-import {
-  AuthOrchestrationReadScope,
-  AuthSettingsWriteScope,
-  EnvironmentHttpApi,
-  requiredScopesForProjectMutation,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { requiredScopesForProjectMutation } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
