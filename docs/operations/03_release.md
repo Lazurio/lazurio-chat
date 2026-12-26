@@ -1,5 +1,40 @@
 # Release Runbook
 
+For Lazurio Chat Linux releases, use [the distribution workflow](../../.github/workflows/lazurio-release.yml). The following approval checks apply to both preview and stable. The upstream instructions below do not authorize a release.
+
+## Delegated release approval
+
+This procedure requires separate authorization and verification before
+activation. Current mandates remain in force. Approval authority grants
+no dispatch rights.
+
+At decision time and before relying on approval, verify current GitHub
+Owner membership in the organization that owns this repository. Use the
+current role regardless of account type. Stop if it cannot be verified.
+Revocation invalidates unused approval.
+
+Test a single available Owner approving an independent team's release.
+Reject self-approval and stale membership. Before activation,
+read back the `lazurio-chat-release` environment. Use the reviewers
+configured there on GitHub. Technical
+approval cannot replace an Owner's decision. Allow deployments from
+the `main` branch only, `prevent_self_review: true` and
+`can_admins_bypass: false`. Require independent technical review of the
+same commit separately. GitHub accepts one reviewer, so a passing job
+alone cannot prove both decisions.
+
+For each attempt verify the repository, version, source SHA, run ID and
+attempt number against trusted records. Identify the requester, original
+actor and rerun initiator (`actor` and `triggering_actor`), including
+any accounts represented by agents. One independent Owner may decide.
+Nobody may approve their own work or a run they requested, started or
+retried, even through another account. A delegate may approve only on that
+Owner's explicit, traceable instruction for this release. Stop on unknown
+identity or changed revision. Recheck every new attempt and retain all
+other release checks.
+
+## Upstream release reference
+
 Unified release workflow: `.github/workflows/release.yml`. Beta is a product label, not a release channel—channels remain `stable` and `nightly` (plus `preview` for maintainer test builds).
 
 ## Channels and triggers
