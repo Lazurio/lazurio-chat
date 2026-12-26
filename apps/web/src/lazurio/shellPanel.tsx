@@ -69,11 +69,12 @@ export function ShellElement(props: {
   readonly screen?: string;
   readonly at?: string | undefined;
   readonly tabIndex?: number;
+  readonly "data-workspace-focus-default"?: "";
   readonly "onlazurio-navigate"?: (event: ShellNavigateEvent) => void;
   readonly "onlazurio-screen"?: (event: ShellScreenEvent) => void;
   readonly className?: string;
   readonly children?: ReactNode;
-  readonly ref?: Ref<ShellProfileElement>;
+  readonly ref?: Ref<ShellProfileElement> | undefined;
 }) {
   const { name, ...attributes } = props;
   const lang = useLocale();

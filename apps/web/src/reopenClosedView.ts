@@ -163,6 +163,9 @@ export async function reopenClosedView(
     case "linked-thread":
       panels.openLinkedThread(ref, surface);
       break;
+    case "lazurio":
+      panels.openScreen(ref, surface.screen, surface.at);
+      break;
     case "workflow-run":
       return false;
     default:

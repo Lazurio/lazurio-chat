@@ -46,7 +46,7 @@ export function subscribePanel(listener: (ready: boolean) => void) {
 /** Adds the screen to the page's shell for good. Without it the shell stands for an older one. */
 export function defineScreen() {
   if (!customElements.get("lazurio-screen"))
-    customElements.define("lazurio-screen", ScreenOfFolders);
+    customElements.define("lazurio-screen", ScreenOfPlaces);
 }
 
 const css = `
@@ -125,14 +125,15 @@ const announce = (element: HTMLElement, name: string, detail: unknown) =>
     new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable: true }),
   );
 
-/** A screen of nested folders. `at` is the path, and only the page around it changes that. */
-class ScreenOfFolders extends ShellElement {
-  static readonly observedAttributes = ["at"];
+/** A screen of nested places. `at` is the path, and only the page around it changes that. */
+class ScreenOfPlaces extends ShellElement {
+  static readonly observedAttributes = ["screen", "at"];
   attributeChangedCallback() {
     if (this.isConnected) this.draw();
   }
   content() {
     const at = this.getAttribute("at") ?? "";
+    const kind = this.getAttribute("screen") === "apps" ? "App" : "Folder";
     const open = (name: string) => {
       const button = make("button", { textContent: `Open ${name}` });
       button.addEventListener("click", () =>
@@ -143,7 +144,7 @@ class ScreenOfFolders extends ShellElement {
     const close = make("button", { textContent: "Close" });
     close.addEventListener("click", () => announce(this, "lazurio-screen", { kind: "close" }));
     return [
-      make("h1", { textContent: `Folder: ${at || "root"}` }),
+      make("h1", { textContent: `${kind}: ${at || "root"}` }),
       open("Žluté 100 % #1"),
       open("2026"),
       close,
