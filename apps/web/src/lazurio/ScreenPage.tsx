@@ -33,7 +33,13 @@ import { ShellPanel } from "./shellPanelState";
 const SHELL_WAIT_MS = 4_000;
 
 // Runs once per screen: moving inside one keeps the element and leaves the focus to it.
-const focusContent = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
+const focusContent = (element: HTMLElement | null) => {
+  if (!element) return;
+  element.tabIndex = -1;
+  element.focus({ preventScroll: true });
+  // Tab skips everything inside such an element, so it may not stay one once the focus moves on.
+  element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+};
 
 /**
  * A screen of the Platform in the main area. The shell's element draws it and says where it wants
@@ -94,7 +100,6 @@ export function ScreenContent({
       name="lazurio-screen"
       screen={screen}
       at={at}
-      tabIndex={-1}
       {...(ref ? { ref } : {})}
       className="block min-h-0 flex-1 outline-none"
       onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {

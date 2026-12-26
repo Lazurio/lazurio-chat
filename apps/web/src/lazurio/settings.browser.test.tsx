@@ -7,7 +7,7 @@ import {
   RouterProvider,
 } from "@tanstack/react-router";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -193,6 +193,20 @@ it("follows the screen to another section and opens one from its address", async
   await say({ kind: "navigate", at: "" });
   await expect.element(shown("start")).toBeVisible();
   expect(app.path()).toBe("/settings/lazurio/start");
+});
+
+it("lets Tab into the screen and out of it, and leaves the focus on the chosen section", async () => {
+  fakeShell.defineScreen();
+  await using _app = await openApp("/settings/general");
+  await section("Vault").click();
+  await expect.element(shown("vault")).toBeVisible();
+  await expect.element(section("Vault")).toHaveFocus();
+  const close = dialog.getByRole("button", { name: "Close", exact: true }).first();
+  (close.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Tab}");
+  expect(document.activeElement).toBe(screenElement());
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+  await expect.element(close).toHaveFocus();
 });
 
 it("closes on the screen's Escape and returns to the thread and its focus", async () => {
