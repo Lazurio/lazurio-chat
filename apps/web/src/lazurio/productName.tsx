@@ -1,5 +1,5 @@
 import * as gt from "gt-react";
-import { useMemo, type ComponentProps, type ReactNode } from "react";
+import { createElement, useMemo, type ComponentProps, type ReactNode } from "react";
 import { WEB_APP_BASE_NAME } from "../branding.logic";
 export * from "gt-react";
 
@@ -34,14 +34,14 @@ function nameChildren(child: ReactNode): ReactNode {
 }
 
 export function T(props: ComponentProps<typeof gt.T>) {
-  return (
-    <gt.T {...props}>
-      {gt.useLocale() === "en" ? nameChildren(props.children) : props.children}
-    </gt.T>
-  );
+  const children = gt.useLocale() === "en" ? nameChildren(props.children) : props.children;
+  return createElement(gt.T, props, children);
 }
 
-export const mSource: gt.M = ((message, values) => {
+export const mSource = ((
+  message: string | gt.Msg | null | undefined,
+  values?: Record<string, unknown>,
+) => {
   if (typeof message === "string") return upstream.has(message) ? message : name(message);
   if (message == null || upstream.has(message.$_hash)) return gt.mSource(message, values);
   return gt.mSource({ ...message, tree: nameTree(message.tree) as gt.Msg["tree"] }, values);
