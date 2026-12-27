@@ -51,8 +51,9 @@ export interface ApprovalMove {
 export type ApprovalEffect = "merge" | "auto-merge" | "advisory";
 
 export type ApprovalOutcome =
-  | { readonly kind: "approved"; readonly effect: ApprovalEffect }
-  | { readonly kind: "returned"; readonly note: string }
+  /** `headSha` is the version the person decided about. */
+  | { readonly kind: "approved"; readonly headSha: string; readonly effect: ApprovalEffect }
+  | { readonly kind: "returned"; readonly headSha: string; readonly note: string }
   | {
       readonly kind: "passed";
       readonly to: PullRequestActor;
@@ -94,6 +95,10 @@ export const isUndecided = (outcome: ApprovalOutcome | null) =>
 /** An item that could not be taken off the person is still theirs, whoever else has it too. */
 export const isWaiting = (outcome: ApprovalOutcome | null) =>
   isUndecided(outcome) || (outcome?.kind === "passed" && outcome.move.failed?.step === "unassign");
+
+/** A colleague has the item without what the person wrote to them, which exists only here. */
+export const isUnsent = (outcome: ApprovalOutcome | null) =>
+  outcome?.kind === "passed" && outcome.move.failed?.step === "message";
 
 /**
  * The list with what the person just did laid over it, newest first. A decided item keeps its row

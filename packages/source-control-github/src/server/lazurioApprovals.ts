@@ -13,6 +13,7 @@ import type { SourceControlApprovals } from "@t3tools/source-control-core/server
 import type { IssueTrackerError } from "@t3tools/source-control-core/server/IssueTracker";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as GraphQLClient from "effect/graphql/GraphQLClient";
 import type * as GraphQLClientError from "effect/graphql/GraphQLClientError";
 
@@ -139,6 +140,7 @@ export const makeApprovals = Effect.gen(function* () {
   ).pipe(Effect.provide(GitHubGraphQlClient.layer));
   const tracker = yield* GitHubIssueTracker.make;
   const api = yield* GitHubRest.GitHubRest;
+  const moving = yield* Semaphore.make(1);
 
   /**
    * Everything here runs as the personal account. The app sign-in sees only repositories the app
@@ -352,5 +354,11 @@ export const makeApprovals = Effect.gen(function* () {
     return { added, failed } satisfies ApprovalReassignResult;
   }, asPerson);
 
-  return { list, request, colleagues, reassign } satisfies SourceControlApprovals;
+  return {
+    list,
+    request,
+    colleagues,
+    // One at a time. Two open windows cannot give the issue to two people or write a message twice.
+    reassign: (input) => moving.withPermit(reassign(input)),
+  } satisfies SourceControlApprovals;
 });

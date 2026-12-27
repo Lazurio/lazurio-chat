@@ -209,6 +209,9 @@ describe("the list", () => {
       .element(page.getByRole("link", { name: "Show all on GitHub" }))
       .toHaveAttribute("href", more.url);
     expect(page.getByText("You are all done").query()).toBeNull();
+    await click("Requests");
+    await see("Nothing is waiting in this selection.");
+    expect(page.getByText("You are all done").query()).toBeNull();
   });
 
   it("leads a signed-out server to its sign-in settings and shows no count", async () => {
@@ -449,6 +452,41 @@ describe("finished work", () => {
     },
   );
 
+  it.each([
+    ["Approve", null, "approve: "],
+    ["Send back for changes", "Opravte součet.", "request-changes: "],
+  ])("does not keep a decision for a version that came after it: %s", async (name, note, write) => {
+    await using _github = await start();
+    await using _screen = await openApp(REVIEW);
+    await click(name);
+    if (note !== null) await type("Note", note);
+    await click(name);
+    const result = detail().getByRole("status");
+    await expect.element(result).toBeVisible();
+    github.detail = { ...github.detail, headSha: "sha-2", body: "Druhá verze." };
+    github.forgetDetails();
+    await userEvent.click(row(/Doprava v nabídce/));
+    await see(/A request for you/);
+    const now = Date.now.bind(Date);
+    later += 60_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now() + later);
+    await userEvent.click(row(/Počítat pouze/));
+    await see("There is a new version meanwhile. Load it and decide again.");
+    await expect.element(result).toBeVisible();
+    await click("Load the new version");
+    await see("Druhá verze.");
+    await click(name);
+    if (note !== null) await type("Note", note);
+    await click(name);
+    await vi.waitFor(() =>
+      expect(github.writes).toEqual([
+        `${write}sha-1 ${note ?? ""}`.trim(),
+        `${write}sha-2 ${note ?? ""}`.trim(),
+      ]),
+    );
+    expect(page.getByText(/There is a new version meanwhile/).query()).toBeNull();
+  });
+
   it("puts the focus on the result after a click, not into the page's header", async () => {
     await using stack = await start();
     await using screen = await openApp(REVIEW);
@@ -589,18 +627,63 @@ describe("a request", () => {
     await entry("Approvals, 3 waiting");
   });
 
-  it("keeps the chosen colleague in sight, and Enter in the search sends nothing", async () => {
+  it("offers the decision again when a move cannot be finished any more", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    github.refuse = { write: "unassign", says: "Server error" };
+    await click("Hand over");
+    await click("Jan Horák jan");
+    await click("Hand over");
+    await see("Jan Horák already has it, but it could not be taken off you.");
+    // The colleague gives it up meanwhile.
+    const me = { login: "me", name: "Me", avatarUrl: null };
+    github.request = { ...github.request, assignees: [me] };
+    await click("Try the rest again");
+    await refused("This request has changed on GitHub meanwhile. Nothing was written.");
+    await expect.element(button("Hand over")).toBeVisible();
+    expect(button("Try the rest again").query()).toBeNull();
+    await click("Hand over");
+    expect(page.getByText(/has changed on GitHub meanwhile/).query()).toBeNull();
+    expect(github.writes).toEqual(["assign: jan"]);
+  });
+
+  it.each([
+    ["Add the message again", ["message: Chybí číslo zakázky."]],
+    ["Discard the message", []],
+  ])("stays in the list until its message is dealt with: %s", async (name, written) => {
+    await using _github = await start();
+    await using screen = await openApp(REQUEST);
+    github.refuse = { write: "message", says: "Comments are locked" };
+    await click("Return to author");
+    await type("Reason", "Chybí číslo zakázky.");
+    await click("Return to author");
+    await see("Petra Malá already has it, but the message could not be added.");
+    await screen.router.navigate({ to: "/" });
+    await click("Approvals, 3 waiting");
+    await userEvent.click(row(/Doprava v nabídce.*Message not added/));
+    await says("Chybí číslo zakázky.");
+    await click(name);
+    await expect.element(row(/Doprava v nabídce.*Petra Malá has it now/)).toBeVisible();
+    expect(button(name).query()).toBeNull();
+    expect(github.writes.slice(2)).toEqual(written);
+    await screen.router.navigate({ to: "/" });
+    await click("Approvals, 3 waiting");
+    await expect.element(row(/Počítat pouze/)).toBeVisible();
+    expect(rows()).not.toContain("request/acme/web/38");
+  });
+
+  it("says who will get it wherever the search is, and Enter there sends nothing", async () => {
     await using _github = await start();
     await using _screen = await openApp(REQUEST);
     await click("Hand over");
     await click("Jan Horák jan");
     const search = page.getByRole("searchbox", { name: "Search colleagues" });
     await userEvent.fill(search, "eva");
-    await expect.element(button("Eva Tichá eva")).toBeVisible();
-    await expect.element(button("Jan Horák jan")).toHaveAttribute("aria-pressed", "true");
+    await expect.element(button("Eva Tichá eva")).toHaveAttribute("aria-pressed", "false");
+    await see("Jan Horák will take it over.");
     await userEvent.fill(search, "zzz");
     await see("There is nobody like that here.");
-    await expect.element(button("Jan Horák jan")).toBeVisible();
+    await see("Jan Horák will take it over.");
     await userEvent.click(search);
     await userEvent.keyboard("{Enter}");
     await expect.element(button("Hand over")).toBeEnabled();
@@ -608,7 +691,8 @@ describe("a request", () => {
     await userEvent.fill(search, "eva");
     await click("Eva Tichá eva");
     await expect.element(button("Eva Tichá eva")).toHaveAttribute("aria-pressed", "true");
-    expect(button("Jan Horák jan").query()).toBeNull();
+    await see("Eva Tichá will take it over.");
+    expect(page.getByText("Jan Horák will take it over.").query()).toBeNull();
   });
 
   it("says what did not get through and repeats only that", async () => {

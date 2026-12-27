@@ -226,6 +226,9 @@ export function fakeApprovals() {
       }
       const holds = (login: string) =>
         github.request.assignees.some((assignee) => assignee.login === login);
+      // As on the server: an unfinished move needs who it went to, a new one who it goes from.
+      if (!holds(resume === true || unassign === undefined ? assign : unassign))
+        return Effect.fail(new ApprovalsError({ reason: "moved" }));
       const added = resume !== true && !holds(assign);
       const steps = [
         ...(added ? [`assign: ${assign}`] : []),

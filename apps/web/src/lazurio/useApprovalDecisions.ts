@@ -38,9 +38,9 @@ export function useApprovalsFailureText() {
       case "account-changed":
         return gt`This environment is now signed in to GitHub with another account. Refresh the list and decide again.`;
       case "moved":
-        return gt`This request is closed or somebody else has it now. Nothing was written.`;
+        return gt`This request has changed on GitHub meanwhile. Nothing was written.`;
       case "unassignable":
-        return gt`GitHub did not hand the request over. Your account may not have the right to do it here, or this person cannot take requests. It stays with you.`;
+        return gt`GitHub did not change who has the request. Your account may not have the right to do it here, or this person cannot take requests.`;
       case "not-found":
         return gt`GitHub does not show this request to your account any more.`;
       case "forbidden":
@@ -59,7 +59,8 @@ const GITHUB_SAID = "GitHub returned an error: ";
 
 type Moved =
   | { readonly move: ApprovalMove; readonly problem: null }
-  | { readonly move: null; readonly problem: string };
+  /** `over` when the item is no longer where the move left it, so repeating it leads nowhere. */
+  | { readonly move: null; readonly problem: string; readonly over?: boolean };
 
 /** Everything the page writes. Each call resolves to why nothing changed, or null. */
 export function useApprovalDecisions({
@@ -110,7 +111,11 @@ export function useApprovalDecisions({
         ...(move.failed === null ? {} : { resume: true }),
       },
     });
-    if (result._tag === "Failure") return { move: null, problem: problemOf(result) };
+    if (result._tag === "Failure") {
+      const failure = squashAtomCommandFailure(result);
+      const over = isApprovalsError(failure) && failure.reason === "moved";
+      return { move: null, problem: problemOf(result), over };
+    }
     const { added, failed } = result.value;
     return {
       problem: null,
@@ -173,7 +178,12 @@ export function useApprovalDecisions({
     outcomeOf: (move: ApprovalMove) => ApprovalOutcome | null,
   ) => {
     const done = await carryOut(row, move);
-    if (done.move === null) return done.problem;
+    if (done.move === null) {
+      const { outcome } = row;
+      const unfinished = outcome !== null && "move" in outcome && outcome.move.failed !== null;
+      if (done.over && unfinished) record(row, null);
+      return done.problem;
+    }
     record(row, outcomeOf(done.move));
     return null;
   };
@@ -196,10 +206,15 @@ export function useApprovalDecisions({
 
   return {
     approve: (row: ApprovalRow, headSha: string, effect: ApprovalEffect) =>
-      review(row, headSha, { verdict: "approve", body: "" }, { kind: "approved", effect }),
+      review(row, headSha, { verdict: "approve", body: "" }, { kind: "approved", headSha, effect }),
 
     requestChanges: (row: ApprovalRow, headSha: string, note: string) =>
-      review(row, headSha, { verdict: "request-changes", body: note }, { kind: "returned", note }),
+      review(
+        row,
+        headSha,
+        { verdict: "request-changes", body: note },
+        { kind: "returned", headSha, note },
+      ),
 
     passOn: (
       row: ApprovalRow,
@@ -236,6 +251,10 @@ export function useApprovalDecisions({
       settle(row, outcome.move, (move) =>
         outcome.kind === "taken-back" && move.failed === null ? null : { ...outcome, move },
       ),
+
+    /** Whoever has the item keeps it. Only the text that did not get through is given up. */
+    discardMessage: (row: ApprovalRow, outcome: ApprovalOutcome & { readonly kind: "passed" }) =>
+      record(row, { ...outcome, move: { ...outcome.move, message: null, failed: null } }),
 
     takeBack: (row: ApprovalRow, outcome: ApprovalOutcome & { readonly kind: "passed" }) => {
       const { move, to } = outcome;

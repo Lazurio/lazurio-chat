@@ -28,7 +28,7 @@ const result = (issues: ReadonlyArray<ApprovalItem>, reviews: ReadonlyArray<Appr
     pullRequests: { items: reviews, hasMore: false, url: "https://github.com/pulls" },
   }) satisfies ApprovalsResult;
 
-const approved: ApprovalOutcome = { kind: "approved", effect: "merge" };
+const approved: ApprovalOutcome = { kind: "approved", headSha: "sha-1", effect: "merge" };
 const passed = (
   step: "unassign" | "message" | null,
   teamAsked = false,

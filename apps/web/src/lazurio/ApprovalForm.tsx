@@ -138,21 +138,6 @@ function PeoplePicker({
       !sameLogin(login, account.login) &&
       !sameLogin(login, row.item.author?.login ?? ""),
   );
-  const isChosen = ({ login }: PullRequestActor) =>
-    value !== null && sameLogin(login, value.person.login);
-  // Whoever gets the item stays in sight, also when the search has moved on to somebody else.
-  const shown: ReadonlyArray<PullRequestReviewerCandidate> =
-    value === null || people.some(isChosen)
-      ? people
-      : [
-          {
-            ...value.person,
-            id: value.person.login,
-            kind: "user",
-            isRequested: value.alreadyAsked,
-          },
-          ...people,
-        ];
   const asked = loaded.data?.candidates.filter((candidate) => candidate.isRequested) ?? [];
   const pending = (loaded.isPending && loaded.data === null) || view.searchPending;
   const failed = loaded.data === null ? loaded : view.searchError === null ? null : found;
@@ -183,9 +168,9 @@ function PeoplePicker({
         aria-busy={pending}
         className="flex max-h-56 flex-col gap-0.5 overflow-y-auto overscroll-contain"
       >
-        {shown.map((person) => {
-          const selected = isChosen(person);
+        {people.map((person) => {
           const { login, name, avatarUrl } = person;
+          const selected = value !== null && sameLogin(login, value.person.login);
           return (
             <Button
               key={person.id}
@@ -258,6 +243,7 @@ export function ApprovalForm({
   const gt = useGT();
   const headingId = useId();
   const hintId = useId();
+  const recipientId = useId();
   const form = useRef<HTMLFormElement>(null);
   const { note, sending, to } = draft;
   const say = {
@@ -367,6 +353,12 @@ export function ApprovalForm({
           {draft.problem}
         </p>
       )}
+      {/* The list above scrolls and searches on. This is who gets the item. */}
+      {kind !== "hand" || to === null ? null : (
+        <p id={recipientId} className="text-sm wrap-anywhere">
+          {gt`${{ name: personName(to.person) }} will take it over.`}
+        </p>
+      )}
       <div className="flex gap-2">
         <Button
           size="lg"
@@ -377,7 +369,13 @@ export function ApprovalForm({
         >
           {gt({ context: "close a form without sending it" })`Cancel`}
         </Button>
-        <Button size="lg" type="submit" className="flex-1" disabled={!ready || sending}>
+        <Button
+          size="lg"
+          type="submit"
+          className="flex-1"
+          aria-describedby={kind === "hand" && to !== null ? recipientId : undefined}
+          disabled={!ready || sending}
+        >
           {say.send}
         </Button>
       </div>

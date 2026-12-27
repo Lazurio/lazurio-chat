@@ -37,6 +37,7 @@ import { EMPTY_DRAFT, type ApprovalDraft } from "./ApprovalForm";
 import {
   approvalRows,
   inFilter,
+  isUnsent,
   isWaiting,
   matchesApproval,
   personName,
@@ -50,6 +51,12 @@ import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecision
 
 function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
   const gt = useGT();
+  if (isUnsent(outcome))
+    return (
+      <Badge variant="warning" size="sm">
+        <T>Message not added</T>
+      </Badge>
+    );
   const label = (() => {
     switch (outcome.kind) {
       case "approved":
@@ -241,7 +248,9 @@ function ApprovalList({
         <p role="status" className="px-3 text-sm text-muted-foreground">
           <T>No match. Try another title or name.</T>
         </p>
-      ) : !upToDate || moreRequests || moreReviews ? null : rows.length > 0 ? (
+      ) : !upToDate || moreRequests || moreReviews ? null : rows.length > 0 ||
+        data.issues.hasMore ||
+        data.pullRequests.hasMore ? (
         <p className="px-3 text-sm text-muted-foreground">
           <T>Nothing is waiting in this selection.</T>
         </p>

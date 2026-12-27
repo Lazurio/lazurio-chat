@@ -13,6 +13,7 @@ import { usePrimaryEnvironmentId } from "~/state/environments";
 import { useEnvironmentQuery } from "~/state/query";
 import {
   approvalRows,
+  isUnsent,
   isWaiting,
   type ApprovalRecord,
   type ApprovalRecords,
@@ -56,13 +57,18 @@ export function recordApproval(key: string, record: Omit<ApprovalRecord, "at" | 
   appAtomRegistry.set(approvalRecordsAtom, next);
 }
 
-/** Decided rows stay only while the person can see them. */
+/** Decided rows stay only while the person can see them, or until what they wrote is sent. */
 export function leaveApprovals() {
   const records = appAtomRegistry.get(approvalRecordsAtom);
   if (records.size === 0) return;
   appAtomRegistry.set(
     approvalRecordsAtom,
-    new Map([...records].map(([key, record]) => [key, { ...record, left: true }])),
+    new Map(
+      [...records].map(([key, record]) => [
+        key,
+        isUnsent(record.outcome) ? record : { ...record, left: true },
+      ]),
+    ),
   );
 }
 

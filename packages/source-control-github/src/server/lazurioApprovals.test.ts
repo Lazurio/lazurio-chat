@@ -661,6 +661,37 @@ describe("GitHub approval requests", () => {
     });
   });
 
+  it.effect("hands the request to one person when two windows send it to two", () => {
+    const { run, github } = issueHarness();
+    return Effect.gen(function* () {
+      const handedOver = yield* run((approvals) =>
+        Effect.forEach(
+          ["colleague", "other"],
+          (assign) => Effect.result(approvals.reassign({ ...handOver, assign, message: "Yours." })),
+          { concurrency: "unbounded" },
+        ),
+      );
+      expect(handedOver).toMatchObject([
+        { _tag: "Success", success: { added: true, failed: null } },
+        { _tag: "Failure", failure: { reason: "moved" } },
+      ]);
+      expect(github.assignees).toEqual(["colleague"]);
+      expect(github.comments).toHaveLength(1);
+    });
+  });
+
+  it.effect("writes a missing message once when two windows send it", () => {
+    const { run, github } = issueHarness({ assignees: ["colleague"] });
+    return Effect.gen(function* () {
+      yield* run((approvals) => {
+        const { unassign: _, ...rest } = handOver;
+        const resumed = approvals.reassign({ ...rest, message: "Yours.", resume: true });
+        return Effect.all([resumed, resumed], { concurrency: "unbounded" });
+      });
+      expect(github.comments).toEqual([{ author: "me", body: "Yours." }]);
+    });
+  });
+
   it.effect("takes nothing from a colleague who passed the request on", () => {
     const { run, github } = issueHarness({ assignees: ["other"] });
     return Effect.gen(function* () {

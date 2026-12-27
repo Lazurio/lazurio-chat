@@ -35,8 +35,14 @@ import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
 import { ApprovalForm, type ApprovalDraft, type ApprovalFormKind } from "./ApprovalForm";
-import { isUndecided, personName, type ApprovalEffect, type ApprovalRow } from "./approvals.logic";
-import { approvalRequestQuery } from "./approvalsState";
+import {
+  isUndecided,
+  isUnsent,
+  personName,
+  type ApprovalEffect,
+  type ApprovalRow,
+} from "./approvals.logic";
+import { approvalRequestQuery, recordApproval } from "./approvalsState";
 import { useApprovalTime } from "./approvalTime";
 import {
   isApprovalsError,
@@ -179,11 +185,13 @@ function Outcome({
   row,
   draft,
   onFinish,
+  onDiscard,
   onTakeBack,
 }: {
   row: ApprovalRow;
   draft: ApprovalDraft;
   onFinish: () => void;
+  onDiscard: () => void;
   onTakeBack: () => void;
 }) {
   const gt = useGT();
@@ -265,6 +273,11 @@ function Outcome({
               {failed.step === "message" ? gt`Add the message again` : gt`Try the rest again`}
             </Button>
           )}
+          {isUnsent(outcome) ? (
+            <Button size="sm" variant="outline" onClick={onDiscard} disabled={draft.sending}>
+              <T>Discard the message</T>
+            </Button>
+          ) : null}
           {outcome.kind === "passed" ? (
             <Button size="sm" variant="outline" onClick={onTakeBack} disabled={draft.sending}>
               <T>Take back</T>
@@ -313,8 +326,13 @@ function DetailBody({
   const open = isUndecided(outcome);
   const form = open && draft.form !== null && allowed.includes(draft.form) ? draft.form : null;
 
+  // Only the reason is left of a hand-over that cannot be finished any more. A newer version of
+  // the work says so itself below, and leaves `blocked` empty.
+  const leftover = outcome === null && form === null && blocked !== null ? draft.problem : null;
+
   // What had the focus went away with the step before, such as the button that sent the decision.
-  const step = `${outcome?.kind} ${form}`;
+  const failedStep = outcome !== null && "move" in outcome ? outcome.move.failed?.step : undefined;
+  const step = `${outcome?.kind} ${failedStep} ${form}`;
   const shownStep = useRef(step);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the DOM focus once the next step is on screen, before T3 Code looks for another place for it
   useLayoutEffect(() => {
@@ -406,11 +424,15 @@ function DetailBody({
               if (outcome !== null && "move" in outcome)
                 void write(() => decisions.finish(row, outcome));
             }}
+            onDiscard={() => {
+              if (outcome?.kind === "passed") decisions.discardMessage(row, outcome);
+            }}
             onTakeBack={() => {
               if (outcome?.kind === "passed") void write(() => decisions.takeBack(row, outcome));
             }}
           />
         </div>
+        {leftover === null ? null : <Notice>{leftover}</Notice>}
         {body === null ? null : body.trim() === "" ? (
           <p className="text-sm text-muted-foreground">
             <T>There is no description.</T>
@@ -628,14 +650,16 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   ) {
     setShown(latest);
   }
-  // So may the time the person spent on another item, with the form for this one left open.
+  // So may the time the person spent on another item, after a decision or with its form left open.
   const { draft } = props;
-  const opened = draft.form === null ? null : draft.headSha;
+  const { outcome } = row;
+  const decided = outcome !== null && "headSha" in outcome ? outcome.headSha : null;
+  const about = decided ?? (draft.form === null ? null : draft.headSha);
   const newer =
     latest !== null &&
     shown !== null &&
-    (latest.headSha !== shown.headSha || (opened !== null && opened !== shown.headSha)) &&
-    isUndecided(row.outcome);
+    (latest.headSha !== shown.headSha || (about !== null && about !== shown.headSha)) &&
+    outcome?.kind !== "passed";
   const checksQuery = useEnvironmentQuery(
     shown === null ? null : pullRequestEnvironment.checks({ environmentId, input: reference }),
   );
@@ -786,12 +810,19 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
                   size="sm"
                   disabled={askedAt !== null}
                   onClick={() => {
-                    // An approval belongs to the version it was opened for. A written note stays.
+                    // An approval belongs to its version, made or only opened. A written note stays.
                     onDraft({
                       problem: null,
                       headSha: latest.headSha ?? null,
                       ...(draft.form === "approve" ? { form: null } : {}),
                     });
+                    if (decided !== null)
+                      recordApproval(row.key, {
+                        account: account.id,
+                        kind: row.kind,
+                        item,
+                        outcome: null,
+                      });
                     setAskedAt(Date.now());
                     void readAgain();
                   }}
