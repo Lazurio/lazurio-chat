@@ -57,7 +57,9 @@ const SCREEN_COLORS = {
 type ShellNavigateEvent = CustomEvent<{ readonly href: string }>;
 /** What a screen of the Platform asks of the page around it. */
 export type ShellScreenEvent = CustomEvent<
-  { readonly kind: "navigate"; readonly at: string } | { readonly kind: "close" }
+  | { readonly kind: "navigate"; readonly at: string }
+  | { readonly kind: "compose"; readonly text: string }
+  | { readonly kind: "close" }
 >;
 
 // The shell decides what each element offers and where it leads. Chat only places it.
@@ -68,6 +70,8 @@ export function ShellElement(props: {
   readonly current?: string | undefined;
   readonly screen?: string;
   readonly at?: string | undefined;
+  /** Chat takes a message that the screen prepares. */
+  readonly compose?: boolean;
   readonly "onlazurio-navigate"?: (event: ShellNavigateEvent) => void;
   readonly "onlazurio-screen"?: (event: ShellScreenEvent) => void;
   readonly className?: string;
