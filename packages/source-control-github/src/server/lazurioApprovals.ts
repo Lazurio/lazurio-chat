@@ -12,7 +12,6 @@ import {
 import type { SourceControlApprovals } from "@t3tools/source-control-core/server/driver";
 import type { IssueTrackerError } from "@t3tools/source-control-core/server/IssueTracker";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as GraphQLClient from "effect/graphql/GraphQLClient";
 import type * as GraphQLClientError from "effect/graphql/GraphQLClientError";
@@ -21,7 +20,6 @@ import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import * as GitHubIssueTracker from "./GitHubIssueTracker.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
 import * as GitHubRest from "./GitHubRest.ts";
-import { decodeIssueMetadataJson } from "./gitHubIssueJson.ts";
 import { LazurioApprovalsGraphQLGroup, type Approvals } from "./lazurioApprovals.graphql.ts";
 
 const HOST = "github.com";
@@ -124,6 +122,12 @@ const issueError = (error: IssueTrackerError): ApprovalsError =>
         ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }),
         cause: error,
       });
+
+const decodeAssignees = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({ assignees: Schema.Array(Schema.Struct({ login: Schema.String })) }),
+  ),
+);
 
 const sameLogin = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
@@ -278,11 +282,10 @@ export const makeApprovals = Effect.gen(function* () {
         body: { assignees: [login] },
       })
       .pipe(Effect.mapError(toApprovalsError));
-    const answer = decodeIssueMetadataJson(response.body);
-    if (Result.isFailure(answer)) {
-      return yield* new ApprovalsError({ reason: "failed", cause: answer.failure });
-    }
-    if (answer.success.assignees.includes(login.toLowerCase()) !== assigned) {
+    const { assignees } = yield* decodeAssignees(response.body).pipe(
+      Effect.mapError((cause) => new ApprovalsError({ reason: "failed", cause })),
+    );
+    if (assignees.some((assignee) => sameLogin(assignee.login, login)) !== assigned) {
       return yield* new ApprovalsError({ reason: assigned ? "unassignable" : "forbidden" });
     }
   });

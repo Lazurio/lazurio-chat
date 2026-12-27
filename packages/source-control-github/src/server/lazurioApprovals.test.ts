@@ -174,7 +174,7 @@ interface IssueOptions {
 }
 
 const issueAnswer = (assignees: ReadonlyArray<string>) =>
-  json({ labels: [], assignees: assignees.map((login) => ({ login })) });
+  json({ assignees: assignees.map((login) => ({ login })) });
 
 interface FakeIssue {
   assignees: string[];
