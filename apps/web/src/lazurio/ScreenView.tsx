@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { UnplugIcon } from "lucide-react";
@@ -16,7 +17,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { toastManager } from "~/components/ui/toast";
 import { useDelayedStatus } from "~/hooks/useDelayedStatus";
 import { dispatchSnapShotComposerFocus } from "~/lib/desktopSnapShot";
-import { openMessage } from "./compose";
+import { folderProjectAtom, openMessage } from "./compose";
 import { shellDrawsScreens } from "./screens";
 import { ShellElement, ShellTools, type ShellScreenEvent } from "./shellPanel";
 import { ShellPanel } from "./shellPanelState";
@@ -40,10 +41,12 @@ export function ScreenView({
 }) {
   const gt = useGT();
   const router = useRouter();
+  const folder = useAtomValue(folderProjectAtom);
   const compose = async (text: string, element: EventTarget | null) => {
-    if (!(await openMessage(router, text)))
+    const opened = folder && (await openMessage(router, folder, text));
+    if (opened === false)
       toastManager.add({ type: "error", title: gt`T3 Code could not open a new thread.` });
-    else if (element instanceof HTMLElement && element.isConnected) {
+    else if (opened && element instanceof HTMLElement && element.isConnected) {
       // The message went to the empty thread beside the screen. A sheet would cover it, and the
       // focus is still in the frame. A phone would open its keyboard over the message.
       closeDialogAround(element);
@@ -58,7 +61,7 @@ export function ScreenView({
       name="lazurio-screen"
       screen={screen}
       at={at}
-      compose
+      compose={folder !== null}
       {...(ref ? { ref } : {})}
       className="block min-h-0 flex-1 outline-none"
       onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {

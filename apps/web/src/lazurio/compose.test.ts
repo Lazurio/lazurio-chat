@@ -1,75 +1,52 @@
-import type { Project } from "~/types";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { DEFAULT_CLIENT_SETTINGS, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
-import { Atom } from "effect/reactivity";
+import { AtomRegistry } from "effect/reactivity";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import * as storage from "~/hooks/useLocalStorage";
 import * as settings from "~/hooks/useSettings";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
 import * as entities from "~/state/entities";
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
-import * as projectsState from "~/state/projects";
-import { environmentServerConfigsAtom } from "~/state/server";
-import { openMessage } from "./compose";
+import { environmentProjects } from "~/state/projects";
+import { primaryServerConfigAtom } from "~/state/server";
+import type { Project } from "~/types";
+import { folderProjectAtom, openMessage } from "./compose";
 
 const HERE = EnvironmentId.make("here");
 const FOLDER = "/home/ada/Lazurio";
-const SCRATCH = "/home/ada/scratch";
+const REF = scopeProjectRef(HERE, ProjectId.make("folder"));
 
-const project = (id: string, workspaceRoot = `/projects/${id}`): Project => ({
+const project = (id: string, change: Partial<Project> = {}): Project => ({
   id: ProjectId.make(id),
   environmentId: HERE,
   title: id,
-  workspaceRoot,
+  workspaceRoot: FOLDER,
   repositoryIdentity: null,
   defaultModelSelection: null,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
   scripts: [],
+  ...change,
 });
 
-/** The app on `projects`, with the address of whatever it opened. */
-function world(input: {
-  readonly projects: ReadonlyArray<Project>;
-  readonly folder?: string;
-  readonly lastUsed?: string;
-}) {
+/** Chat with the Folder's project, and the drafts that it opened. */
+function chat() {
   const stack = new DisposableStack();
-  const spy = <T extends Disposable>(value: T) => stack.use(value);
-  spy(vi.spyOn(settings, "getClientSettings")).mockReturnValue(DEFAULT_CLIENT_SETTINGS);
-  spy(vi.spyOn(entities, "readProjects")).mockReturnValue(input.projects as never);
-  spy(vi.spyOn(storage, "getLocalStorageItem")).mockReturnValue(input.lastUsed ?? null);
-  spy(vi.spyOn(projectsState, "defaultProjectFallbackReadyAtom")).mockReturnValue(Atom.make(true));
-  const get = appAtomRegistry.get.bind(appAtomRegistry);
-  spy(vi.spyOn(appAtomRegistry, "get")).mockImplementation(((atom: never) => {
-    if (atom === primaryEnvironmentIdAtom) return HERE;
-    if (atom === environmentServerConfigsAtom)
-      return new Map([
-        [
-          HERE,
-          { lazurioManagedFolder: input.folder, scratchWorkspaceRoot: SCRATCH, providers: [] },
-        ],
-      ]);
-    return get(atom);
-  }) as never);
+  stack.use(vi.spyOn(settings, "getClientSettings")).mockReturnValue(DEFAULT_CLIENT_SETTINGS);
+  stack.use(vi.spyOn(entities, "readProjects")).mockReturnValue([project("folder")] as never);
   const opened: string[] = [];
   const state = { matches: [{ params: {} as Record<string, string> }], location: { state: {} } };
-  const router = {
-    state,
-    navigate: async ({ params }: { params: { draftId: string } }) => {
-      opened.push(params.draftId);
-      state.matches = [{ params }];
-    },
-  } as unknown as AnyRouter;
+  const navigate = vi.fn(async ({ params }: { params: { draftId: string } }) => {
+    opened.push(params.draftId);
+    state.matches = [{ params }];
+  });
   const drafts = () => useComposerDraftStore.getState();
   return {
-    router,
+    open: (text: string) => openMessage({ state, navigate } as unknown as AnyRouter, REF, text),
     opened,
-    leave: () => void (state.matches = [{ params: {} }]),
+    navigate,
     text: (id: string | undefined) => drafts().getComposerDraft(DraftId.make(id!))?.prompt,
-    project: (id: string | undefined) => drafts().getDraftSession(DraftId.make(id!))?.projectId,
     write: (id: string | undefined, text: string) => drafts().setPrompt(DraftId.make(id!), text),
     [Symbol.dispose]: () => stack.dispose(),
   };
@@ -77,68 +54,53 @@ function world(input: {
 
 beforeEach(() => useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true));
 
-it("puts the message in a new thread of the Folder, whatever was used last", async () => {
-  using app = world({
-    projects: [project("other"), project("folder", FOLDER)],
-    folder: FOLDER,
-    lastUsed: "here:other",
-  });
-  expect(await openMessage(app.router, "Folder:\n\tas written")).toBe(true);
+it("takes a message only in the project of this Environment's Folder", () => {
+  const folderProject = (projects: ReadonlyArray<Project>, config: object | null) =>
+    AtomRegistry.make({
+      initialValues: [
+        [primaryEnvironmentIdAtom, HERE],
+        [primaryServerConfigAtom, config],
+        [environmentProjects.projectsAtom, projects],
+      ],
+    }).get(folderProjectAtom);
+  const others = [
+    project("other", { workspaceRoot: "/projects/other" }),
+    project("away", { environmentId: EnvironmentId.make("away") }),
+    project("archived", { archivedAt: "2026-01-02T00:00:00.000Z" }),
+  ];
+  const folder = { lazurioManagedFolder: FOLDER };
+  expect(folderProject([...others, project("folder")], folder)).toEqual(REF);
+  expect(folderProject(others, folder)).toBeNull();
+  expect(folderProject([project("folder")], {})).toBeNull();
+  expect(folderProject([project("folder")], null)).toBeNull();
+});
+
+it("puts the message in a new thread as it is written", async () => {
+  using app = chat();
+  expect(await app.open("Folder:\n\tas written")).toBe(true);
   expect(app.opened).toHaveLength(1);
   expect(app.text(app.opened[0])).toBe("Folder:\n\tas written");
-  expect(app.project(app.opened[0])).toBe("folder");
 });
 
 it("never overwrites what the person wrote in a new thread", async () => {
-  using app = world({ projects: [project("one")] });
-  await openMessage(app.router, "First message");
+  using app = chat();
+  await app.open("First message");
   app.write(app.opened[0], "My own words");
-  await openMessage(app.router, "Second message");
+  await app.open("Second message");
   expect(app.opened[1]).not.toBe(app.opened[0]);
   expect(app.text(app.opened[0])).toBe("My own words");
   expect(app.text(app.opened[1])).toBe("Second message");
 });
 
-it("opens one thread for a double click and for the same message again", async () => {
-  using app = world({ projects: [project("one")] });
-  await Promise.all([openMessage(app.router, "Once"), openMessage(app.router, "Once")]);
+it("opens one thread for a double click", async () => {
+  using app = chat();
+  expect(await Promise.all([app.open("Once"), app.open("Once")])).toEqual([true, null]);
   expect(app.opened).toHaveLength(1);
-  app.leave();
-  await openMessage(app.router, "Once");
-  expect(new Set(app.opened).size).toBe(1);
-  // Changed by the person, it is theirs. The same message then starts anew.
-  app.write(app.opened[0], "Once more");
-  app.leave();
-  await openMessage(app.router, "Once");
-  expect(new Set(app.opened).size).toBe(2);
-  expect(app.text(app.opened[0])).toBe("Once more");
 });
 
-it("starts without a Folder where a new thread would, but never without a project", async () => {
-  const scratch = project("scratch", SCRATCH);
-  {
-    using app = world({
-      projects: [scratch, project("one"), project("two")],
-      lastUsed: "here:two",
-    });
-    await openMessage(app.router, "Last used");
-    expect(app.project(app.opened[0])).toBe("two");
-  }
-  {
-    using app = world({ projects: [scratch, project("one")], lastUsed: "here:scratch" });
-    await openMessage(app.router, "Not in scratch");
-    expect(app.project(app.opened[0])).toBe("one");
-  }
-});
-
-it("says that it opened nothing where no project can take the message", async () => {
-  const archived = { ...project("folder", FOLDER), archivedAt: "2026-01-02T00:00:00.000Z" };
-  for (const input of [
-    { projects: [project("scratch", SCRATCH)] },
-    { projects: [project("other"), archived as Project], folder: FOLDER },
-  ]) {
-    using app = world(input);
-    expect(await openMessage(app.router, "Nowhere")).toBe(false);
-    expect(app.opened).toEqual([]);
-  }
+it("says that no thread opened, and takes the next message", async () => {
+  using app = chat();
+  app.navigate.mockRejectedValueOnce(new Error("The page did not load."));
+  expect(await app.open("Not yet")).toBe(false);
+  expect(await app.open("Now")).toBe(true);
 });

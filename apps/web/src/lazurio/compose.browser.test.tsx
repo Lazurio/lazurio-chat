@@ -1,3 +1,4 @@
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
   createMemoryHistory,
@@ -15,45 +16,45 @@ import "~/index.css";
 import { RightPanelSheet } from "~/components/RightPanelSheet";
 import { ToastProvider } from "~/components/ui/toast";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { appAtomRegistry, AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { environmentProjects } from "~/state/projects";
 import * as fakeShell from "../../test/fakeShell";
 import { render } from "../../test/render";
+import { folderProjectAtom } from "./compose";
 import { ScreenView } from "./ScreenView";
 import { ShellPanelHost } from "./ShellPanelHost";
 
-const PROJECT = {
-  id: ProjectId.make("project"),
-  environmentId: EnvironmentId.make("environment"),
-  title: "Project",
-  workspaceRoot: "/project",
-};
+const FOLDER = scopeProjectRef(EnvironmentId.make("environment"), ProjectId.make("folder"));
 const PLACE = "/screen?at=new%2Fexample%2Fdescribe";
 const loadFakeShell = async (): Promise<unknown> => ({ subscribePanel: fakeShell.subscribePanel });
 
 /** A screen on its page, or in the sheet of a phone, beside the page of a new thread. */
 async function openScreen({
-  projects,
+  folder = FOLDER,
   sheet,
 }: {
-  readonly projects: ReadonlyArray<typeof PROJECT>;
+  readonly folder?: typeof FOLDER | null;
   readonly sheet?: () => void;
-}) {
+} = {}) {
   const get = appAtomRegistry.get.bind(appAtomRegistry);
-  const registry = vi
-    .spyOn(appAtomRegistry, "get")
-    .mockImplementation(((atom: never) =>
-      atom === environmentProjects.projectsAtom ? projects : get(atom)) as never);
+  const registry = vi.spyOn(appAtomRegistry, "get").mockImplementation(((atom: never) => {
+    if (atom === folderProjectAtom) return folder;
+    if (atom === environmentProjects.projectsAtom)
+      return [{ id: FOLDER.projectId, environmentId: FOLDER.environmentId, title: "Folder" }];
+    return get(atom);
+  }) as never);
   useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
   fakeShell.defineScreen();
   fakeShell.resetShell();
   const root = createRootRoute({
     component: () => (
-      <ToastProvider timeout={0}>
-        <ShellPanelHost load={loadFakeShell}>
-          <Outlet />
-        </ShellPanelHost>
-      </ToastProvider>
+      <AppAtomRegistryProvider>
+        <ToastProvider timeout={0}>
+          <ShellPanelHost load={loadFakeShell}>
+            <Outlet />
+          </ShellPanelHost>
+        </ToastProvider>
+      </AppAtomRegistryProvider>
     ),
   });
   const Screen = () => {
@@ -105,7 +106,7 @@ const compose = page.getByRole("button", { name: "Compose", exact: true });
 const message = page.getByRole("textbox", { name: "Message" });
 
 it("opens the screen's message in one new thread, and Back returns to its place", async () => {
-  await using app = await openScreen({ projects: [PROJECT] });
+  await using app = await openScreen();
   await compose.dblClick();
   await expect.element(message).toHaveValue(fakeShell.PREPARED);
   expect(app.router.state.location.state.__TSR_index).toBe(1);
@@ -117,9 +118,16 @@ it("opens the screen's message in one new thread, and Back returns to its place"
 
 it("stays on the screen and says so where no thread can take the message", async () => {
   const onClose = vi.fn();
-  await using app = await openScreen({ projects: [], sheet: onClose });
+  await using app = await openScreen({ sheet: onClose });
+  vi.spyOn(app.router, "navigate").mockRejectedValue(new Error("The page did not load."));
   await compose.click();
   await expect.element(page.getByText("T3 Code could not open a new thread.")).toBeVisible();
   expect(onClose).not.toHaveBeenCalled();
   expect(app.router.state.location.href).toBe(PLACE);
+});
+
+it("offers the screen no message where Chat keeps no Folder", async () => {
+  await using _app = await openScreen({ folder: null });
+  await expect.element(page.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect.element(compose).not.toBeInTheDocument();
 });
