@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makeCodexCliAuth } from "./CodexCliAuth.ts";
 
@@ -139,6 +140,37 @@ it.live.each([
       assert.isFalse(isAlive(pid));
       assert.strictEqual(h.changed(), 0);
     }).pipe(Effect.scoped, provide),
+);
+
+it.effect("keeps the existing deadline for API keys and local browser callbacks", () =>
+  Effect.gen(function* () {
+    for (const [method, mode] of [
+      ["apiKey", "client"],
+      ["chatgpt", "server"],
+    ] as const) {
+      const h = yield* makeHarness("hang");
+      const state = yield* h.controller.start("owner", undefined, method, undefined, mode);
+      assert.equal(Date.parse(state.expiresAt!), 300_000);
+      yield* h.controller.cancel("owner", state.flowId!);
+    }
+  }).pipe(Effect.scoped, provide),
+);
+
+it.effect("expires a Codex device code at fifteen minutes and accepts a fresh attempt", () =>
+  Effect.gen(function* () {
+    const h = yield* makeHarness("hang");
+    const start = h.controller.start("owner", undefined, "chatgpt", undefined, "client");
+    const first = yield* start;
+    assert.equal(Date.parse(first.expiresAt!), 900_000);
+    yield* h.phase("waiting");
+    yield* TestClock.adjust("14 minutes");
+    assert.equal((yield* start).flowId, first.flowId);
+    yield* TestClock.adjust("1 minute");
+    assert.equal((yield* h.phase("failed")).message, "Sign-in expired. Start again.");
+    const retry = yield* start;
+    assert.notEqual(retry.flowId, first.flowId);
+    yield* h.controller.cancel("owner", retry.flowId!);
+  }).pipe(Effect.scoped, provide),
 );
 
 it.live("explains how to enable device code sign-in when ChatGPT refuses it", () =>
