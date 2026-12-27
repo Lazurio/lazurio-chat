@@ -1,8 +1,8 @@
 import { msg } from "gt-react";
 import {
   BoxIcon,
+  LanguagesIcon,
   LockIcon,
-  MessagesSquareIcon,
   MonitorIcon,
   PaletteIcon,
   UserRoundIcon,
@@ -21,6 +21,9 @@ import { ShellPanel } from "./shellPanelState";
 /** One route shows every section. T3's type names its static routes only. */
 const sectionPath = (section: string) => `/settings/lazurio/${section}` as SettingsPath;
 
+/** Where the shell's own link to the Settings of the Environment leads in Chat. */
+export const ENVIRONMENT_SETTINGS = sectionPath("environment");
+
 const SECTIONS: ReadonlyArray<{
   /** The place the Platform's `settings` screen knows the section by. */
   readonly at: string;
@@ -35,9 +38,10 @@ const SECTIONS: ReadonlyArray<{
     searchTerms: msg("setup first steps onboarding"),
   },
   {
+    // Not the two bubbles of T3's own "Threads" beside it: a phone shows only the icons.
     at: "agents",
     label: msg("Agent communication"),
-    Icon: MessagesSquareIcon,
+    Icon: LanguagesIcon,
     searchTerms: msg("language tone detail coordination own instructions"),
   },
   {
