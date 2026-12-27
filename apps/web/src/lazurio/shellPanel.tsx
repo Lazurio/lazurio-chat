@@ -28,6 +28,8 @@ import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
+import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
+import { ENVIRONMENT_SETTINGS } from "./settings";
 import { closeShellMore } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
 
@@ -46,14 +48,36 @@ const SHELL_COLORS = {
   "--lazurio-raised": "var(--popover)",
   "--lazurio-focus": "var(--ring)",
 } as CSSProperties;
+// A screen fills the main area, so it paints that area's background.
+const SCREEN_COLORS = {
+  ...SHELL_COLORS,
+  "--lazurio-surface": "var(--background)",
+} as CSSProperties;
+
+/** A link of the shell to an address of the page's own origin, before the browser follows it. */
+type ShellNavigateEvent = CustomEvent<{ readonly href: string }>;
+/** What a screen of the Platform asks of the page around it. */
+export type ShellScreenEvent = CustomEvent<
+  | { readonly kind: "navigate"; readonly at: string }
+  | { readonly kind: "compose"; readonly text: string }
+  | { readonly kind: "close" }
+>;
 
 // The shell decides what each element offers and where it leads. Chat only places it.
-function ShellElement(props: {
-  readonly name: "lazurio-tools" | "lazurio-profile" | "lazurio-environment";
+export function ShellElement(props: {
+  readonly name: "lazurio-tools" | "lazurio-profile" | "lazurio-environment" | "lazurio-screen";
   readonly layout?: "rows" | "tiles" | "row" | "icon" | "none";
+  readonly screens?: string | undefined;
+  readonly current?: string | undefined;
+  readonly screen?: string;
+  readonly at?: string | undefined;
+  /** Chat takes a message that the screen prepares. */
+  readonly compose?: boolean;
+  readonly "onlazurio-navigate"?: (event: ShellNavigateEvent) => void;
+  readonly "onlazurio-screen"?: (event: ShellScreenEvent) => void;
   readonly className?: string;
   readonly children?: ReactNode;
-  readonly ref?: Ref<ShellProfileElement>;
+  readonly ref?: Ref<ShellProfileElement> | undefined;
 }) {
   const { name, ...attributes } = props;
   const lang = useLocale();
@@ -62,8 +86,36 @@ function ShellElement(props: {
     ...attributes,
     key: use(ShellPanel),
     lang,
-    style: SHELL_COLORS,
+    style: name === "lazurio-screen" ? SCREEN_COLORS : SHELL_COLORS,
   });
+}
+
+/** The shell's tools. Those that Chat can show itself lead to Chat's own addresses. */
+export function ShellTools({
+  layout,
+  className,
+}: {
+  readonly layout: "rows" | "tiles";
+  readonly className?: string;
+}) {
+  const router = useRouter();
+  const current = useLocation({ select: ({ pathname }) => screenAt(pathname) });
+  const screens = hostedScreens();
+  return (
+    <ShellElement
+      name="lazurio-tools"
+      layout={layout}
+      className={cn("block", className)}
+      screens={screens}
+      current={screens && current}
+      onlazurio-navigate={(event) => {
+        const screen = screenAt(event.detail.href);
+        if (screen === undefined) return;
+        event.preventDefault();
+        void router.navigate({ to: "/lazurio/$screen", params: { screen } });
+      }}
+    />
+  );
 }
 
 function useShellPhone() {
@@ -95,6 +147,8 @@ function useDestinations() {
   const { more } = useShellPhone();
   const navigateToMainApp = useNavigateToMainApp();
   const utilityPage = useLocation({ select: ({ pathname }) => isSidebarUtilityPage(pathname) });
+  // The tools under More lead to the screens.
+  const screenPage = useLocation({ select: ({ pathname }) => screenAt(pathname) !== undefined });
   return [
     {
       label: gt`Home`,
@@ -108,7 +162,7 @@ function useDestinations() {
     {
       label: gt`More`,
       Icon: LayoutGridIcon,
-      current: more,
+      current: more || screenPage,
       open: () => {
         if (more || panel === null) return;
         // An entry of its own, so Back closes it and returning from an app finds it again.
@@ -128,11 +182,7 @@ function useDestinations() {
 export function ShellNavigation() {
   const { isMobile } = useSidebarMobile();
   if (use(ShellPanel) === null) return null;
-  return isMobile ? (
-    <DrawerDestinations />
-  ) : (
-    <ShellElement name="lazurio-tools" layout="rows" className="mb-2 block" />
-  );
+  return isMobile ? <DrawerDestinations /> : <ShellTools layout="rows" className="mb-2" />;
 }
 
 function DrawerDestinations() {
@@ -158,15 +208,41 @@ function DrawerDestinations() {
   );
 }
 
-/** The account in the sidebar's footer. */
-export function ShellProfile() {
-  const { isMobile } = useSidebarMobile();
-  if (use(ShellPanel) === null) return null;
+/** The person's menu. The Settings of the Environment in it are a section of Chat's own. */
+function ShellAccount({
+  onLeave,
+  ...props
+}: {
+  readonly layout: "row" | "icon" | "none";
+  readonly className?: string;
+  readonly ref?: Ref<ShellProfileElement>;
+  readonly onLeave?: () => void;
+}) {
+  const router = useRouter();
   return (
     <ShellElement
+      {...props}
       name="lazurio-profile"
+      screens={shellDrawsScreens() ? JSON.stringify({ settings: ENVIRONMENT_SETTINGS }) : undefined}
+      onlazurio-navigate={(event) => {
+        if (event.detail.href !== ENVIRONMENT_SETTINGS) return;
+        event.preventDefault();
+        onLeave?.();
+        void router.navigate({ to: ENVIRONMENT_SETTINGS });
+      }}
+    />
+  );
+}
+
+/** The account in the sidebar's footer. */
+export function ShellProfile() {
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  if (use(ShellPanel) === null) return null;
+  return (
+    <ShellAccount
       layout={isMobile ? "icon" : "row"}
       className={isMobile ? "block shrink-0" : "block w-full"}
+      onLeave={() => setOpenMobile(false)}
     />
   );
 }
@@ -225,13 +301,9 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
               profile={profile}
               className="col-start-2 max-w-full justify-self-center"
             />
-            <ShellElement name="lazurio-profile" layout="icon" className="block" ref={profile} />
+            <ShellAccount layout="icon" className="block" ref={profile} />
           </div>
-          <ShellElement
-            name="lazurio-tools"
-            layout="tiles"
-            className="block min-h-0 flex-1 overflow-y-auto p-4"
-          />
+          <ShellTools layout="tiles" className="min-h-0 flex-1 overflow-y-auto p-4" />
         </section>
       ) : null}
       {keyboardOpen ? null : (
@@ -302,7 +374,7 @@ export function ShellPhoneHeader({
           </MenuItem>
         </MenuPopup>
       </Menu>
-      <ShellElement name="lazurio-profile" layout="none" ref={profile} />
+      <ShellAccount layout="none" ref={profile} />
     </>
   );
 }

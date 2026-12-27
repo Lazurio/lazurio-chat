@@ -43,6 +43,12 @@ export function subscribePanel(listener: (ready: boolean) => void) {
   return () => void listeners.delete(listener);
 }
 
+/** Adds the screen to the page's shell for good. Without it the shell stands for an older one. */
+export function defineScreen() {
+  if (!customElements.get("lazurio-screen"))
+    customElements.define("lazurio-screen", ScreenOfPlaces);
+}
+
 const css = `
   :host { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--lazurio-ink); }
   a, button { box-sizing: border-box; font: inherit; color: inherit; text-decoration: none;
@@ -93,14 +99,72 @@ abstract class ShellElement extends HTMLElement {
 }
 
 class Tools extends ShellElement {
+  static readonly observedAttributes = ["screens", "current"];
+  attributeChangedCallback() {
+    if (this.isConnected) this.draw();
+  }
   content() {
     const className = this.getAttribute("layout") ?? "rows";
-    const links = state.tools.map(([textContent, href]) => make("a", { textContent, href }));
+    const screens = JSON.parse(this.getAttribute("screens") ?? "{}") as Record<string, string>;
+    const links = state.tools.map(([textContent, shellHref]) => {
+      const name = textContent.toLowerCase();
+      const href = screens[name] ?? shellHref;
+      const link = make("a", { textContent, href });
+      if (name === this.getAttribute("current")) link.ariaCurrent = "page";
+      link.addEventListener("click", (event) => {
+        if (!announce(this, "lazurio-navigate", { href })) event.preventDefault();
+      });
+      return link;
+    });
     return [make("nav", { className, ariaLabel: "Tools" }, ...links)];
   }
 }
 
+const announce = (element: HTMLElement, name: string, detail: unknown) =>
+  element.dispatchEvent(
+    new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable: true }),
+  );
+
+/** What a screen hands over for a new thread. */
+export const PREPARED = "A new app:\n\ttrips & places";
+
+/** A screen of nested places. `at` is the path, and only the page around it changes that. */
+class ScreenOfPlaces extends ShellElement {
+  static readonly observedAttributes = ["screen", "at", "compose"];
+  attributeChangedCallback() {
+    if (this.isConnected) this.draw();
+  }
+  content() {
+    const at = this.getAttribute("at") ?? "";
+    const kind = this.getAttribute("screen") === "apps" ? "App" : "Folder";
+    const open = (name: string) => {
+      const button = make("button", { textContent: `Open ${name}` });
+      button.addEventListener("click", () =>
+        announce(this, "lazurio-screen", { kind: "navigate", at: at ? `${at}/${name}` : name }),
+      );
+      return button;
+    };
+    const close = make("button", { textContent: "Close" });
+    close.addEventListener("click", () => announce(this, "lazurio-screen", { kind: "close" }));
+    const compose = make("button", { textContent: "Compose" });
+    compose.addEventListener("click", () =>
+      announce(this, "lazurio-screen", { kind: "compose", text: PREPARED }),
+    );
+    return [
+      make("h1", { textContent: `${kind}: ${at || "root"}` }),
+      open("Žluté 100 % #1"),
+      open("2026"),
+      ...(this.hasAttribute("compose") ? [compose] : []),
+      close,
+    ];
+  }
+}
+
 class Profile extends ShellElement {
+  static readonly observedAttributes = ["screens"];
+  attributeChangedCallback() {
+    if (this.isConnected) this.draw();
+  }
   #dialog: HTMLDialogElement | null = null;
   readonly #picker = make(
     "dialog",
@@ -111,8 +175,16 @@ class Profile extends ShellElement {
     const layout = this.getAttribute("layout") ?? "row";
     // The top layer keeps the menu clear of the drawer's transform and clipping.
     this.#dialog = make("dialog", { ariaLabel: "Profile" });
+    const screens = JSON.parse(this.getAttribute("screens") ?? "{}") as Record<string, string>;
+    const href = screens["settings"] ?? "/fake-shell/settings";
+    const settings = make("a", { textContent: "Environment settings", href });
+    settings.addEventListener("click", (event) => {
+      if (!announce(this, "lazurio-navigate", { href })) event.preventDefault();
+      this.#dialog?.close();
+    });
     this.#dialog.append(
       make("p", { textContent: "Sample Person" }),
+      settings,
       make("a", { textContent: "Organization and Environment", href: "/fake-shell/environments" }),
       ...(state.signOut ? [make("a", { textContent: "Sign out", href: state.signOut })] : []),
     );
