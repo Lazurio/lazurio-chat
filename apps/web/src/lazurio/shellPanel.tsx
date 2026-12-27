@@ -205,13 +205,16 @@ function DrawerDestinations() {
 }
 
 /** The person's menu. The Settings of the Environment in it are a section of Chat's own. */
-function ShellAccount(props: {
+function ShellAccount({
+  onLeave,
+  ...props
+}: {
   readonly layout: "row" | "icon" | "none";
   readonly className?: string;
   readonly ref?: Ref<ShellProfileElement>;
+  readonly onLeave?: () => void;
 }) {
   const router = useRouter();
-  const { setOpenMobile } = useSidebarMobile();
   return (
     <ShellElement
       {...props}
@@ -220,7 +223,7 @@ function ShellAccount(props: {
       onlazurio-navigate={(event) => {
         if (event.detail.href !== ENVIRONMENT_SETTINGS) return;
         event.preventDefault();
-        setOpenMobile(false);
+        onLeave?.();
         void router.navigate({ to: ENVIRONMENT_SETTINGS });
       }}
     />
@@ -229,12 +232,13 @@ function ShellAccount(props: {
 
 /** The account in the sidebar's footer. */
 export function ShellProfile() {
-  const { isMobile } = useSidebarMobile();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
   if (use(ShellPanel) === null) return null;
   return (
     <ShellAccount
       layout={isMobile ? "icon" : "row"}
       className={isMobile ? "block shrink-0" : "block w-full"}
+      onLeave={() => setOpenMobile(false)}
     />
   );
 }
