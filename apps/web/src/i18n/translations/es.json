@@ -4654,7 +4654,7 @@
   "49e543f73bb88d18": "Vuelve a conectarte a este entorno y abre de nuevo el contenido.",
   "d6b607cda6d4b09c": "El entorno devolvió una URL de contenido no válida.",
   "4e0710d19dfc2e7e": "¿Enviar este informe al equipo de T3?",
-  "87d0ae0723ba75d1": "Esto es todo lo que sale de tu máquina. No se envía nada hasta que pulses Enviar.",
+  "ef4a1e2322dcc78a": "No se envía nada hasta que pulses Enviar. Entonces se envían el informe de abajo, el proveedor y el modelo, la versión de la app y el canal de lanzamiento, tu nivel de telemetría, la hora y un ID aleatorio.",
   "bf19826f81484328": "Incluir la conversación",
   "ddb7e6f8ce99e657": "Solo quien pueda ejecutar agentes en esta máquina puede enviarlo o rechazarlo.",
   "03c1eb603c112f47": "No enviar",

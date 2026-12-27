@@ -44,7 +44,8 @@ const SentBatch = Schema.fromJsonString(
   }),
 );
 type SentBatch = typeof SentBatch.Type;
-const decodeSentBatch = Schema.decodeSync(SentBatch);
+// A key this contract does not list fails the test that sent it.
+const decodeSentBatch = Schema.decodeSync(SentBatch, { onExcessProperty: "error" });
 
 interface Harness {
   readonly env?: NodeJS.ProcessEnv;
@@ -479,6 +480,42 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         "appVersion",
         "channel",
       ]);
+    }),
+  );
+
+  // The card (`FeedbackRequestCard` on web and mobile) shows the report and names the rest. What
+  // is new here has to be named there.
+  it.effect("sends an approved report with only what its card shows or names", () =>
+    Effect.gen(function* () {
+      const shown = {
+        kind: "bug",
+        subject: "general",
+        expected: "expected text",
+        actual: "actual text",
+        workaround: "workaround text",
+        trace: { turns: 1, entries: [{ turn: 1, type: "user", text: "message text" }] },
+      };
+      const named = { provider: "codex", model: "gpt-5.5" };
+      // The same in every approved report, so they say nothing about the person.
+      const fixed = { userRequested: true, source: "mcp" };
+      const batches = yield* sentBy((analytics) =>
+        analytics
+          .record("agent.feedback", {
+            ...shown,
+            ...named,
+            ...fixed,
+            threadId: "never listed, so never sent",
+          })
+          .pipe(Effect.andThen(analytics.flush)),
+      );
+      assert.lengthOf(batches, 1);
+      const { context, events, ...batch } = batches[0]!;
+      assert.lengthOf(events, 1);
+      const { properties, ...event } = events[0]!;
+      assert.deepEqual(properties, { ...shown, ...named, ...fixed });
+      assert.deepEqual(Object.keys(event).toSorted(), ["event", "timestamp", "uuid"]);
+      assert.deepEqual(Object.keys(context).toSorted(), ["appVersion", "channel"]);
+      assert.deepEqual(batch, { schemaVersion: 2, tier: "minimal", installId: null });
     }),
   );
 

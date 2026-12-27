@@ -1012,6 +1012,41 @@ describe("MessagesTimeline work rows", () => {
     expect(screen.text()).not.toContain("Retrying in 30s");
   });
 
+  // `AnalyticsService.test.ts` holds the list of what an approved report carries.
+  it("names what Send adds to the feedback report it shows", async () => {
+    setup();
+    await using screen = await renderTimeline(
+      deriveTimelineEntriesFromVisibleTurnItems({
+        visibleTurnItems: [
+          v2Item("feedback_request", {
+            feedbackStatus: "pending",
+            updatedAt: DateTime.makeUnsafe(CREATED_AT),
+            preview: {
+              kind: "bug",
+              subject: "Sample subject",
+              expected: "",
+              actual: "",
+              workaround: "",
+              trace: null,
+            },
+          }),
+        ],
+        optimisticMessages: [],
+      }),
+    );
+    const card = screen.getByRole("region", { name: "Feedback for the T3 team" }).element();
+    for (const added of [
+      "provider and model",
+      "app version",
+      "release channel",
+      "telemetry level",
+      "time",
+      "random ID",
+    ]) {
+      expect(card.textContent).toContain(added);
+    }
+  });
+
   it("toggles an answered feedback report from the keyboard", async () => {
     setup();
     using consoleError = vi.spyOn(console, "error");

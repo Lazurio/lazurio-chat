@@ -2,6 +2,8 @@ import type { StateStorage } from "./storage";
 import { randomUUID } from "./utils";
 
 const IMAGE_KEY_PREFIX = "t3code:composer-draft-image:v1:";
+// A picture is saved before the draft that names it, so another tab can find it unnamed.
+const UNUSED_MIN_AGE_MS = 60 * 60 * 1000;
 
 interface DraftWithImages {
   readonly attachments: ReadonlyArray<{ readonly dataUrl: string }>;
@@ -10,6 +12,7 @@ interface DraftsWithImages {
   readonly draftsByThreadKey: Readonly<Record<string, DraftWithImages>>;
 }
 type ImagesByKey = ReadonlyMap<string, string>;
+type Change = readonly [key: string, previous: string | null, next: string | null];
 
 /**
  * Keeps each draft picture in a storage entry of its own that is written once, so that saving
@@ -23,6 +26,20 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
   const put = (key: string, value: string | null) => {
     if (value === null) storage.removeItem(key);
     else storage.setItem(key, value);
+  };
+
+  /** Makes every change, or undoes those already made and throws. */
+  const apply = (changes: ReadonlyArray<Change>) => {
+    let applied = 0;
+    try {
+      for (const [key, , next] of changes) {
+        put(key, next);
+        applied += 1;
+      }
+    } catch (cause) {
+      for (const [key, previous] of changes.slice(0, applied).reverse()) put(key, previous);
+      throw cause;
+    }
   };
 
   return {
@@ -53,7 +70,7 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
         for (const entries of [images, saved]) {
           for (const [key, value] of entries) if (value === dataUrl) return key;
         }
-        return `${IMAGE_KEY_PREFIX}${randomUUID()}`;
+        return `${IMAGE_KEY_PREFIX}${Date.now()}-${randomUUID()}`;
       };
       const draftsByThreadKey = Object.fromEntries(
         Object.entries(state.draftsByThreadKey).map(([threadKey, draft]) => {
@@ -71,32 +88,30 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
     /** Saves the drafts text and the pictures it names, or throws and leaves storage as it was. */
     write: (name: string, text: string, images: ImagesByKey): void => {
       const previousText = storage.getItem(name);
-      // What shrinks goes first: moving pictures out of an old, nearly full value must fit.
-      const changes: Array<readonly [key: string, previous: string | null, next: string | null]> = [
-        ...[...saved].flatMap(([key, dataUrl]) =>
-          images.has(key) ? [] : [[key, dataUrl, null] as const],
-        ),
-        [name, typeof previousText === "string" ? previousText : null, text],
-        ...[...images].flatMap(([key, dataUrl]) =>
-          saved.has(key) ? [] : [[key, null, dataUrl] as const],
-        ),
-      ];
-      let applied = 0;
+      const drafts: Change = [name, typeof previousText === "string" ? previousText : null, text];
+      const added = [...images].flatMap(([key, dataUrl]): Change[] =>
+        saved.has(key) ? [] : [[key, null, dataUrl]],
+      );
+      const dropped = [...saved].flatMap(([key, dataUrl]): Change[] =>
+        images.has(key) ? [] : [[key, dataUrl, null]],
+      );
       try {
-        for (const [key, , next] of changes) {
-          put(key, next);
-          applied += 1;
-        }
-      } catch (cause) {
-        for (const [key, previous] of changes.slice(0, applied).reverse()) put(key, previous);
-        throw cause;
+        // A tab that stops or reads between two writes then finds every picture the drafts name.
+        apply([...added, drafts, ...dropped]);
+      } catch {
+        // No room for both copies, so what shrinks goes first: moving pictures out of an old,
+        // nearly full value must fit.
+        apply([...dropped, drafts, ...added]);
       }
       saved = images;
     },
     /** Drops entries the drafts just read do not name, such as those an older version left behind. */
     removeUnused: (): void => {
       for (const key of Object.keys(storage)) {
-        if (key.startsWith(IMAGE_KEY_PREFIX) && !saved.has(key)) storage.removeItem(key);
+        if (!key.startsWith(IMAGE_KEY_PREFIX) || saved.has(key)) continue;
+        const savedAt = Number.parseInt(key.slice(IMAGE_KEY_PREFIX.length), 10);
+        if (Date.now() - savedAt < UNUSED_MIN_AGE_MS) continue;
+        storage.removeItem(key);
       }
     },
     clear: (): void => {
