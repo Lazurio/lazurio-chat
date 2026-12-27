@@ -2,7 +2,7 @@ import {
   formatProviderUpdateRequiredNotice,
   providerUpdateChannelLags,
 } from "@t3tools/client-runtime/providerUpdateRequiredModels";
-import type { ServerProvider } from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { M } from "gt-react";
 
 /**

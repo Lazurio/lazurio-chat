@@ -1,4 +1,5 @@
-import { ApprovalsError, EnvironmentId, type ApprovalsResult } from "@t3tools/contracts";
+import { ApprovalsError, type ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 

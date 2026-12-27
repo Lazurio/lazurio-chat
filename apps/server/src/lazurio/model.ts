@@ -1,9 +1,6 @@
-import {
-  ModelSelection,
-  ProjectId,
-  type ServerSettings,
-  type ServerSettingsPatch,
-} from "@t3tools/contracts";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { type ServerSettings, type ServerSettingsPatch } from "@t3tools/contracts/settings";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

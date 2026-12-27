@@ -4,15 +4,15 @@ name: Lazurio Chat Linux release
 # Linux x64 CLI archive, then waits for independent approval in the
 # lazurio-chat-release environment before attesting, tagging, and publishing an
 # immutable GitHub Release. Nothing is ever overwritten.
-# Channels:
-# - 0.1.17-preview.YYYYMMDD.N -> tag chat-v0.1.17-preview.YYYYMMDD.N (pre-release, never latest)
-# - 0.1.17-lazurio.N          -> tag chat-v0.1.17-lazurio.N (stable, latest)
+# Channels, where X.Y.Z is the upstream version that the verify job pins:
+# - X.Y.Z-preview.YYYYMMDD.N -> tag chat-vX.Y.Z-preview.YYYYMMDD.N (pre-release, never latest)
+# - X.Y.Z-lazurio.N          -> tag chat-vX.Y.Z-lazurio.N (stable, latest)
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Stable 0.1.17-lazurio.N or preview 0.1.17-preview.YYYYMMDD.N (tag chat-v<version>)
+        description: Stable X.Y.Z-lazurio.N or preview X.Y.Z-preview.YYYYMMDD.N (tag chat-v<version>)
         required: true
         type: string
       source_sha:
@@ -20,7 +20,7 @@ on:
         required: true
         type: string
       upstream_tag:
-        description: Exact upstream stable tag the source is based on (v0.1.17)
+        description: Exact upstream stable tag the source is based on (vX.Y.Z)
         required: true
         type: string
       upstream_sha:
@@ -59,7 +59,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^0\.1\.17-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
           if [[ "$VERSION" == *-preview.* ]]; then
             test "$CHANNEL" = preview
           else
@@ -67,8 +67,8 @@ jobs:
           fi
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$SOURCE_SHA" = "$GITHUB_SHA"
-          test "$UPSTREAM_TAG" = v0.1.17
-          test "$UPSTREAM_SHA" = 7d83e0cad934e53da313b1e4e410695d9706669d
+          test "$UPSTREAM_TAG" = v0.1.18
+          test "$UPSTREAM_SHA" = 54edf6af83e72fefa86c2977afdd762b9075101c
           [[ "$VERSION" == "${UPSTREAM_TAG#v}-"* ]]
       - &check_source
         name: Require current main, stable upstream and a new version

@@ -1,7 +1,9 @@
-import { ProviderDriverKind, type ManagedPolicySummary } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { type ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import { describe, expect, it } from "vite-plus/test";
 
-import { managedInstanceLocks, providerAvailability } from "./managedPolicy";
+import { managedInstanceLocks } from "@t3tools/client-runtime/provider-instance-settings";
+import { providerAvailability } from "./managedPolicy";
 
 const codex = ProviderDriverKind.make("codex");
 
