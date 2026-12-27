@@ -317,7 +317,7 @@ import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
-import { folders as lazurioFolders } from "./lazurio/folder.ts";
+import { COORDINATOR_THREAD_ID, folders as lazurioFolders } from "./lazurio/folder.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
 import { mutateProjectWithClone } from "./project/ProjectMutation.ts";
@@ -1892,18 +1892,21 @@ export const subscribeOrchestrationV2Shell = Effect.fn("ws.orchestrationV2.subsc
         };
       }
       const project = yield* projectService.getShell(stored.aggregateId);
-      return Option.match(project, {
-        onNone: () => ({
-          kind: "project.removed" as const,
-          sequence: stored.sequence,
-          projectId: stored.aggregateId,
-        }),
-        onSome: (value) => ({
-          kind: "project.updated" as const,
-          sequence: stored.sequence,
-          project: value,
-        }),
-      });
+      return Option.match(
+        Option.filter(project, (shell) => shell.workspaceRoot !== lazurioFolders?.coordinator),
+        {
+          onNone: () => ({
+            kind: "project.removed" as const,
+            sequence: stored.sequence,
+            projectId: stored.aggregateId,
+          }),
+          onSome: (value) => ({
+            kind: "project.updated" as const,
+            sequence: stored.sequence,
+            project: value,
+          }),
+        },
+      );
     });
 
     const projectShellItems = Effect.fn("ws.orchestrationV2.projectShellItems")(function* (
@@ -2484,6 +2487,9 @@ export const layerServerConfigWsRpc = (options: {
           }),
           newProjectsRoot: managedFolders.namedProjectsRoot,
           ...(lazurioFolders ? { lazurioManagedFolder: lazurioFolders.root } : {}),
+          ...(lazurioFolders?.coordinator === undefined
+            ? {}
+            : { lazurioCoordinatorThreadId: COORDINATOR_THREAD_ID }),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -3939,7 +3945,12 @@ const layerWsRpc = (
                         new OrchestrationV2ThreadLaunchError({
                           commandId: input.commandId,
                           projectId: input.projectId,
-                          message: "Failed to launch thread",
+                          // With a Coordinator, say why the server refused; its own reasons are plain text.
+                          message:
+                            lazurioFolders?.coordinator !== undefined &&
+                            typeof cause.cause === "string"
+                              ? cause.cause
+                              : "Failed to launch thread",
                           cause,
                           ...(isOrchestratorThreadAlreadyExistsError(cause.cause)
                             ? { threadIdTaken: true as const }

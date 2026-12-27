@@ -1,4 +1,4 @@
-import { folders, validFolders } from "../lazurio/folder.ts";
+import { folders, isHiddenFolder, validFolders } from "../lazurio/folder.ts";
 import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
@@ -890,10 +890,12 @@ export const make = Effect.gen(function* () {
   const bootstrap: ProjectService["Service"]["bootstrap"] = Effect.fn("ProjectService.bootstrap")(
     function* (input) {
       if (folders) {
+        const coordinator = input.workspaceRoot === folders.coordinator;
+        const title = coordinator ? "Coordinator" : "Lazurio";
         if (
-          input.workspaceRoot !== folders.root ||
+          (!coordinator && input.workspaceRoot !== folders.root) ||
           !(yield* validFolders(fileSystem, path, folders)) ||
-          input.title !== "Lazurio"
+          input.title !== title
         )
           return yield* refused(input.projectId);
         // Keep the original project IDs and transcripts. Repeated starts emit no changes.
@@ -909,8 +911,8 @@ export const make = Effect.gen(function* () {
         for (const row of rows) {
           const root = row === roots[0];
           if (
-            row.workspaceRoot === folders.buddy ||
-            (root ? row.archivedAt === null && row.title === "Lazurio" : row.archivedAt !== null)
+            (!root && (coordinator || isHiddenFolder(folders, row.workspaceRoot))) ||
+            (root ? row.archivedAt === null && row.title === title : row.archivedAt !== null)
           )
             continue;
           yield* commit({
@@ -918,7 +920,7 @@ export const make = Effect.gen(function* () {
             commandId: CommandId.make(input.commandId + ":" + row.projectId),
             projectId: row.projectId,
             archived: !root,
-            ...(root ? { title: "Lazurio" } : {}),
+            ...(root ? { title } : {}),
           });
         }
         if (roots[0]) return { project: yield* readCommitted(roots[0].projectId), created: false };
@@ -1120,7 +1122,7 @@ export const make = Effect.gen(function* () {
   });
 
   const listRows = projects.list().pipe(
-    Effect.map((rows) => rows.filter((row) => row.workspaceRoot !== folders?.buddy)),
+    Effect.map((rows) => rows.filter((row) => !isHiddenFolder(folders, row.workspaceRoot))),
     Effect.mapError((cause) => new ProjectOperationError({ operation: "list-projects", cause })),
   );
 

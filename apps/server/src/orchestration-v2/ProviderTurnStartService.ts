@@ -1,4 +1,4 @@
-import { folders, allowedWorkspace } from "../lazurio/folder.ts";
+import { folders, allowedWorkspace, workFolder } from "../lazurio/folder.ts";
 import {
   CommandId,
   RunId,
@@ -1057,7 +1057,7 @@ export const layer: Layer.Layer<
         if (
           !(yield* allowedWorkspace(
             fileSystem,
-            folders.root,
+            workFolder(folders, projection.thread.id),
             Option.getOrUndefined(row),
             projection.thread.worktreePath,
           ))
