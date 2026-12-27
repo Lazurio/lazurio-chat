@@ -113,9 +113,14 @@ it("wears T3's own look for Lazurio where the server has no default, and leaves 
 
 it("waits for the server's themes, whose default T3 adopts first", async () => {
   newBrowser();
-  await using _ = await openChat({ published: null, apps: "ocean" });
-  await declare("ocean");
-  expect(worn()).toBeUndefined();
+  {
+    await using _ = await openChat({ published: null, apps: "ocean" });
+    await declare("ocean");
+    expect(worn()).toBeUndefined();
+  }
+  // The change is still to be taken once they are here.
+  await using _ = await openChat({ apps: "ocean" });
+  await expect.poll(worn).toBe("ocean");
 });
 
 it("changes nothing without the shell", async () => {
