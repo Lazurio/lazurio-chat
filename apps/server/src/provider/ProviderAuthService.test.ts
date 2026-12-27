@@ -74,12 +74,14 @@ function makeProvider(status: ServerProvider["auth"]["status"]): ServerProvider 
 }
 
 function makeInstance({
+  refreshed,
   provider,
   ...input
 }: {
   instanceId: ProviderInstanceId;
   enabled: boolean;
   auth?: ProviderAuthService.ProviderAuthController;
+  refreshed?: ServerProvider;
   provider?: SubscriptionRef.SubscriptionRef<ServerProvider>;
 }): ProviderInstance {
   const notRefreshed = () => Effect.die("Auth routing must not refresh the provider snapshot.");
@@ -93,7 +95,7 @@ function makeInstance({
       getSnapshot: provider
         ? SubscriptionRef.get(provider)
         : Effect.succeed(makeProvider("unauthenticated")),
-      refresh: notRefreshed(),
+      refresh: refreshed ? Effect.succeed(refreshed) : notRefreshed(),
       streamChanges: provider ? SubscriptionRef.changes(provider) : Stream.empty,
       applyUsageLimits: notRefreshed,
     },
@@ -159,6 +161,7 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
     stopError?: boolean;
     sharedCredentials?: boolean;
     sharedBusy?: boolean;
+    refreshed?: ServerProvider;
     provider?: SubscriptionRef.SubscriptionRef<ServerProvider>;
     lockedDriver?: ProviderDriverKind;
   } = {},
@@ -238,6 +241,7 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
       enabled: true,
       auth,
       ...(input.provider && { provider: input.provider }),
+      ...(input.refreshed && { refreshed: input.refreshed }),
     }),
     makeInstance({ instanceId: unsupportedInstanceId, enabled: true }),
     ...(input.sharedCredentials
@@ -476,6 +480,26 @@ describe("ProviderAuthService", () => {
           assert.equal((yield* start).phase, "waiting");
           yield* service.cancel({ instanceId, flowId }, owner);
         }
+      }
+    }),
+  );
+
+  it.effect("rechecks a signed-out instance when its shared home may have signed in", () =>
+    Effect.gen(function* () {
+      for (const kind of ["codex", "claudeAgent"]) {
+        const driver = ProviderDriverKind.make(kind);
+        const { service, actions } = yield* makeHarness({
+          lockedDriver: driver,
+          sharedCredentials: true,
+          provider: yield* SubscriptionRef.make({ ...makeProvider("unauthenticated"), driver }),
+          refreshed: { ...makeProvider("authenticated"), driver },
+          ...sessionThreads([makeSession("running")]),
+        });
+        assert.include(
+          (yield* service.start({ instanceId }, owner).pipe(Effect.flip)).detail,
+          "Sign out before",
+        );
+        assert.deepStrictEqual(actions, []);
       }
     }),
   );

@@ -120,7 +120,6 @@ it.live.each([
   ([callbackMode, interaction]) =>
     Effect.gen(function* () {
       const h = yield* makeHarness("hang");
-      const before = Date.now();
       const started = yield* h.controller.start(
         "owner",
         undefined,
@@ -128,9 +127,6 @@ it.live.each([
         undefined,
         callbackMode,
       );
-      const duration = (callbackMode === "server" ? 5 : 15) * 60_000;
-      assert.isAtLeast(Date.parse(started.expiresAt!), before + duration);
-      assert.isAtMost(Date.parse(started.expiresAt!), Date.now() + duration);
       const waiting = yield* h.phase("waiting");
       assert.deepEqual(waiting.interaction, interaction);
       const pid = yield* h.pid;
@@ -146,11 +142,26 @@ it.live.each([
     }).pipe(Effect.scoped, provide),
 );
 
+it.effect("keeps the existing deadline for API keys and local browser callbacks", () =>
+  Effect.gen(function* () {
+    for (const [method, mode] of [
+      ["apiKey", "client"],
+      ["chatgpt", "server"],
+    ] as const) {
+      const h = yield* makeHarness("hang");
+      const state = yield* h.controller.start("owner", undefined, method, undefined, mode);
+      assert.equal(Date.parse(state.expiresAt!), 300_000);
+      yield* h.controller.cancel("owner", state.flowId!);
+    }
+  }).pipe(Effect.scoped, provide),
+);
+
 it.effect("expires a Codex device code at fifteen minutes and accepts a fresh attempt", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness("hang");
     const start = h.controller.start("owner", undefined, "chatgpt", undefined, "client");
     const first = yield* start;
+    assert.equal(Date.parse(first.expiresAt!), 900_000);
     yield* h.phase("waiting");
     yield* TestClock.adjust("14 minutes");
     assert.equal((yield* start).flowId, first.flowId);
@@ -175,10 +186,7 @@ it.live("signs in with an API key without exposing it on failure", () =>
   Effect.gen(function* () {
     for (const scenario of ["complete", "rejectApiKey"] as const) {
       const h = yield* makeHarness(scenario);
-      const before = Date.now();
       const started = yield* h.controller.start("owner", undefined, "apiKey");
-      assert.isAtLeast(Date.parse(started.expiresAt!), before + 300_000);
-      assert.isAtMost(Date.parse(started.expiresAt!), Date.now() + 300_000);
       const waiting = yield* h.phase("waiting");
       assert.deepEqual(waiting.interaction, {
         type: "credentials",

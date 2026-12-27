@@ -461,7 +461,7 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
           providerInstances: {
             [id]: {
               driver,
-              environment: driver === claude ? stored.environment : extra.environment,
+              environment: driver === claude ? stored.environment : (extra.environment ?? []),
             },
           },
         });

@@ -273,11 +273,17 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
         Effect.gen(function* () {
           const { auth, snapshot } = yield* getAuthInstance(input.instanceId, "start");
           yield* checkSharedBinding(input.instanceId, "start", auth);
-          const before = yield* snapshot.getSnapshot;
+          let before = yield* snapshot.getSnapshot;
+          const managed = requiresProviderSignOut(policy, before.driver);
+          // Another instance may have signed in since this one last checked the shared home.
           if (
-            before.auth.status === "authenticated" &&
-            requiresProviderSignOut(policy, before.driver)
-          ) {
+            managed &&
+            before.auth.status === "unauthenticated" &&
+            auth.credentialBinding &&
+            !(yield* auth.isChangingCredentials ?? Effect.succeed(false))
+          )
+            before = yield* snapshot.refresh;
+          if (managed && before.auth.status === "authenticated") {
             const current = yield* auth.subscribe(ownerSessionId).pipe(Stream.runHead);
             if (
               current._tag === "Some" &&
