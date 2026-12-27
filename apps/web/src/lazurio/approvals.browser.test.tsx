@@ -1,6 +1,7 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection, sign-in and the Platform script are fake, as in the other tests of the whole app.
 import { ApprovalsError } from "@t3tools/contracts/lazurioApprovals";
 import type * as Context from "effect/Context";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
@@ -29,33 +30,29 @@ vi.mock("./shellScript", () => ({ loadShell: () => shell.load() }));
 
 let github: ReturnType<typeof fakeApprovals>;
 const start = async () => {
+  await using stack = new AsyncDisposableStack();
+  // What one test read and decided is not there for the next.
+  stack.defer(() => appAtomRegistry.reset());
   await page.viewport(1440, 900);
+  stack.defer(() => void vi.restoreAllMocks());
   vi.spyOn(primaryAuth, "resolveInitialServerAuthGateState").mockResolvedValue({
     status: "authenticated",
   });
-  github = fakeApprovals();
+  github = stack.use(fakeApprovals());
+  return stack.move();
 };
-const stop = () => {
-  // What one test read and decided is not there for the next.
-  appAtomRegistry.reset();
-  github[Symbol.dispose]();
-  vi.restoreAllMocks();
-};
-// Loading the whole app takes most of a test's time on a busy computer, so no test pays for it.
-beforeAll(async () => {
-  await start();
-  {
-    await using _screen = await openApp(REVIEW);
-    await vi.waitFor(() => expect(button("Approve").query()).not.toBeNull(), { timeout: 60_000 });
-  }
-  stop();
-}, 90_000);
-beforeEach(start);
-afterEach(stop);
 
 const REQUEST = "/approvals?item=request/acme/web/38";
 const REVIEW = "/approvals?item=review/acme/web/42";
 const button = (name: string) => page.getByRole("button", { name, exact: true });
+
+// Loading the whole app takes most of a test's time on a busy computer, so no test pays for it.
+{
+  await using _github = await start();
+  await using _screen = await openApp(REVIEW);
+  await vi.waitFor(() => expect(button("Approve").query()).not.toBeNull(), { timeout: 60_000 });
+}
+
 const click = (name: string) => userEvent.click(button(name));
 const type = (name: string, text: string) =>
   userEvent.fill(page.getByRole("textbox", { name, exact: true }), text);
@@ -74,6 +71,7 @@ const entry = (name: string) => expect.element(button(name)).toBeInTheDocument()
 
 describe("the list", () => {
   it("shows everything that waits in one list, newest first, filters it and searches it", async () => {
+    await using _github = await start();
     await using screen = await openApp("/approvals");
     await expect.element(row(/Doprava v nabídce.*Request · Petra Malá · today/)).toBeVisible();
     expect(rows()).toEqual([
@@ -96,6 +94,7 @@ describe("the list", () => {
   });
 
   it("keeps the open item and the filter in the address, so Back and a reload find them", async () => {
+    await using _github = await start();
     await using screen = await openApp("/approvals?filter=requests");
     await userEvent.click(row(/Doprava v nabídce/));
     await expect.element(detail()).toBeVisible();
@@ -115,6 +114,7 @@ describe("the list", () => {
   it.each(["/approvals?item=nonsense&filter=nonsense", "/approvals?item=request/acme/web/999"])(
     "shows the list for %s",
     async (address) => {
+      await using _github = await start();
       await using _screen = await openApp(address);
       await expect.element(row(/Doprava v nabídce/)).toBeVisible();
       expect(detail().query()).toBeNull();
@@ -123,6 +123,7 @@ describe("the list", () => {
   );
 
   it("moves through the list with the arrows and opens with Enter", async () => {
+    await using _github = await start();
     await using screen = await openApp("/approvals");
     await expect.element(row(/Doprava v nabídce/)).toBeVisible();
     (page.getByRole("searchbox").element() as HTMLElement).focus();
@@ -137,6 +138,7 @@ describe("the list", () => {
   });
 
   it("shows either the list or the detail where there is no room for both", async () => {
+    await using _github = await start();
     await page.viewport(390, 844);
     await using _screen = await openApp("/approvals");
     const item = row(/Doprava v nabídce/);
@@ -151,6 +153,7 @@ describe("the list", () => {
   });
 
   it("says that nothing waits only when GitHub returned everything", async () => {
+    await using _github = await start();
     const nothing = { items: [], hasMore: false, url: "https://github.com/search?q=none" };
     github.list = { ...github.list, issues: nothing, pullRequests: nothing };
     await using _screen = await openApp("/approvals");
@@ -158,6 +161,7 @@ describe("the list", () => {
   });
 
   it("says when GitHub has more, and does not call a cut-short list empty", async () => {
+    await using _github = await start();
     const more = { items: [], hasMore: true, url: "https://github.com/search?q=more" };
     github.list = { ...github.list, issues: { ...more, hasMore: false }, pullRequests: more };
     await using _screen = await openApp("/approvals");
@@ -169,6 +173,7 @@ describe("the list", () => {
   });
 
   it("leads a signed-out server to its sign-in settings and shows no count", async () => {
+    await using _github = await start();
     github.listFailure = new ApprovalsError({ reason: "signed-out" });
     await using screen = await openApp("/approvals");
     await expect
@@ -180,6 +185,7 @@ describe("the list", () => {
   });
 
   it("keeps the last list under an error that came after it", async () => {
+    await using _github = await start();
     await using screen = await openApp("/approvals");
     await expect.element(row(/Doprava v nabídce/)).toBeVisible();
     github.listFailure = new ApprovalsError({ reason: "failed" });
@@ -192,6 +198,7 @@ describe("the list", () => {
   });
 
   it.each([1440, 390])("fits long titles and names at %ipx", async (width) => {
+    await using _github = await start();
     await page.viewport(width, 844);
     const long = "An unusually long title that keeps going well past the edge of any phone ".repeat(
       3,
@@ -212,6 +219,7 @@ describe("the list", () => {
 
 describe("the count at the entry", () => {
   it("comes from the reading the page uses, and falls with a decision", async () => {
+    await using _github = await start();
     await using screen = await openApp("/");
     await entry("Approvals, 4 waiting");
     await click("Approvals, 4 waiting");
@@ -229,6 +237,7 @@ describe("the count at the entry", () => {
   });
 
   it("does not claim to be whole when GitHub has more", async () => {
+    await using _github = await start();
     github.list = { ...github.list, issues: { ...github.list.issues, hasMore: true } };
     await using _screen = await openApp("/");
     await entry("Approvals, 4+ waiting");
@@ -240,6 +249,7 @@ describe("the entries of T3 Code it stands in for", () => {
     ["hidden until the person chooses", null, false],
     ["kept when the person chose to show them", "[]", true],
   ])("are %s", async (_when, stored, shown) => {
+    await using _github = await start();
     const KEY = "t3code.hiddenNavigationEntries";
     if (stored === null) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, stored);
@@ -252,6 +262,7 @@ describe("the entries of T3 Code it stands in for", () => {
 
 describe("on a phone with the Lazurio panel", () => {
   it("is a tile with the count under More, which the drawer does not repeat", async () => {
+    await using _github = await start();
     await page.viewport(390, 844);
     fakeShell.resetShell();
     shell.load = async () => ({ subscribePanel: fakeShell.subscribePanel });
@@ -272,6 +283,7 @@ describe("on a phone with the Lazurio panel", () => {
 
 describe("finished work", () => {
   it("is approved as the version on screen, after saying what cannot be undone", async () => {
+    await using _github = await start();
     await using _screen = await openApp(REVIEW);
     await see("The automatic checks passed.");
     const visible = detail().element() as HTMLElement;
@@ -292,6 +304,7 @@ describe("finished work", () => {
   });
 
   it("says that an approval may merge it when auto-merge is on", async () => {
+    await using _github = await start();
     github.detail = { ...github.detail, autoMergeEnabled: true };
     await using _screen = await openApp(REVIEW);
     await click("Approve");
@@ -300,6 +313,7 @@ describe("finished work", () => {
   });
 
   it("says before and after that an approval without write access does not count", async () => {
+    await using _github = await start();
     const { viewerPermissions } = github.detail;
     github.detail = {
       ...github.detail,
@@ -316,6 +330,7 @@ describe("finished work", () => {
   });
 
   it("goes back for changes with a note, which survives a refusal and another item", async () => {
+    await using _github = await start();
     await using _screen = await openApp(REVIEW);
     await click("Send back for changes");
     await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveFocus();
@@ -324,9 +339,9 @@ describe("finished work", () => {
       "Everyone who can see acme/web will see the text. It cannot be taken back from here.",
     );
     await type("Note", "Opravte součet.");
-    github.refuse = { write: "request-changes", says: "Resource not accessible" };
+    github.refuse = { write: "request-changes", says: "GitHub returned an error: Not accessible" };
     await click("Send back for changes");
-    await refused("Resource not accessible");
+    await refused("GitHub refused it: Not accessible");
     await userEvent.click(row(/Doprava v nabídce/));
     await see(/A request for you/);
     await userEvent.click(row(/Počítat pouze/));
@@ -339,6 +354,7 @@ describe("finished work", () => {
   });
 
   it("asks to decide again when a new version came meanwhile", async () => {
+    await using _github = await start();
     await using _screen = await openApp(REVIEW);
     await see(/jen jedna cesta/);
     github.detail = { ...github.detail, headSha: "sha-2", body: "Druhá verze." };
@@ -361,6 +377,7 @@ describe("finished work", () => {
   });
 
   it("is handed over by asking the colleague first, and can be taken back", async () => {
+    await using _github = await start();
     await using screen = await openApp(REVIEW);
     await click("Hand over");
     await expect.element(button("Jan Horák jan")).toBeVisible();
@@ -382,6 +399,7 @@ describe("finished work", () => {
   });
 
   it("leaves a request for the person's team alone and says so", async () => {
+    await using _github = await start();
     github.asked = [];
     github.teamAsked = true;
     await using _screen = await openApp(REVIEW);
@@ -393,6 +411,7 @@ describe("finished work", () => {
   });
 
   it("offers only what the account may do", async () => {
+    await using _github = await start();
     const { viewerPermissions } = github.detail;
     github.detail = {
       ...github.detail,
@@ -405,6 +424,7 @@ describe("finished work", () => {
   });
 
   it("is not decided with another account than the list was read with", async () => {
+    await using _github = await start();
     github.detail = { ...github.detail, viewer: "somebody-else" };
     await using _screen = await openApp(REVIEW);
     await see(/signed in to GitHub with another account/);
@@ -412,6 +432,7 @@ describe("finished work", () => {
   });
 
   it("keeps the technical facts under Details", async () => {
+    await using _github = await start();
     await using screen = await openApp(REVIEW);
     await click("Comments");
     await see("Součet sedí.");
@@ -427,6 +448,7 @@ describe("finished work", () => {
 
 describe("a request", () => {
   it("shows its text and comments, and returns to its author with a reason", async () => {
+    await using _github = await start();
     await using _screen = await openApp(REQUEST);
     await expect.element(page.getByText("dvakrát", { exact: true })).toBeVisible();
     await click("Comments · 1");
@@ -448,6 +470,7 @@ describe("a request", () => {
   });
 
   it("says what did not get through and repeats only that", async () => {
+    await using _github = await start();
     github.refuse = { write: "message", says: "Comments are locked" };
     await using _screen = await openApp(REQUEST);
     await click("Hand over");
@@ -462,6 +485,7 @@ describe("a request", () => {
   });
 
   it("keeps the text and the person when GitHub refuses", async () => {
+    await using _github = await start();
     github.refuse = { write: "assign", says: "Must have triage access" };
     await using _screen = await openApp(REQUEST);
     await click("Hand over");
@@ -488,6 +512,7 @@ describe("a request", () => {
       "Your GitHub account may not hand this request over. You can answer it on GitHub.",
     ],
   ])("offers no decision when %s", async (_when, change, text) => {
+    await using _github = await start();
     github.request = { ...github.request, ...change };
     await using _screen = await openApp(REQUEST);
     await see(text);

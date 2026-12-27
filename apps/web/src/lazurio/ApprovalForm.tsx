@@ -170,7 +170,7 @@ function PeoplePicker({
               variant="ghost"
               aria-pressed={selected}
               disabled={disabled}
-              className="h-auto min-h-10 w-full shrink-0 justify-start gap-2.5 px-2 py-1.5 pointer-coarse:min-h-11"
+              className="h-auto min-h-10 w-full shrink-0 justify-start pointer-coarse:min-h-11"
               onClick={() =>
                 onChange({
                   person: { login, name, avatarUrl },

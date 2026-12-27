@@ -433,7 +433,11 @@ function DetailBody({
             onSubmit={submit}
           />
         ) : allowed.length === 0 ? (
-          <div className="border-t border-border pt-4 text-sm text-muted-foreground">{blocked}</div>
+          blocked === null ? null : (
+            <div className="border-t border-border pt-4 text-sm text-muted-foreground">
+              {blocked}
+            </div>
+          )
         ) : (
           <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 py-4">
             {primary ? (

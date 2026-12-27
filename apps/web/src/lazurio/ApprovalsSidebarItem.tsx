@@ -4,7 +4,6 @@ import { ListChecksIcon } from "lucide-react";
 import { use } from "react";
 
 import { Badge } from "~/components/ui/badge";
-import { Button } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem, useSidebarMobile } from "~/components/ui/sidebar";
 import { useApprovalsCount } from "./approvalsState";
@@ -65,18 +64,18 @@ export function ApprovalsTile() {
   const { count, name, label, open } = useApprovalsEntry();
   return (
     <div className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
-      <Button
-        variant="ghost"
+      <button
+        type="button"
         aria-label={label}
-        className="h-auto min-h-26 flex-col items-start justify-between rounded-xl bg-popover p-3.5 text-[15px] font-normal inset-ring inset-ring-border"
+        className="flex min-h-26 cursor-pointer flex-col items-start justify-between rounded-xl bg-popover p-3.5 text-left text-sm outline-none inset-ring inset-ring-border hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onClick={open}
       >
         <span className="flex w-full items-start justify-between">
           <ListChecksIcon className="size-6" />
-          {count === null ? null : <Badge className="tabular-nums">{count}</Badge>}
+          {count === null ? null : <Badge>{count}</Badge>}
         </span>
         {name}
-      </Button>
+      </button>
     </div>
   );
 }

@@ -55,6 +55,8 @@ export function useApprovalsFailureText() {
   };
 }
 
+const GITHUB_SAID = "GitHub returned an error: ";
+
 type Moved =
   | { readonly move: ApprovalMove; readonly problem: null }
   | { readonly move: null; readonly problem: string };
@@ -80,9 +82,11 @@ export function useApprovalDecisions({
   const comment = useAtomCommand(pullRequestEnvironment.comment, quiet);
   const problemOf = (result: Parameters<typeof squashAtomCommandFailure>[0]) => {
     const failure = squashAtomCommandFailure(result);
-    return isApprovalsError(failure)
-      ? failureText(failure)
-      : readableFailure(failure, gt`GitHub did not answer as expected. Try again.`);
+    if (isApprovalsError(failure)) return failureText(failure);
+    const text = readableFailure(failure, gt`GitHub did not answer as expected. Try again.`);
+    // The server puts GitHub's own words after this, in English only.
+    const said = text.startsWith(GITHUB_SAID) ? text.slice(GITHUB_SAID.length) : null;
+    return said === null ? text : gt`GitHub refused it: ${{ detail: said }}`;
   };
 
   const moveRequest = async (

@@ -99,7 +99,6 @@ function Row({
       <PullRequestRowLines
         number={null}
         title={item.title}
-        status={outcome === null ? null : <OutcomeTag outcome={outcome} />}
         meta={
           <span className="truncate">
             {kind === "request"
@@ -111,6 +110,7 @@ function Row({
             {time(item.createdAt)}
           </span>
         }
+        metaStatus={outcome === null ? null : <OutcomeTag outcome={outcome} />}
         layout="page"
       />
     </Link>
@@ -353,7 +353,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
           className={cn(
             "@container/issue-list",
             selected !== null &&
-              "@max-3xl/approvals:hidden @3xl/approvals:w-96 @3xl/approvals:flex-none @3xl/approvals:border-r @3xl/approvals:border-border",
+              "@max-3xl/approvals:hidden @3xl/approvals:w-96 @3xl/approvals:flex-none",
           )}
         >
           <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
@@ -365,6 +365,9 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
             />
           </WorkspacePageContainer>
         </ScrollArea>
+        {selected === null ? null : (
+          <Separator orientation="vertical" className="@max-3xl/approvals:hidden" />
+        )}
         {selected === null ? null : (
           <ScrollArea key={selected.key}>
             <section
