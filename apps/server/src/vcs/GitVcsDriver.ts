@@ -4,6 +4,7 @@ import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -11,6 +12,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { ChildProcessSpawner } from "effect/process";
 
@@ -630,6 +632,10 @@ const IN_PROCESS_INDEX_MAX_BYTES = 16 * 1024 * 1024;
 const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 64;
 const CHECKPOINT_RECOVERY_TIMEOUT = "5 seconds";
 const CHECKPOINT_PREPARATION_TIMEOUT_MS = 5 * 60_000;
+/** Changed paths that make a capture large. Git keeps a fetch's pack from as many objects on. */
+const LARGE_CAPTURE_MIN_PATHS = 100;
+/** Compressing a bigger object again for a pack takes longer than the flush it saves. */
+const PACKED_OBJECT_MAX_BYTES = 64 * 1024;
 const GIT_CHECK_IGNORE_MAX_STDIN_BYTES = 256 * 1024;
 // Reflog subjects that only point a ref at an existing commit. Anything else counts as creating
 // one, so an unknown subject keeps its commit attributed.
@@ -739,6 +745,7 @@ const gitCommand = Effect.fn("GitVcsDriver.gitCommand")(
       readonly maxOutputBytes?: number;
       readonly outputMode?: VcsProcess.VcsProcessInput["outputMode"];
       readonly appendTruncationMarker?: boolean;
+      readonly onStdoutChunk?: (chunk: Uint8Array) => void;
     },
   ) =>
     process.run({
@@ -759,6 +766,7 @@ const gitCommand = Effect.fn("GitVcsDriver.gitCommand")(
       ...(options?.appendTruncationMarker !== undefined
         ? { appendTruncationMarker: options.appendTruncationMarker }
         : {}),
+      ...(options?.onStdoutChunk !== undefined ? { onStdoutChunk: options.onStdoutChunk } : {}),
     }),
 );
 
@@ -1213,6 +1221,33 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       ? ["-c", "core.fsyncMethod=batch"]
       : []),
   ] as const;
+
+  // Only where every loose object costs a flush of its own. A capture's objects stay private until
+  // it publishes them, so a large one leaves them unflushed and publishes one flushed pack instead.
+  // Packs `git add` streams big files into are published as they are, so they still flush.
+  const packsLargeCaptures = hostPlatform !== "darwin" && hostPlatform !== "win32";
+  const unflushedLooseWrite = [
+    "-c",
+    "core.fsync=pack,pack-metadata,-loose-object",
+    "-c",
+    "core.fsyncMethod=fsync",
+  ] as const;
+
+  const flushPath = (target: string) =>
+    fileSystem.open(target, { flag: "r" }).pipe(
+      Effect.flatMap((file) => file.sync),
+      Effect.scoped,
+    );
+  // Some network and FUSE mounts cannot flush a directory. Small captures never ask them to.
+  const flushDirectory = (directory: string) =>
+    flushPath(directory).pipe(
+      Effect.catchIf(
+        ({ reason }) =>
+          Predicate.hasProperty(reason.cause, "code") &&
+          ["EINVAL", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"].includes(String(reason.cause.code)),
+        () => Effect.void,
+      ),
+    );
 
   // Checkpoints must handle existing paths beyond Windows MAX_PATH, even when
   // core.longpaths is disabled in the user's Git configuration.
@@ -1927,13 +1962,114 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           }
         }
 
-        // Git writers have exited; bound publication by fanout directory.
-        const publishObjects = fileSystem.readDirectory(privateObjects).pipe(
-          Effect.flatMap((directories) =>
-            Effect.forEach(
-              directories.filter(
-                (directory) => directory === "pack" || /^[0-9a-f]{2}$/.test(directory),
+        // Set when staging turns out large; every later write of this capture then skips its flush.
+        let large = false;
+        const objectWrite = () => (large ? unflushedLooseWrite : durableWrite);
+
+        // `git repack -a -d` drops unreachable packed objects at once, unlike loose ones. As Git's own
+        // fetch does, a .keep file, linked before its pack, protects the pack until the ref exists.
+        const keeps: Array<string> = [];
+        const keepPacks = Effect.gen(function* () {
+          const packs = path.join(privateObjects, "pack");
+          for (const name of yield* fileSystem.readDirectory(packs)) {
+            if (!name.endsWith(".pack")) continue;
+            const keep = `${name.slice(0, -5)}.keep`;
+            yield* fileSystem.writeFileString(path.join(packs, keep), "t3 checkpoint\n");
+            keeps.push(path.join(sharedObjects, "pack", keep));
+          }
+        });
+        const releaseKeeps = Effect.suspend(() =>
+          Effect.forEach(
+            keeps,
+            (keep) => fileSystem.remove(keep, { force: true }).pipe(Effect.ignore),
+            { discard: true },
+          ),
+        );
+
+        const flushObjects = (names: ReadonlyArray<string>) =>
+          Effect.forEach(names, (name) => flushPath(path.join(privateObjects, name)), {
+            concurrency: 16,
+            discard: true,
+          });
+        // Flushes what a large capture left unflushed: small objects as one pack, others in place.
+        const flushLargeCapture = Effect.gen(function* () {
+          const small: Array<string> = [];
+          const others: Array<string> = [];
+          const unpackedFanouts = new Set<string>();
+          const fanouts = (yield* fileSystem.readDirectory(privateObjects)).filter((name) =>
+            /^[0-9a-f]{2}$/.test(name),
+          );
+          yield* Effect.forEach(
+            fanouts,
+            Effect.fnUntraced(function* (fanout) {
+              for (const name of yield* fileSystem.readDirectory(
+                path.join(privateObjects, fanout),
+              )) {
+                if (!/^(?:[0-9a-f]{38}|[0-9a-f]{62})$/.test(name)) continue;
+                const object = path.join(fanout, name);
+                const { size } = yield* fileSystem.stat(path.join(privateObjects, object));
+                if (size <= PACKED_OBJECT_MAX_BYTES) small.push(object);
+                else {
+                  others.push(object);
+                  unpackedFanouts.add(fanout);
+                }
+              }
+            }),
+            { concurrency: 16, discard: true },
+          );
+          yield* flushObjects(others);
+          if (small.length === 0) return;
+          const pack = execute({
+            operation,
+            cwd: input.cwd,
+            args: [
+              ...durableWrite,
+              "pack-objects",
+              "-q",
+              // As fast as writing loose objects, which have no deltas either.
+              "--window=0",
+              "--compression=1",
+              path.join(privateObjects, "pack", "pack"),
+            ],
+            stdin: small.map((object) => `${object.replace(path.sep, "")}\n`).join(""),
+            env: commitEnv,
+            ...(preparing ? { timeoutMs: CHECKPOINT_PREPARATION_TIMEOUT_MS } : {}),
+          });
+          const packed = yield* fileSystem
+            .access(path.join(sharedObjects, "pack"), { writable: true })
+            .pipe(
+              Effect.andThen(pack),
+              Effect.andThen(preparing ? Effect.void : keepPacks),
+              Effect.as(true),
+              // A pack needs time, room for a second copy and a place to go. Otherwise flush all.
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not pack checkpoint objects", {
+                  cwd: input.cwd,
+                  errorTag: cause._tag,
+                }).pipe(Effect.andThen(flushObjects(small)), Effect.as(false)),
               ),
+            );
+          if (!packed) return;
+          // What the pack holds needs no loose copy.
+          yield* Effect.forEach(
+            [
+              ...fanouts.filter((fanout) => !unpackedFanouts.has(fanout)),
+              ...small.filter((object) => unpackedFanouts.has(path.dirname(object))),
+            ],
+            (entry) => fileSystem.remove(path.join(privateObjects, entry), { recursive: true }),
+            { concurrency: 16, discard: true },
+          );
+        });
+
+        // Git writers have exited; bound publication by fanout directory.
+        const publishObjects = Effect.suspend(() => (large ? flushLargeCapture : Effect.void)).pipe(
+          Effect.andThen(fileSystem.readDirectory(privateObjects)),
+          Effect.map((names) =>
+            names.filter((name) => name === "pack" || /^[0-9a-f]{2}$/.test(name)),
+          ),
+          Effect.tap((directories) =>
+            Effect.forEach(
+              directories,
               (directory) =>
                 Effect.gen(function* () {
                   const source = path.join(privateObjects, directory);
@@ -2008,24 +2144,40 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
               { concurrency: 16, discard: true },
             ),
           ),
+          // The new names must be on disk before a ref that needs them, new directories included.
+          Effect.flatMap((directories) =>
+            large
+              ? Effect.forEach(
+                  [...directories.map((name) => path.join(sharedObjects, name)), sharedObjects],
+                  flushDirectory,
+                  { concurrency: 16, discard: true },
+                )
+              : Effect.void,
+          ),
           Effect.mapError(
             (cause) =>
               new VcsCheckpointStorageError({ operation, cwd: input.cwd, stage: "publish", cause }),
           ),
         );
 
-        const stageFiles = (exclusions: ReadonlyArray<string>, ignoreErrors = false) =>
-          execute({
+        const addFiles = (
+          exclusions: ReadonlyArray<string>,
+          ignoreErrors: boolean,
+          onStdoutChunk?: (chunk: Uint8Array) => void,
+        ) =>
+          gitCommand(
+            vcsProcess,
             operation,
-            cwd: input.cwd,
-            args: [
+            input.cwd,
+            [
               ...indexConfig,
-              ...durableWrite,
+              ...objectWrite(),
               ...longPaths,
               // safecrlf=true refuses LF files under CRLF conversion; capture them as Git's default does.
               "-c",
               "core.safecrlf=false",
               "add",
+              ...(onStdoutChunk ? ["-v"] : []),
               // Unreadable files keep their indexed version and unreadable new files are left out.
               ...(ignoreErrors ? ["--ignore-errors"] : []),
               ...(sparseCheckout ? ["--sparse"] : []),
@@ -2036,9 +2188,43 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
               ...exclusionPathspecs,
               ...exclusions,
             ],
-            env: commitEnv,
-            ...(preparing ? { timeoutMs: CHECKPOINT_PREPARATION_TIMEOUT_MS } : {}),
-          }).pipe(
+            {
+              env: commitEnv,
+              ...(onStdoutChunk ? { onStdoutChunk } : {}),
+              ...(preparing ? { timeoutMs: CHECKPOINT_PREPARATION_TIMEOUT_MS } : {}),
+            },
+          );
+        // Staging starts with a flush per object. `git add -v` names each path it has staged, so
+        // once there are many, stop it and stage again without: Git reuses the objects it wrote.
+        // The names arrive in 4 kB blocks, so staging few more paths than that can finish first.
+        const addFilesUntilLarge = Effect.fnUntraced(function* (
+          exclusions: ReadonlyArray<string>,
+          ignoreErrors: boolean,
+        ) {
+          const outgrown = yield* Deferred.make<void>();
+          let paths = 0;
+          const adding = yield* addFiles(exclusions, ignoreErrors, (chunk) => {
+            for (const byte of chunk) if (byte === 10) paths++;
+            if (paths >= LARGE_CAPTURE_MIN_PATHS) Deferred.doneUnsafe(outgrown, Exit.void);
+          }).pipe(Effect.forkChild);
+          large = yield* Effect.raceFirst(
+            Fiber.join(adding).pipe(Effect.as(false)),
+            // Git also prints as it exits. Stopping it then would repeat work it has just finished.
+            Deferred.await(outgrown).pipe(
+              Effect.andThen(Effect.sleep("25 millis")),
+              Effect.as(true),
+            ),
+          ).pipe(Effect.ensuring(Fiber.interrupt(adding)));
+          if (!large) return;
+          // Git removes its index lock on SIGTERM, but not if a slow flush made it need SIGKILL.
+          yield* fileSystem.remove(`${tempIndexPath}.lock`, { force: true }).pipe(Effect.ignore);
+          yield* addFiles(exclusions, ignoreErrors);
+        });
+        const stageFiles = (exclusions: ReadonlyArray<string>, ignoreErrors = false) =>
+          (packsLargeCaptures && !large
+            ? addFilesUntilLarge(exclusions, ignoreErrors)
+            : addFiles(exclusions, ignoreErrors)
+          ).pipe(
             Effect.tapErrorTag("VcsProcessTimeoutError", () =>
               Effect.sync(() => {
                 input.onStagingTimeout?.(
@@ -2149,7 +2335,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
             : (yield* execute({
                 operation,
                 cwd: input.cwd,
-                args: [...indexConfig, ...durableWrite, "write-tree"],
+                args: [...indexConfig, ...objectWrite(), "write-tree"],
                 env: commitEnv,
               })).stdout.trim();
         if (treeOid.length === 0) {
@@ -2298,7 +2484,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
                 const startTree = (yield* execute({
                   operation,
                   cwd: input.cwd,
-                  args: [...indexConfig, ...durableWrite, "write-tree"],
+                  args: [...indexConfig, ...objectWrite(), "write-tree"],
                   env: commitEnv,
                 })).stdout.trim();
                 if (startTree === "" || startTree === tree) return null;
@@ -2306,7 +2492,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
                   operation,
                   cwd: input.cwd,
                   args: [
-                    ...durableWrite,
+                    ...objectWrite(),
                     "commit-tree",
                     startTree,
                     "-p",
@@ -2346,7 +2532,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           operation,
           cwd: input.cwd,
           args: [
-            ...durableWrite,
+            ...objectWrite(),
             "commit-tree",
             treeOid,
             ...(headExists ? ["-p", parentHead || "HEAD"] : []),
@@ -2368,13 +2554,16 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         }
 
         yield* publishLfsObjects;
-        yield* publishObjects;
-
-        yield* execute({
-          operation,
-          cwd: input.cwd,
-          args: [...durableWrite, "update-ref", input.checkpointRef, commitOid],
-        });
+        yield* publishObjects.pipe(
+          Effect.andThen(
+            execute({
+              operation,
+              cwd: input.cwd,
+              args: [...durableWrite, "update-ref", input.checkpointRef, commitOid],
+            }),
+          ),
+          Effect.ensuring(releaseKeeps),
+        );
         if (captureIndex !== undefined && keptIndex) {
           yield* captureIndexes.save({
             ...captureIndex,
