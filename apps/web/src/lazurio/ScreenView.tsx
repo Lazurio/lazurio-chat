@@ -13,7 +13,7 @@ import {
 } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { useDelayedStatus } from "~/hooks/useDelayedStatus";
-import { isScreen, shellDrawsScreens } from "./screens";
+import { shellDrawsScreens } from "./screens";
 import { ShellElement, ShellTools, type ShellScreenEvent } from "./shellPanel";
 import { ShellPanel } from "./shellPanelState";
 
@@ -24,32 +24,43 @@ const SHELL_WAIT_MS = 4_000;
 export function ScreenView({
   screen,
   at,
-  onPlace,
   ref,
+  onNavigate,
 }: {
-  readonly screen: string;
+  /** Undefined for a name that Chat does not know. */
+  readonly screen: string | undefined;
   readonly at: string | undefined;
-  /** The screen asks to go to another place, empty for where it starts. */
-  readonly onPlace: (at: string) => void;
   readonly ref?: Ref<HTMLElement>;
+  /** The screen asks to go to another place, empty for where it starts. */
+  readonly onNavigate: (at: string) => void;
 }) {
   if (use(ShellPanel) === null) return <WaitForShell />;
-  if (!isScreen(screen) || !shellDrawsScreens()) return <Unavailable tools />;
+  if (screen === undefined || !shellDrawsScreens()) return <Unavailable tools />;
   return (
     <ShellElement
       name="lazurio-screen"
       screen={screen}
       at={at}
-      tabIndex={-1}
-      ref={ref}
-      data-workspace-focus-default=""
+      {...(ref ? { ref } : {})}
       className="block min-h-0 flex-1 outline-none"
-      onlazurio-screen={({ detail }: ShellScreenEvent) => {
-        // "close" is for a dialog around the screen. Escape leaves no page or panel of Chat.
-        if (detail.kind === "navigate") onPlace(detail.at);
+      onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {
+        if (detail.kind === "navigate") onNavigate(detail.at);
+        else if (currentTarget instanceof HTMLElement) closeDialogAround(currentTarget);
       }}
     />
   );
+}
+
+/**
+ * The frame keeps its keys, so the shell passes on an Escape that nothing in it used. Given to the
+ * dialog around the screen as a key, it closes the way it always does and returns the focus. It
+ * goes nowhere else: beside a thread, Escape would stop the agent.
+ */
+function closeDialogAround(element: HTMLElement) {
+  if (element.closest('[role="dialog"]'))
+    element.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
 }
 
 function WaitForShell() {

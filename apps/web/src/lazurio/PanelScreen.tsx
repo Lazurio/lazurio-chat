@@ -3,7 +3,7 @@ import { FolderIcon, LayoutGridIcon } from "lucide-react";
 import { use } from "react";
 
 import { useRightPanelStore } from "~/rightPanelStore";
-import { type Screen, shellDrawsScreens } from "./screens";
+import { isScreen, type Screen, shellDrawsScreens } from "./screens";
 import type { ScreenSurface } from "./screenSurface";
 import { ScreenView } from "./ScreenView";
 import { ShellPanel } from "./shellPanelState";
@@ -18,9 +18,9 @@ export function PanelScreen({
 }) {
   return (
     <ScreenView
-      screen={surface.screen}
+      screen={isScreen(surface.screen) ? surface.screen : undefined}
       at={surface.at}
-      onPlace={(at) => useRightPanelStore.getState().openScreen(threadRef, surface.screen, at)}
+      onNavigate={(at) => useRightPanelStore.getState().openScreen(threadRef, surface.screen, at)}
     />
   );
 }

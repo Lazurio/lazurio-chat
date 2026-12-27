@@ -1,5 +1,5 @@
-/** The Platform's screens that Chat can show, by the names the shell gives them. */
-const SCREENS = ["apps", "files"] as const;
+/** The Platform's screens that Chat shows as pages and tabs, by the names the shell gives them. */
+const SCREENS = ["files", "apps", "connections"] as const;
 export type Screen = (typeof SCREENS)[number];
 
 export const isScreen = (name: string): name is Screen => SCREENS.some((screen) => screen === name);

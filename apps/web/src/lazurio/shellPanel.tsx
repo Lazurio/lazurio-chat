@@ -68,8 +68,6 @@ export function ShellElement(props: {
   readonly current?: string | undefined;
   readonly screen?: string;
   readonly at?: string | undefined;
-  readonly tabIndex?: number;
-  readonly "data-workspace-focus-default"?: "";
   readonly "onlazurio-navigate"?: (event: ShellNavigateEvent) => void;
   readonly "onlazurio-screen"?: (event: ShellScreenEvent) => void;
   readonly className?: string;

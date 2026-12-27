@@ -6,6 +6,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
+import { RightPanelSheet } from "~/components/RightPanelSheet";
 import { RightPanelTabs, type RightPanelTabsProps } from "~/components/RightPanelTabs";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import * as fakeShell from "../../test/fakeShell";
@@ -153,4 +154,33 @@ it("removes the screen with the access, says so and returns to the place", async
   );
   await act(() => fakeShell.setShell({ ready: true }));
   await expect.element(heading("Folder: secret")).toBeVisible();
+});
+
+it("gives the screen's Escape to the sheet on a phone, and never to the thread beside it", async () => {
+  fakeShell.defineScreen();
+  fakeShell.resetShell();
+  useRightPanelStore.getState().openScreen(threads.one, "files");
+  const onKey = vi.fn();
+  const onClose = vi.fn();
+  const panel = (
+    <div onKeyDown={onKey}>
+      <Panel threadRef={threads.one} />
+    </div>
+  );
+  {
+    await using _inline = await render(
+      <ShellPanelHost load={loadFakeShell}>{panel}</ShellPanelHost>,
+    );
+    await button("Close").click();
+    expect(onKey).not.toHaveBeenCalled();
+  }
+  await using _sheet = await render(
+    <ShellPanelHost load={loadFakeShell}>
+      <RightPanelSheet animationDurationMs={0} open onClose={onClose}>
+        {panel}
+      </RightPanelSheet>
+    </ShellPanelHost>,
+  );
+  await button("Close").click();
+  expect(onClose).toHaveBeenCalledOnce();
 });

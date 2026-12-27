@@ -9,11 +9,18 @@ import { SidebarInset } from "~/components/ui/sidebar";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
+import { isScreen } from "./screens";
 import { ScreenView } from "./ScreenView";
 import { ShellPhoneHeader, useShellPhoneHeader } from "./shellPanel";
 
 // Runs once per screen: moving inside one keeps the element and leaves the focus to it.
-const focusContent = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
+const focusContent = (element: HTMLElement | null) => {
+  if (!element) return;
+  element.tabIndex = -1;
+  element.focus({ preventScroll: true });
+  // Tab skips everything inside such an element, so it may not stay one once the focus moves on.
+  element.addEventListener("blur", () => element.removeAttribute("tabindex"), { once: true });
+};
 
 /**
  * A screen of the Platform in the main area. The shell's element draws it and says where it wants
@@ -35,10 +42,10 @@ export function ScreenPage({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <ScreenHeader />
         <ScreenView
-          screen={screen}
+          screen={isScreen(screen) ? screen : undefined}
           at={at}
           ref={focusContent}
-          onPlace={(place) =>
+          onNavigate={(place) =>
             void navigate({
               to: "/lazurio/$screen",
               params: { screen },
