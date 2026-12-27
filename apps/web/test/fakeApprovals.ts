@@ -119,7 +119,11 @@ export function fakeApprovals() {
       reference.repository !== "acme/web" ||
       !github.list.pullRequests.items.some(({ number }) => number === reference.number)
     ) {
-      return Effect.die(new Error(`${name} went to ${JSON.stringify(reference)}`));
+      return Effect.die(
+        new Error(
+          `${name} went to ${reference.repository}#${reference.number} as ${reference.expectedAccountId}`,
+        ),
+      );
     }
     if (github.refuse !== null && name.startsWith(github.refuse.write)) {
       const { says } = github.refuse;
@@ -214,7 +218,11 @@ export function fakeApprovals() {
         !github.list.issues.items.some((item) => item.number === number) ||
         (unassign === undefined ? resume !== true : assign !== account && unassign !== account)
       ) {
-        return Effect.die(new Error(`Not a move of the account: ${JSON.stringify(input)}`));
+        return Effect.die(
+          new Error(
+            `Not a move of ${account}: ${unassign} to ${assign} in ${repository}#${number}`,
+          ),
+        );
       }
       const holds = (login: string) =>
         github.request.assignees.some((assignee) => assignee.login === login);

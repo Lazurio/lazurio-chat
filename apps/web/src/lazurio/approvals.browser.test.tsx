@@ -460,10 +460,9 @@ describe("finished work", () => {
       .toHaveFocus();
     await click("Approve");
     await says("It is waiting to be merged.");
-    await vi.waitFor(() => expect(document.activeElement).not.toBe(document.body));
-    // T3 Code looks for a place for a lost focus in the next frames.
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(document.activeElement?.textContent).toContain("It is waiting to be merged.");
+    await vi.waitFor(() =>
+      expect(document.activeElement?.textContent).toContain("It is waiting to be merged."),
+    );
   });
 
   it("is handed over by asking the colleague first, and can be taken back", async () => {
