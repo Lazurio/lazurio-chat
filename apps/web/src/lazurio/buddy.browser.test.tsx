@@ -7,7 +7,8 @@ import { AppSidebarLayout } from "~/components/AppSidebarLayout";
 import { SidebarInset } from "~/components/ui/sidebar";
 import * as fakeShell from "../../test/fakeShell";
 import { act, render } from "../../test/render";
-import { Buddy, FigureRoom } from "./Buddy";
+import { Buddy, FigureLayer, FigureRoom } from "./Buddy";
+import { closeBuddyWindow } from "./buddyWindow";
 import { ShellPanelHost } from "./ShellPanelHost";
 
 const loadFakeShell = async (): Promise<unknown> => ({ subscribePanel: fakeShell.subscribePanel });
@@ -26,7 +27,9 @@ async function openLayout([width, height]: readonly [number, number], load = loa
           </div>
         </SidebarInset>
       </AppSidebarLayout>
-      <Buddy />
+      <FigureLayer>
+        <Buddy />
+      </FigureLayer>
     </ShellPanelHost>,
   );
   await message.fill("unsent words");
@@ -82,6 +85,7 @@ it("closes his window when the phone's navigation leads elsewhere", async () => 
   await expect.element(dialog).toBeVisible();
   await page.getByRole("button", { name: "More", exact: true }).click();
   await expect.element(dialog).not.toBeInTheDocument();
+  expect(closeBuddyWindow()).toBe(false);
   await expect.element(page.getByRole("region", { name: "More" })).toBeVisible();
   // The panel hides the chat, which stays in the page.
   expect(document.querySelector("textarea")!.value).toBe("unsent words");

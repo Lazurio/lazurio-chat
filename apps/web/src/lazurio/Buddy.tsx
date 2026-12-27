@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useLocation } from "@tanstack/react-router";
 import { useLocale } from "gt-react";
-import { createElement, type CSSProperties } from "react";
+import { createElement, type CSSProperties, type ReactNode } from "react";
 
+import { cn } from "~/lib/utils";
 import { figurePlaceAtom, followChat } from "./figurePlace";
 import { SHELL_COLORS, useShellPhoneLayout } from "./shellPanel";
 
@@ -31,6 +33,25 @@ export function Buddy() {
       }),
     } as CSSProperties,
   });
+}
+
+/**
+ * The layer of the figures and their windows, over the chat's header and its controls (50). It
+ * follows the layout in the page, so dialogs and menus in their portals stay over it. An open sheet
+ * (46) and the full-screen recap would not, so the layer steps under them.
+ */
+export function FigureLayer({ children }: { readonly children: ReactNode }) {
+  const recap = useLocation({ select: (location) => location.pathname === "/wrapped" });
+  return (
+    <div
+      className={cn(
+        "relative z-50 in-[body:has([data-slot=sheet-viewport]:not([hidden]))]:z-45",
+        recap && "z-45",
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 /** Marks the chat whose composer, terminal and panel a figure keeps clear of. */
