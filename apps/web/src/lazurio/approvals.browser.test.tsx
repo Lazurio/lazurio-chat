@@ -1,220 +1,497 @@
-import { ApprovalsError, type ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
+import { ApprovalsError } from "@t3tools/contracts/lazurioApprovals";
+import type * as Context from "effect/Context";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
-import { SidebarProvider } from "~/components/ui/sidebar";
-import { act, fakeTimers, render } from "../../test/render";
-import { ApprovalsView } from "./ApprovalsPage";
-import { ApprovalsSidebarItem } from "./ApprovalsSidebarItem";
+import * as primaryAuth from "~/environments/primary/auth";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { fakeApprovals } from "../../test/fakeApprovals";
+import type { FakeDriver } from "../../test/fakeEnvironment";
+import * as fakeShell from "../../test/fakeShell";
+import { openApp } from "../../test/openApp";
 
-const environmentId = EnvironmentId.make("env-1");
-const nothing = { items: [], hasMore: false, url: "https://github.com/search?q=none" };
-const waiting: ApprovalsResult = {
-  pullRequests: {
-    items: [
-      {
-        number: 12,
-        title: "Make the sample faster",
-        url: "https://github.com/acme/web/pull/12",
-        repository: "acme/web",
-        author: { login: "octo", name: "Octo Cat", avatarUrl: null },
-        createdAt: "2026-10-02T12:00:00.000Z",
-      },
-    ],
-    hasMore: false,
-    url: "https://github.com/search?q=reviews",
-  },
-  issues: {
-    items: [
-      {
-        number: 34,
-        title: "Sample is slow",
-        url: "https://github.com/acme/api/issues/34",
-        repository: "acme/api",
-        author: null,
-        createdAt: "2026-10-04T12:00:00.000Z",
-      },
-    ],
-    hasMore: true,
-    url: "https://github.com/search?q=issues",
-  },
-};
-const answered = (data: ApprovalsResult, isPending = false) => ({
-  data,
-  error: null,
-  failure: null,
-  isPending,
+vi.mock("~/environments/primary/auth", { spy: true });
+vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
+  const [actual, { fakeDriver }, Layer] = await Promise.all([
+    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+    import("../../test/fakeEnvironment"),
+    import("effect/Layer"),
+  ]);
+  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
-const failed = (
-  input: ConstructorParameters<typeof ApprovalsError>[0],
-  data: ApprovalsResult | null = null,
-) => {
-  const failure = new ApprovalsError(input);
-  return { data, error: failure.message, failure, isPending: false };
+
+const { shell } = vi.hoisted(() => ({
+  shell: { load: (): Promise<unknown> => Promise.reject(new Error("No shell")) },
+}));
+vi.mock("./shellScript", () => ({ loadShell: () => shell.load() }));
+
+let github: ReturnType<typeof fakeApprovals>;
+const start = async () => {
+  await page.viewport(1440, 900);
+  vi.spyOn(primaryAuth, "resolveInitialServerAuthGateState").mockResolvedValue({
+    status: "authenticated",
+  });
+  github = fakeApprovals();
 };
+const stop = () => {
+  // What one test read and decided is not there for the next.
+  appAtomRegistry.reset();
+  github[Symbol.dispose]();
+  vi.restoreAllMocks();
+};
+// Loading the whole app takes most of a test's time on a busy computer, so no test pays for it.
+beforeAll(async () => {
+  await start();
+  {
+    await using _screen = await openApp(REVIEW);
+    await vi.waitFor(() => expect(button("Approve").query()).not.toBeNull(), { timeout: 60_000 });
+  }
+  stop();
+}, 90_000);
+beforeEach(start);
+afterEach(stop);
 
-const view = (
-  answer: ReturnType<typeof answered> | ReturnType<typeof failed> | null,
-  refresh = () => {},
-  environment = environmentId,
-) => (
-  <SidebarProvider>
-    <ApprovalsView
-      query={{
-        ...(answer ?? { data: null, error: null, failure: null, isPending: true }),
-        refresh,
-      }}
-      environmentId={environment}
-    />
-  </SidebarProvider>
-);
-const open = (...input: Parameters<typeof view>) => render(view(...input));
+const REQUEST = "/approvals?item=request/acme/web/38";
+const REVIEW = "/approvals?item=review/acme/web/42";
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const click = (name: string) => userEvent.click(button(name));
+const type = (name: string, text: string) =>
+  userEvent.fill(page.getByRole("textbox", { name, exact: true }), text);
+const says = (text: string | RegExp) =>
+  expect.element(detail().getByRole("status").getByText(text)).toBeVisible();
+const refused = (text: string | RegExp) =>
+  expect.element(page.getByRole("alert").getByText(text)).toBeVisible();
+const see = (text: string | RegExp) => expect.element(page.getByText(text).first()).toBeVisible();
+const row = (name: RegExp) => page.getByRole("link", { name });
+const detail = () => page.getByRole("region", { name: /Doprava v nabídce|Počítat pouze/ });
+const rows = () =>
+  [...document.querySelectorAll("[data-approval-row]")].map((element) =>
+    element.getAttribute("data-approval-row")!,
+  );
+const entry = (name: string) => expect.element(button(name)).toBeInTheDocument();
 
-describe("ApprovalsView", () => {
-  it("lists what waits, opens it on GitHub, and says when GitHub has more", async () => {
-    vi.setSystemTime("2026-10-05T12:00:00.000Z");
-    onTestFinished(() => void vi.useRealTimers());
-    await using screen = await open(answered(waiting));
-    const pullRequest = screen.getByRole("link", { name: /Make the sample faster/ });
-    for (const text of ["#12", "octo", "acme/web", "3d ago"]) {
-      await expect.element(pullRequest.getByText(text, { exact: true })).toBeVisible();
-    }
-    await expect.element(pullRequest).toHaveAttribute("href", waiting.pullRequests.items[0]!.url);
-    await expect.element(pullRequest).toHaveAttribute("target", "_blank");
-    await expect
-      .element(screen.getByRole("link", { name: /Sample is slow/ }))
-      .toHaveAttribute("href", waiting.issues.items[0]!.url);
+describe("the list", () => {
+  it("shows everything that waits in one list, newest first, filters it and searches it", async () => {
+    await using screen = await openApp("/approvals");
+    await expect.element(row(/Doprava v nabídce.*Request · Petra Malá · today/)).toBeVisible();
+    expect(rows()).toEqual([
+      "request/acme/web/38",
+      "review/acme/web/42",
+      "request/acme/web/35",
+      "review/acme/web/40",
+    ]);
+    // Numbers belong to the details.
+    expect(document.body.textContent).not.toContain("#38");
 
-    // Only the list GitHub cut short links to the rest of it.
-    await expect
-      .element(screen.getByRole("link", { name: "Show all on GitHub" }))
-      .toHaveAttribute("href", waiting.issues.url);
+    await click("To check");
+    await vi.waitFor(() => expect(rows()).toEqual(["review/acme/web/42", "review/acme/web/40"]));
+    expect(screen.router.state.location.search).toEqual({ filter: "reviews" });
+
+    await userEvent.fill(page.getByRole("searchbox"), "horak");
+    await vi.waitFor(() => expect(rows()).toEqual(["review/acme/web/40"]));
+    await userEvent.fill(page.getByRole("searchbox"), "nobody");
+    await see("No match. Try another title or name.");
   });
 
-  it("claims nothing is waiting only when GitHub returned everything", async () => {
-    await using screen = await open(answered({ pullRequests: nothing, issues: nothing }));
-    await expect.element(screen.getByText("Nothing is waiting for you")).toBeVisible();
+  it("keeps the open item and the filter in the address, so Back and a reload find them", async () => {
+    await using screen = await openApp("/approvals?filter=requests");
+    await userEvent.click(row(/Doprava v nabídce/));
+    await expect.element(detail()).toBeVisible();
+    expect(screen.router.state.location.search).toEqual({
+      filter: "requests",
+      item: "request/acme/web/38",
+    });
+    screen.router.history.back();
+    await vi.waitFor(() => expect(detail().query()).toBeNull());
+    screen.router.history.forward();
+    await expect.element(detail()).toBeVisible();
+    // An item the new filter leaves out does not stay open.
+    await click("To check");
+    await vi.waitFor(() => expect(detail().query()).toBeNull());
   });
 
-  it("does not call a cut-short list of approved pull requests empty", async () => {
-    await using screen = await open(
-      answered({ pullRequests: { ...nothing, hasMore: true }, issues: nothing }),
-    );
-    await expect.element(screen.getByText("GitHub has more than this list shows.")).toBeVisible();
-    await expect.element(screen.getByText("No open issues are assigned to you.")).toBeVisible();
-    expect(screen.getByText("Nothing is waiting for you").query()).toBeNull();
-    expect(screen.getByText("No pull requests are waiting for your review.").query()).toBeNull();
-  });
-
-  it("shows that it is asking before the first answer", async () => {
-    await using screen = await open(null);
-    await expect.element(screen.getByText("Asking GitHub what is waiting for you")).toBeVisible();
-  });
-
-  it("leads a signed-out server to its sign-in settings", async () => {
-    await using screen = await open(failed({ reason: "signed-out" }));
-    await expect
-      .element(screen.getByRole("alert").getByText(/has no GitHub account to read with/))
-      .toBeVisible();
-    await expect
-      .element(screen.getByRole("link", { name: "Open settings" }))
-      .toHaveAttribute("href", "/settings/source-control?machine=env-1");
-  });
-
-  it("says until when GitHub limits requests, and tries again on request", async () => {
-    const retryAt = new Date(2026, 9, 5, 15, 42).getTime();
-    const refresh = vi.fn();
-    await using screen = await open(failed({ reason: "rate-limited", retryAt }), refresh);
-    await expect
-      .element(screen.getByText(/GitHub is limiting requests until (3:42|15:42)/))
-      .toBeVisible();
-    expect(screen.getByRole("link", { name: "Open settings" }).query()).toBeNull();
-
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(refresh).toHaveBeenCalledOnce();
-  });
-
-  it("keeps the last list under an error that came after it", async () => {
-    await using screen = await open(failed({ reason: "failed" }, waiting));
-    await expect
-      .element(screen.getByRole("alert"))
-      .toHaveTextContent("GitHub could not be read. Try again. Showing what loaded last.Retry");
-    await expect.element(screen.getByText("Make the sample faster")).toBeVisible();
-  });
-
-  it.each([1440, 390])(
-    "shows a failed refresh at the end of a long list at %ipx",
-    async (width) => {
-      await page.viewport(width, 844);
-      const long: ApprovalsResult = {
-        ...waiting,
-        pullRequests: {
-          ...nothing,
-          items: Array.from({ length: 100 }, (_, index) => ({
-            ...waiting.pullRequests.items[0]!,
-            url: `https://github.com/acme/web/pull/${index}`,
-          })),
-        },
-      };
-      await using screen = await open(answered(long));
-      const last = screen.getByRole("link", { name: /Sample is slow/ });
-      last.element().scrollIntoView();
-      await expect.element(last).toBeInViewport();
-
-      await screen.rerender(view(failed({ reason: "failed" }, long)));
-      await expect.element(screen.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  it.each(["/approvals?item=nonsense&filter=nonsense", "/approvals?item=request/acme/web/999"])(
+    "shows the list for %s",
+    async (address) => {
+      await using _screen = await openApp(address);
+      await expect.element(row(/Doprava v nabídce/)).toBeVisible();
+      expect(detail().query()).toBeNull();
+      await expect.element(button("All")).toHaveAttribute("aria-pressed", "true");
     },
   );
 
-  it.each([
-    ["within seconds", false],
-    ["during a slow read, which may predate the approval", true],
-  ])("reads again once when the person is back %s", async (_when, isPending) => {
-    const refresh = vi.fn();
-    using _timers = fakeTimers({ now: 1_000_000 });
-    // Reads are remembered per environment, so this one shares none with the tests above.
-    await using _screen = await open(
-      answered(waiting, isPending),
-      refresh,
-      EnvironmentId.make(`return-${isPending}`),
-    );
-    await act(() => vi.advanceTimersByTime(3_000));
-    expect(refresh).not.toHaveBeenCalled();
+  it("moves through the list with the arrows and opens with Enter", async () => {
+    await using screen = await openApp("/approvals");
+    await expect.element(row(/Doprava v nabídce/)).toBeVisible();
+    (page.getByRole("searchbox").element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await expect.element(row(/Počítat pouze/)).toHaveFocus();
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    await expect.element(page.getByRole("searchbox")).toHaveFocus();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.element(detail()).toBeVisible();
+    expect(screen.router.state.location.search).toMatchObject({ item: "request/acme/web/38" });
+    await expect.element(row(/Doprava v nabídce/)).toHaveFocus();
+  });
 
-    await act(() => {
-      document.dispatchEvent(new Event("visibilitychange"));
-      window.dispatchEvent(new Event("focus"));
-    });
-    expect(refresh).toHaveBeenCalledOnce();
+  it("shows either the list or the detail where there is no room for both", async () => {
+    await page.viewport(390, 844);
+    await using _screen = await openApp("/approvals");
+    const item = row(/Doprava v nabídce/);
+    await userEvent.click(item);
+    await expect.element(detail()).toBeVisible();
+    await expect.element(detail()).toHaveFocus();
+    expect(document.querySelector("[data-approval-row]")!.checkVisibility()).toBe(false);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390);
+    await click("Back to the list");
+    await expect.element(item).toBeVisible();
+    await expect.element(item).toHaveFocus();
+  });
+
+  it("says that nothing waits only when GitHub returned everything", async () => {
+    const nothing = { items: [], hasMore: false, url: "https://github.com/search?q=none" };
+    github.list = { ...github.list, issues: nothing, pullRequests: nothing };
+    await using _screen = await openApp("/approvals");
+    await see("You are all done");
+  });
+
+  it("says when GitHub has more, and does not call a cut-short list empty", async () => {
+    const more = { items: [], hasMore: true, url: "https://github.com/search?q=more" };
+    github.list = { ...github.list, issues: { ...more, hasMore: false }, pullRequests: more };
+    await using _screen = await openApp("/approvals");
+    await see("More work to check is waiting on GitHub than this list shows.");
+    await expect
+      .element(page.getByRole("link", { name: "Show all on GitHub" }))
+      .toHaveAttribute("href", more.url);
+    expect(page.getByText("You are all done").query()).toBeNull();
+  });
+
+  it("leads a signed-out server to its sign-in settings and shows no count", async () => {
+    github.listFailure = new ApprovalsError({ reason: "signed-out" });
+    await using screen = await openApp("/approvals");
+    await expect
+      .element(page.getByRole("alert").getByText(/has no GitHub account to read with/))
+      .toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Open settings" })).toBeVisible();
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals");
+  });
+
+  it("keeps the last list under an error that came after it", async () => {
+    await using screen = await openApp("/approvals");
+    await expect.element(row(/Doprava v nabídce/)).toBeVisible();
+    github.listFailure = new ApprovalsError({ reason: "failed" });
+    await click("Refresh approvals");
+    await refused("GitHub did not answer as expected. Try again. Showing what loaded last.");
+    await expect.element(row(/Doprava v nabídce/)).toBeVisible();
+    // An old count would be a guess.
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals");
   });
 
   it.each([1440, 390])("fits long titles and names at %ipx", async (width) => {
     await page.viewport(width, 844);
-    const item = {
-      ...waiting.pullRequests.items[0]!,
-      title: "An unusually long title that keeps going well past the edge of any phone ".repeat(3),
-      repository: "an-organization-with-a-long-name/a-repository-with-an-even-longer-name",
-    };
-    await using screen = await open(
-      answered({ ...waiting, pullRequests: { ...nothing, items: [item] } }),
+    const long = "An unusually long title that keeps going well past the edge of any phone ".repeat(
+      3,
     );
-    const row = screen.getByRole("link", { name: /An unusually long title/ });
-    await expect.element(row).toBeVisible();
-    expect(row.element().getBoundingClientRect().right).toBeLessThanOrEqual(width);
+    const [first] = github.list.issues.items;
+    const items = [{ ...first!, title: long, repository: `${"o".repeat(39)}/${"r".repeat(80)}` }];
+    github.list = { ...github.list, issues: { ...github.list.issues, items } };
+    await using _screen = await openApp("/approvals");
+    const link = row(/An unusually long title/);
+    await expect.element(link).toBeVisible();
+    expect(link.element().getBoundingClientRect().right).toBeLessThanOrEqual(width);
+    await userEvent.click(link);
+    await see(/A request for you/);
+    await click("Details");
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
   });
 });
 
-it("opens from the sidebar with the keyboard", async () => {
-  await using screen = await render(
-    <SidebarProvider>
-      <ApprovalsSidebarItem />
-    </SidebarProvider>,
-  );
-  (screen.getByRole("button", { name: "Approvals" }).element() as HTMLElement).focus();
-  await userEvent.keyboard("{Enter}");
-  await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/approvals"));
+describe("the count at the entry", () => {
+  it("comes from the reading the page uses, and falls with a decision", async () => {
+    await using screen = await openApp("/");
+    await entry("Approvals, 4 waiting");
+    await click("Approvals, 4 waiting");
+    await userEvent.click(row(/Počítat pouze/));
+    await click("Approve");
+    await click("Approve");
+    // The search still returns it. The row stays with what became of it until the person leaves.
+    await expect.element(row(/Počítat pouze.*Approved/)).toBeVisible();
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals, 3 waiting");
+    await click("Approvals, 3 waiting");
+    await expect.element(row(/Doprava v nabídce/)).toBeVisible();
+    expect(rows()).not.toContain("review/acme/web/42");
+    expect(github.listReads).toBe(1);
+  });
+
+  it("does not claim to be whole when GitHub has more", async () => {
+    github.list = { ...github.list, issues: { ...github.list.issues, hasMore: true } };
+    await using _screen = await openApp("/");
+    await entry("Approvals, 4+ waiting");
+  });
+});
+
+describe("the entries of T3 Code it stands in for", () => {
+  it.each([
+    ["hidden until the person chooses", null, false],
+    ["kept when the person chose to show them", "[]", true],
+  ])("are %s", async (_when, stored, shown) => {
+    const KEY = "t3code.hiddenNavigationEntries";
+    if (stored === null) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, stored);
+    await using _screen = await openApp("/");
+    await entry("Approvals, 4 waiting");
+    expect(button("Pull requests").query() !== null).toBe(shown);
+    localStorage.removeItem(KEY);
+  });
+});
+
+describe("on a phone with the Lazurio panel", () => {
+  it("is a tile with the count under More, which the drawer does not repeat", async () => {
+    await page.viewport(390, 844);
+    fakeShell.resetShell();
+    shell.load = async () => ({ subscribePanel: fakeShell.subscribePanel });
+    await using screen = await openApp("/");
+    await click("More");
+    const tile = button("Approvals, 4 waiting");
+    await expect.element(tile).toBeVisible();
+    const tools = document.querySelector("lazurio-tools")!.getBoundingClientRect();
+    const box = tile.element().getBoundingClientRect();
+    expect(box.left).toBe(tools.left);
+    expect(box.bottom).toBeLessThanOrEqual(tools.top);
+    await userEvent.click(tile);
+    await expect.element(row(/Doprava v nabídce/)).toBeVisible();
+    expect(screen.router.state.location.pathname).toBe("/approvals");
+    expect(github.listReads).toBe(1);
+  });
+});
+
+describe("finished work", () => {
+  it("is approved as the version on screen, after saying what cannot be undone", async () => {
+    await using _screen = await openApp(REVIEW);
+    await see("The automatic checks passed.");
+    const visible = detail().element() as HTMLElement;
+    expect(visible.innerText).not.toMatch(/#42|issue|pull request|review|merge|acme/i);
+    await click("Approve");
+    await see("Approve this version?");
+    await see(/It cannot be taken back from here/);
+    await see(/This does not merge the work yet\./);
+    expect(github.writes).toEqual([]);
+    await click("Approve");
+    const result = detail().getByRole("status").getByText("It is waiting to be merged.");
+    await expect.element(result).toBeVisible();
+    expect(github.writes).toEqual(["approve: sha-1"]);
+    await vi.waitFor(() =>
+      expect(document.activeElement?.textContent).toContain("It is waiting to be merged."),
+    );
+    expect(button("Approve").query()).toBeNull();
+  });
+
+  it("says that an approval may merge it when auto-merge is on", async () => {
+    github.detail = { ...github.detail, autoMergeEnabled: true };
+    await using _screen = await openApp(REVIEW);
+    await click("Approve");
+    await see(/Auto-merge is on, so the work may be merged right away\./);
+    expect(page.getByText(/This does not merge the work yet/).query()).toBeNull();
+  });
+
+  it("says before and after that an approval without write access does not count", async () => {
+    const { viewerPermissions } = github.detail;
+    github.detail = {
+      ...github.detail,
+      autoMergeEnabled: true,
+      viewerPermissions: { ...viewerPermissions!, approvalAdvisory: true },
+    };
+    await using _screen = await openApp(REVIEW);
+    await click("Approve");
+    await see(/doesn't count toward required/);
+    await click("Approve");
+    const result = detail().getByRole("status");
+    await expect.element(result.getByText(/doesn't count toward required/)).toBeVisible();
+    expect(page.getByText(/waiting to be merged|Auto-merge/).query()).toBeNull();
+  });
+
+  it("goes back for changes with a note, which survives a refusal and another item", async () => {
+    await using _screen = await openApp(REVIEW);
+    await click("Send back for changes");
+    await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveFocus();
+    await expect.element(button("Send back for changes")).toBeDisabled();
+    await see(
+      "Everyone who can see acme/web will see the text. It cannot be taken back from here.",
+    );
+    await type("Note", "Opravte součet.");
+    github.refuse = { write: "request-changes", says: "Resource not accessible" };
+    await click("Send back for changes");
+    await refused("Resource not accessible");
+    await userEvent.click(row(/Doprava v nabídce/));
+    await see(/A request for you/);
+    await userEvent.click(row(/Počítat pouze/));
+    await expect
+      .element(page.getByRole("textbox", { name: "Note" }))
+      .toHaveValue("Opravte součet.");
+    await click("Send back for changes");
+    await says("Opravte součet.");
+    expect(github.writes).toEqual(["request-changes: sha-1 Opravte součet."]);
+  });
+
+  it("asks to decide again when a new version came meanwhile", async () => {
+    await using _screen = await openApp(REVIEW);
+    await see(/jen jedna cesta/);
+    github.detail = { ...github.detail, headSha: "sha-2", body: "Druhá verze." };
+    await click("Approve");
+    await click("Approve");
+    await see("There is a new version meanwhile. Load it and decide again.");
+    // The one on screen stays the one that was read.
+    await see(/jen jedna cesta/);
+    expect(button("Approve").query()).toBeNull();
+    expect(github.writes).toEqual([]);
+    github.detail = { ...github.detail, headSha: "sha-3", body: "Třetí verze." };
+    await click("Load the new version");
+    // What GitHub has now, not what the server remembered from the refusal.
+    await see("Třetí verze.");
+    await click("Approve");
+    await see("Approve this version?");
+    await click("Approve");
+    await see("It is waiting to be merged.");
+    expect(github.writes).toEqual(["approve: sha-3"]);
+  });
+
+  it("is handed over by asking the colleague first, and can be taken back", async () => {
+    await using screen = await openApp(REVIEW);
+    await click("Hand over");
+    await expect.element(button("Jan Horák jan")).toBeVisible();
+    // Neither the person nor the author can take it.
+    expect(page.getByRole("button", { name: /Petra Malá petra|^Me/ }).query()).toBeNull();
+    await userEvent.fill(page.getByRole("searchbox", { name: "Search colleagues" }), "zzz");
+    await see("There is nobody like that here.");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Search colleagues" }), "jan");
+    await click("Jan Horák jan");
+    await type("Message (optional)", "Mrkneš na to?");
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(github.writes).toEqual(["ask: jan", "unask: me", "message: Mrkneš na to?"]);
+    await click("Take back");
+    await expect.element(button("Approve")).toBeVisible();
+    expect(github.writes.slice(3)).toEqual(["ask: me", "unask: jan"]);
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals, 4 waiting");
+  });
+
+  it("leaves a request for the person's team alone and says so", async () => {
+    github.asked = [];
+    github.teamAsked = true;
+    await using _screen = await openApp(REVIEW);
+    await click("Hand over");
+    await click("Jan Horák jan");
+    await click("Hand over");
+    await see("Your team is still asked for a check, so it may stay in your list.");
+    expect(github.writes).toEqual(["ask: jan"]);
+  });
+
+  it("offers only what the account may do", async () => {
+    const { viewerPermissions } = github.detail;
+    github.detail = {
+      ...github.detail,
+      viewerPermissions: { ...viewerPermissions!, verdicts: ["comment"], requestReviewers: false },
+    };
+    await using _screen = await openApp(REVIEW);
+    await see("Your GitHub account may not decide about this work.");
+    for (const name of ["Approve", "Send back for changes", "Hand over"])
+      expect(button(name).query()).toBeNull();
+  });
+
+  it("is not decided with another account than the list was read with", async () => {
+    github.detail = { ...github.detail, viewer: "somebody-else" };
+    await using _screen = await openApp(REVIEW);
+    await see(/signed in to GitHub with another account/);
+    expect(button("Approve").query()).toBeNull();
+  });
+
+  it("keeps the technical facts under Details", async () => {
+    await using screen = await openApp(REVIEW);
+    await click("Comments");
+    await see("Součet sedí.");
+    await click("Details");
+    for (const text of ["acme/web", "#42", "jedna-cesta"]) await see(text);
+    await expect
+      .element(page.getByRole("link", { name: "Open on GitHub" }))
+      .toHaveAttribute("href", "https://github.com/acme/web/pull/42");
+    await userEvent.click(page.getByText("Open everything about it"));
+    await vi.waitFor(() => expect(screen.router.state.location.pathname).toBe("/pull-requests"));
+  });
+});
+
+describe("a request", () => {
+  it("shows its text and comments, and returns to its author with a reason", async () => {
+    await using _screen = await openApp(REQUEST);
+    await expect.element(page.getByText("dvakrát", { exact: true })).toBeVisible();
+    await click("Comments · 1");
+    await see("Instalace i předání jsou ve čtvrtek.");
+    expect(button("Approve").query()).toBeNull();
+    await click("Return to author");
+    await expect.element(button("Return to author")).toBeDisabled();
+    await type("Reason", "Chybí číslo zakázky.");
+    await click("Return to author");
+    await says("Petra Malá has it now");
+    expect(github.writes).toEqual([
+      "assign: petra",
+      "unassign: me",
+      "message: Chybí číslo zakázky.",
+    ]);
+    await click("Take back");
+    await expect.element(button("Return to author")).toBeVisible();
+    expect(github.writes.slice(3)).toEqual(["assign: me", "unassign: petra"]);
+  });
+
+  it("says what did not get through and repeats only that", async () => {
+    github.refuse = { write: "message", says: "Comments are locked" };
+    await using _screen = await openApp(REQUEST);
+    await click("Hand over");
+    await click("Jan Horák jan");
+    await type("Message (optional)", "Prosím o ověření.");
+    await click("Hand over");
+    await see("Jan Horák already has it, but the message could not be added.");
+    await see(/Comments are locked/);
+    await click("Add the message again");
+    await vi.waitFor(() => expect(button("Add the message again").query()).toBeNull());
+    expect(github.writes).toEqual(["assign: jan", "unassign: me", "message: Prosím o ověření."]);
+  });
+
+  it("keeps the text and the person when GitHub refuses", async () => {
+    github.refuse = { write: "assign", says: "Must have triage access" };
+    await using _screen = await openApp(REQUEST);
+    await click("Hand over");
+    await click("Jan Horák jan");
+    await type("Message (optional)", "Prosím o ověření.");
+    await click("Hand over");
+    await refused("Your GitHub account may not do this. GitHub says: Must have triage access");
+    await expect
+      .element(page.getByRole("textbox", { name: "Message (optional)" }))
+      .toHaveValue("Prosím o ověření.");
+    await expect.element(button("Jan Horák jan")).toHaveAttribute("aria-pressed", "true");
+    expect(github.writes).toEqual([]);
+  });
+
+  it.each([
+    [
+      "somebody else has it",
+      { assignees: [] },
+      "This request is closed or somebody else has it now.",
+    ],
+    [
+      "the account has no right to it",
+      { canReassign: false, canReturnToAuthor: false },
+      "Your GitHub account may not hand this request over. You can answer it on GitHub.",
+    ],
+  ])("offers no decision when %s", async (_when, change, text) => {
+    github.request = { ...github.request, ...change };
+    await using _screen = await openApp(REQUEST);
+    await see(text);
+    expect(button("Hand over").query()).toBeNull();
+    expect(button("Return to author").query()).toBeNull();
+  });
 });

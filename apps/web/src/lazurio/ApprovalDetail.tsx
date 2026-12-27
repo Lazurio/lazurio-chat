@@ -1,0 +1,836 @@
+import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
+import { AuthSourceControlWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ApprovalAccount } from "@t3tools/contracts/lazurioApprovals";
+import type {
+  PullRequestActor,
+  PullRequestDetail,
+  PullRequestRef,
+} from "@t3tools/contracts/pullRequest";
+import { Link } from "@tanstack/react-router";
+import { T, useGT, Var } from "gt-react";
+import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { PullRequestCommentBody } from "~/components/pullRequest/PullRequestCommentBody";
+import {
+  PullRequestMarkdown,
+  PullRequestMarkdownContext,
+} from "~/components/pullRequest/PullRequestMarkdown";
+import {
+  ApprovalNote,
+  PullRequestActorAvatar,
+  pullRequestChecksState,
+  pullRequestChecksStatePresentation,
+} from "~/components/pullRequest/pullRequestPresentation";
+import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
+import { Skeleton } from "~/components/ui/skeleton";
+import { cn } from "~/lib/utils";
+import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { useProjects } from "~/state/entities";
+import { pullRequestEnvironment } from "~/state/pullRequests";
+import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
+import { useEnvironmentScope } from "~/state/session";
+import { useAtomCommand } from "~/state/use-atom-command";
+import { textDirection } from "~/textDirection";
+import { ApprovalForm, type ApprovalDraft, type ApprovalFormKind } from "./ApprovalForm";
+import { isWaiting, personName, type ApprovalEffect, type ApprovalRow } from "./approvals.logic";
+import { approvalRequestQuery } from "./approvalsState";
+import { useApprovalTime } from "./approvalTime";
+import {
+  isApprovalsError,
+  useApprovalDecisions,
+  useApprovalsFailureText,
+} from "./useApprovalDecisions";
+
+interface DetailProps {
+  readonly row: ApprovalRow;
+  readonly account: ApprovalAccount;
+  readonly environmentId: EnvironmentId;
+  readonly draft: ApprovalDraft;
+  readonly onDraft: (change: Partial<ApprovalDraft>) => void;
+}
+
+interface ShownComment {
+  readonly id: string;
+  readonly author: PullRequestActor | null;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+function Disclosure({
+  label,
+  onOpen,
+  children,
+}: {
+  label: ReactNode;
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible {...(onOpen ? { onOpenChange: (open: boolean) => open && onOpen() } : {})}>
+      <CollapsibleTrigger className="group/disclosure flex min-h-8 items-center gap-1.5 rounded-md text-sm text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11">
+        <ChevronRightIcon
+          aria-hidden
+          className="size-3.5 transition-transform group-data-panel-open/disclosure:rotate-90 motion-reduce:transition-none"
+        />
+        {label}
+      </CollapsibleTrigger>
+      <CollapsiblePanel>
+        <div className="flex flex-col gap-4 pt-2 pb-1">{children}</div>
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+function Comments({
+  comments,
+  truncated,
+  url,
+  cwd,
+  environmentId,
+}: {
+  comments: ReadonlyArray<ShownComment>;
+  truncated: boolean;
+  url: string;
+  cwd: string;
+  environmentId: EnvironmentId;
+}) {
+  const time = useApprovalTime();
+  return (
+    <>
+      {truncated ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-sm text-muted-foreground underline underline-offset-2"
+        >
+          <T>Older comments are on GitHub</T>
+        </a>
+      ) : null}
+      {comments.map((comment) => (
+        <article key={comment.id} className="flex min-w-0 flex-col gap-1.5">
+          <h4 className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <PullRequestActorAvatar actor={comment.author} />
+            <span className="truncate font-medium text-foreground">
+              {personName(comment.author)}
+            </span>
+            <span className="shrink-0">{time(comment.createdAt)}</span>
+          </h4>
+          <PullRequestCommentBody
+            expandedKey={`approvals:${comment.id}`}
+            text={comment.body}
+            cwd={cwd}
+            environmentId={environmentId}
+          />
+        </article>
+      ))}
+    </>
+  );
+}
+
+function Notice({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-sm"
+    >
+      <span className="min-w-0 wrap-anywhere">{children}</span>
+      {action}
+    </div>
+  );
+}
+
+function ReadFailure({
+  query,
+  url,
+}: {
+  query: Pick<EnvironmentQueryView<unknown>, "error" | "failure" | "isPending" | "refresh">;
+  url: string;
+}) {
+  const failureText = useApprovalsFailureText();
+  return (
+    <Notice
+      action={
+        <span className="flex gap-2">
+          <Button size="xs" variant="outline" onClick={query.refresh} disabled={query.isPending}>
+            <T>Retry</T>
+          </Button>
+          <Button
+            size="xs"
+            variant="outline"
+            render={<a href={url} target="_blank" rel="noopener noreferrer" />}
+          >
+            <ExternalLinkIcon aria-hidden />
+            <T>Open on GitHub</T>
+          </Button>
+        </span>
+      }
+    >
+      {isApprovalsError(query.failure) ? failureText(query.failure) : query.error}
+    </Notice>
+  );
+}
+
+/** What was decided, what of it did not reach GitHub, and the way back where there is one. */
+function Outcome({
+  row,
+  draft,
+  onFinish,
+  onTakeBack,
+}: {
+  row: ApprovalRow;
+  draft: ApprovalDraft;
+  onFinish: () => void;
+  onTakeBack: () => void;
+}) {
+  const gt = useGT();
+  const { outcome } = row;
+  if (outcome === null) return null;
+  const failed = "move" in outcome ? outcome.move.failed : null;
+  const [title, text, note] = ((): readonly [string, ReactNode, string | null] => {
+    switch (outcome.kind) {
+      case "approved":
+        return [
+          gt({ context: "the person approved finished work" })`Approved`,
+          outcome.effect === "advisory" ? (
+            <ApprovalNote key="note" />
+          ) : outcome.effect === "auto-merge" ? (
+            gt`Auto-merge is on, so the work may be merged right away.`
+          ) : (
+            gt`It is waiting to be merged.`
+          ),
+          null,
+        ];
+      case "returned":
+        return [gt`Sent back for changes`, null, outcome.note];
+      case "passed": {
+        const name = personName(outcome.to);
+        return [
+          gt`${{ name }} has it now`,
+          failed?.step === "unassign"
+            ? gt`${{ name }} already has it, but it could not be taken off you.`
+            : failed?.step === "message"
+              ? gt`${{ name }} already has it, but the message could not be added.`
+              : outcome.teamAsked
+                ? gt`Your team is still asked for a check, so it may stay in your list.`
+                : null,
+          outcome.move.message,
+        ];
+      }
+      case "taken-back":
+        return [
+          gt`You have it again`,
+          gt`${{ name: personName(outcome.from) }} could not be removed and still has it too.`,
+          null,
+        ];
+    }
+  })();
+  return (
+    <div
+      tabIndex={-1}
+      data-approval-focus
+      className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 outline-none"
+    >
+      <div className="flex items-start gap-3">
+        <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <p className="text-sm font-medium wrap-anywhere">{title}</p>
+          {text === null ? null : <p className="text-sm text-muted-foreground">{text}</p>}
+          {failed === null ? null : (
+            <p className="text-sm text-muted-foreground wrap-anywhere">{failed.text}</p>
+          )}
+        </div>
+      </div>
+      {note === null || note === "" ? null : (
+        <blockquote
+          dir={textDirection(note)}
+          className="border-l-2 border-border pl-3 text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere"
+        >
+          {note}
+        </blockquote>
+      )}
+      {draft.problem === null ? null : (
+        <p role="alert" className="text-sm text-destructive-foreground wrap-anywhere">
+          {draft.problem}
+        </p>
+      )}
+      {failed === null && outcome.kind !== "passed" ? null : (
+        <div className="flex flex-wrap gap-2">
+          {failed === null ? null : (
+            <Button size="sm" onClick={onFinish} disabled={draft.sending}>
+              {failed.step === "message" ? gt`Add the message again` : gt`Try the rest again`}
+            </Button>
+          )}
+          {outcome.kind === "passed" ? (
+            <Button size="sm" variant="outline" onClick={onTakeBack} disabled={draft.sending}>
+              <T>Take back</T>
+            </Button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The parts every item shows the same way: who asks, what about, the outcome and the decision. */
+function DetailBody({
+  row,
+  account,
+  environmentId,
+  draft,
+  onDraft,
+  body,
+  cwd,
+  reference,
+  allowed,
+  blocked,
+  effect = "merge",
+  headSha = null,
+  onWritten,
+  children,
+}: DetailProps & {
+  /** Null while it is being read. */
+  body: string | null;
+  cwd: string;
+  reference: PullRequestRef | null;
+  allowed: ReadonlyArray<ApprovalFormKind>;
+  /** Shown in place of the decision when none can be made. */
+  blocked: ReactNode;
+  effect?: ApprovalEffect;
+  headSha?: string | null;
+  onWritten: () => void;
+  children?: ReactNode;
+}) {
+  const gt = useGT();
+  const time = useApprovalTime();
+  const decisions = useApprovalDecisions({ environmentId, account, reference });
+  const { item, kind, outcome } = row;
+  const region = useRef<HTMLDivElement>(null);
+  const open = isWaiting(outcome);
+  const form = open && draft.form !== null && allowed.includes(draft.form) ? draft.form : null;
+
+  // What had the focus went away with the step before, such as the button that sent the decision.
+  const step = `${outcome?.kind} ${form}`;
+  const shownStep = useRef(step);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the DOM focus once the next step is on screen
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      region.current?.querySelector<HTMLElement>("[data-approval-focus]")?.focus();
+    }
+  }, [step]);
+
+  const write = async (send: () => Promise<string | null>) => {
+    onDraft({ sending: true, problem: null });
+    const problem = await send();
+    onDraft(
+      problem === null
+        ? { sending: false, form: null, note: "", to: null }
+        : { sending: false, problem },
+    );
+    onWritten();
+  };
+  const markdown = {
+    extensions: {
+      mediaPage: { provider: "github" as const, url: item.url },
+    },
+    lineBreaks: false,
+    threadRef: null,
+    repository: item.repository,
+    projectId: reference?.projectId,
+  };
+  const submit = () => {
+    const note = draft.note.trim();
+    switch (form) {
+      case "approve":
+        if (headSha !== null) void write(() => decisions.approve(row, headSha, effect));
+        return;
+      case "changes":
+        if (headSha !== null) void write(() => decisions.requestChanges(row, headSha, note));
+        return;
+      case "author": {
+        const { author } = item;
+        if (author === null) return;
+        void write(() =>
+          decisions.passOn(row, {
+            to: author,
+            message: note,
+            own: true,
+            alreadyAsked: false,
+            teamAsked: false,
+          }),
+        );
+        return;
+      }
+      case "hand": {
+        const { to } = draft;
+        if (to === null) return;
+        void write(() =>
+          decisions.passOn(row, { ...to, to: to.person, message: note === "" ? null : note }),
+        );
+        return;
+      }
+      case null:
+    }
+  };
+  const start = (next: ApprovalFormKind) => () => onDraft({ form: next, problem: null });
+  const primary = allowed.includes("approve");
+  return (
+    <PullRequestMarkdownContext value={markdown}>
+      <div ref={region} className="flex flex-1 flex-col gap-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <PullRequestActorAvatar actor={item.author} className="size-9 text-sm" />
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-medium">{personName(item.author)}</span>
+            <span className="truncate text-xs text-muted-foreground">
+              {kind === "request" ? gt`A request for you` : gt`A check is asked of you`}
+              {" · "}
+              {time(item.createdAt)}
+            </span>
+          </div>
+        </div>
+        <h2 className="text-lg font-semibold wrap-anywhere" dir={textDirection(item.title)}>
+          {item.title}
+        </h2>
+        {/* Always here, so a screen reader hears what is put into it. */}
+        <div role="status" className="empty:hidden">
+          <Outcome
+            row={row}
+            draft={draft}
+            onFinish={() => {
+              if (outcome !== null && "move" in outcome)
+                void write(() => decisions.finish(row, outcome));
+            }}
+            onTakeBack={() => {
+              if (outcome?.kind === "passed") void write(() => decisions.takeBack(row, outcome));
+            }}
+          />
+        </div>
+        {body === null ? null : body.trim() === "" ? (
+          <p className="text-sm text-muted-foreground">
+            <T>There is no description.</T>
+          </p>
+        ) : (
+          <PullRequestMarkdown text={body} cwd={cwd} environmentId={environmentId} />
+        )}
+        {children}
+        {!open || body === null ? null : form !== null ? (
+          <ApprovalForm
+            // A form opened for something else starts from its own first field.
+            key={form}
+            kind={form}
+            row={row}
+            account={account}
+            environmentId={environmentId}
+            reference={reference}
+            effect={effect}
+            draft={draft}
+            onDraft={onDraft}
+            onSubmit={submit}
+          />
+        ) : allowed.length === 0 ? (
+          <div className="border-t border-border pt-4 text-sm text-muted-foreground">{blocked}</div>
+        ) : (
+          <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 py-4">
+            {primary ? (
+              <Button data-approval-focus size="lg" className="w-full" onClick={start("approve")}>
+                <CheckIcon aria-hidden />
+                {gt({ context: "verb, approve finished work" })`Approve`}
+              </Button>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["hand", gt({ context: "verb, pass a task to a colleague" })`Hand over`],
+                  ["changes", gt`Send back for changes`],
+                  ["author", gt`Return to author`],
+                ] as const
+              ).map(([next, label], index) =>
+                allowed.includes(next) ? (
+                  <Button
+                    key={next}
+                    size="lg"
+                    variant="outline"
+                    className="flex-1"
+                    data-approval-focus={!primary && index === 0 ? "" : undefined}
+                    onClick={start(next)}
+                  >
+                    {label}
+                  </Button>
+                ) : null,
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    </PullRequestMarkdownContext>
+  );
+}
+
+function Facts({ facts }: { facts: ReadonlyArray<readonly [label: string, value: ReactNode]> }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+      {facts.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 wrap-anywhere">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function GitHubLink({ url }: { url: string }) {
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      render={<a href={url} target="_blank" rel="noopener noreferrer" />}
+    >
+      <ExternalLinkIcon aria-hidden />
+      <T>Open on GitHub</T>
+    </Button>
+  );
+}
+
+function DetailGhost({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex flex-col gap-2">
+      <Skeleton className="h-4 w-11/12" />
+      <Skeleton className="h-4 w-4/5" />
+      <Skeleton className="h-4 w-3/5" />
+    </div>
+  );
+}
+
+/** Any project does: it only lends its folder and its connection to GitHub. */
+const useAnyProject = (environmentId: EnvironmentId) =>
+  useProjects().find((project) => project.environmentId === environmentId) ?? null;
+
+function RequestDetail(props: DetailProps) {
+  const { row, account, environmentId } = props;
+  const gt = useGT();
+  const { item, outcome } = row;
+  const cwd = useAnyProject(environmentId)?.workspaceRoot ?? "";
+  const canWrite = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const query = useEnvironmentQuery(
+    approvalRequestQuery({
+      environmentId,
+      input: { repository: item.repository, number: item.number },
+    }),
+  );
+  const { data } = query;
+  const mine =
+    data === null ||
+    outcome !== null ||
+    (data.open &&
+      data.assignees.some(({ login }) => login.toLowerCase() === account.login.toLowerCase()));
+  const allowed: ApprovalFormKind[] = [];
+  if (data !== null && mine && canWrite) {
+    if (data.canReassign) allowed.push("hand");
+    if (data.canReturnToAuthor) allowed.push("author");
+  }
+  return (
+    <DetailBody
+      {...props}
+      body={data?.body ?? null}
+      cwd={cwd}
+      reference={null}
+      allowed={allowed}
+      blocked={
+        !mine ? (
+          <T>This request is closed or somebody else has it now.</T>
+        ) : canWrite ? (
+          <T>Your GitHub account may not hand this request over. You can answer it on GitHub.</T>
+        ) : (
+          <T>This sign-in may read approvals but not decide them.</T>
+        )
+      }
+      onWritten={query.refresh}
+    >
+      {query.error === null ? null : <ReadFailure query={query} url={item.url} />}
+      {data === null ? (
+        query.error === null ? (
+          <DetailGhost label={gt`Reading the request`} />
+        ) : null
+      ) : (
+        <div className="flex flex-col">
+          {data.commentCount === 0 ? null : (
+            <Disclosure label={gt`Comments · ${{ count: data.commentCount }}`}>
+              <Comments
+                comments={data.comments}
+                truncated={data.comments.length < data.commentCount}
+                url={item.url}
+                cwd={cwd}
+                environmentId={environmentId}
+              />
+            </Disclosure>
+          )}
+          <Disclosure label={gt`Details`}>
+            <Facts
+              facts={[
+                [gt`Repository`, item.repository],
+                [
+                  gt({ context: "the number of an issue or pull request" })`Number`,
+                  `#${item.number}`,
+                ],
+              ]}
+            />
+            <div className="flex flex-wrap gap-2">
+              <GitHubLink url={item.url} />
+            </div>
+          </Disclosure>
+        </div>
+      )}
+    </DetailBody>
+  );
+}
+
+function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
+  const { row, account, environmentId, reference, onDraft } = props;
+  const gt = useGT();
+  const { item } = row;
+  const canWrite = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const query = useEnvironmentQuery(
+    pullRequestEnvironment.detail({ environmentId, input: { ...reference, allowStale: false } }),
+  );
+  const invalidate = useAtomCommand(pullRequestEnvironment.invalidate, { reportFailure: false });
+  /** Reads GitHub itself. The server otherwise answers from what it read up to a minute ago. */
+  const readAgain = async () => {
+    await invalidate({ environmentId, input: { reference } });
+    query.refresh();
+  };
+  useLiveRefresh(query.refresh, { key: `approval:${environmentId}:${row.key}` });
+  // The decision is about the version on screen. Reads in the background may bring another one,
+  // which waits here until the person asks for it.
+  const latest = query.data;
+  // T3 Code first offers the copy it stored on this device, which may be an old version.
+  const [shown, setShown] = useState<PullRequestDetail | null>(query.isPending ? null : latest);
+  /** When the new version was asked for. Only a later read may take its place on screen. */
+  const [askedAt, setAskedAt] = useState<number | null>(null);
+  if (askedAt !== null && latest !== null && !query.isPending && query.dataUpdatedAt >= askedAt) {
+    setShown(latest);
+    setAskedAt(null);
+  } else if (
+    latest !== null &&
+    latest !== shown &&
+    (shown === null ? !query.isPending : latest.headSha === shown.headSha)
+  ) {
+    setShown(latest);
+  }
+  const newer =
+    latest !== null && shown !== null && latest.headSha !== shown.headSha && isWaiting(row.outcome);
+  const checksQuery = useEnvironmentQuery(
+    shown === null ? null : pullRequestEnvironment.checks({ environmentId, input: reference }),
+  );
+  const [commentsOpened, setCommentsOpened] = useState(false);
+  const activityQuery = useEnvironmentQuery(
+    commentsOpened ? pullRequestEnvironment.activity({ environmentId, input: reference }) : null,
+  );
+  const checks = newer
+    ? shown.checks
+    : (resolvePullRequestDetailChecks(
+        shown,
+        checksQuery.data,
+        checksQuery.dataUpdatedAt >= query.dataUpdatedAt,
+      )?.checks ?? []);
+  const checksState = pullRequestChecksState(checks);
+  const checksLook = checksState === null ? null : pullRequestChecksStatePresentation(checksState);
+  const otherAccount =
+    shown?.viewer !== undefined && shown.viewer.toLowerCase() !== account.login.toLowerCase();
+  const permissions = shown?.viewerPermissions;
+  const headSha = shown?.headSha ?? null;
+  const allowed: ApprovalFormKind[] = [];
+  if (permissions && shown?.state === "open" && !newer && canWrite && !otherAccount) {
+    if (headSha !== null && permissions.verdicts.includes("approve")) allowed.push("approve");
+    if (permissions.requestReviewers) allowed.push("hand");
+    if (headSha !== null && permissions.verdicts.includes("request-changes"))
+      allowed.push("changes");
+  }
+  const comments = activityQuery.data?.comments.filter(({ body }) => body.trim() !== "");
+  return (
+    <DetailBody
+      {...props}
+      body={shown?.body ?? null}
+      cwd={shown?.workspaceRoot ?? ""}
+      allowed={allowed}
+      blocked={
+        newer ? null : otherAccount ? (
+          <T>
+            This environment is now signed in to GitHub with another account. Refresh the list and
+            decide again.
+          </T>
+        ) : shown?.state !== "open" ? (
+          <T>This work is already closed or merged.</T>
+        ) : canWrite ? (
+          <T>Your GitHub account may not decide about this work.</T>
+        ) : (
+          <T>This sign-in may read approvals but not decide them.</T>
+        )
+      }
+      effect={
+        permissions?.approvalAdvisory === true
+          ? "advisory"
+          : shown?.autoMergeEnabled === true
+            ? "auto-merge"
+            : "merge"
+      }
+      headSha={headSha}
+      onWritten={() => void readAgain()}
+    >
+      {query.error === null ? null : <ReadFailure query={query} url={item.url} />}
+      {shown === null ? (
+        query.error === null ? (
+          <DetailGhost label={gt`Reading the work`} />
+        ) : null
+      ) : (
+        <>
+          {checksLook === null || checksState === null ? null : (
+            <p className="flex items-center gap-2 text-sm">
+              <checksLook.Icon
+                aria-hidden
+                className={cn("size-4 shrink-0", checksLook.toneClassName)}
+              />
+              {checksState === "passing"
+                ? gt`The automatic checks passed.`
+                : checksState === "failing"
+                  ? gt`Some automatic checks did not pass.`
+                  : gt`The automatic checks are still running.`}
+            </p>
+          )}
+          <div className="flex flex-col">
+            <Disclosure
+              label={
+                comments === undefined ? gt`Comments` : gt`Comments · ${{ count: comments.length }}`
+              }
+              onOpen={() => setCommentsOpened(true)}
+            >
+              {activityQuery.error === null ? null : (
+                <ReadFailure query={activityQuery} url={item.url} />
+              )}
+              {comments === undefined ? (
+                activityQuery.error === null ? (
+                  <DetailGhost label={gt`Reading the comments`} />
+                ) : null
+              ) : comments.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  <T>There are no comments.</T>
+                </p>
+              ) : (
+                <Comments
+                  comments={comments}
+                  truncated={activityQuery.data?.commentsTruncated === true}
+                  url={item.url}
+                  cwd={shown.workspaceRoot}
+                  environmentId={environmentId}
+                />
+              )}
+            </Disclosure>
+            <Disclosure label={gt`Details`}>
+              <Facts
+                facts={[
+                  [gt`Repository`, item.repository],
+                  [
+                    gt({ context: "the number of an issue or pull request" })`Number`,
+                    `#${item.number}`,
+                  ],
+                  [gt({ context: "a Git branch" })`Branch`, shown.headBranch],
+                  [gt`Changed files`, shown.changedFiles],
+                ]}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  render={
+                    <Link
+                      to="/pull-requests"
+                      search={{
+                        involvement: "all",
+                        state: "all",
+                        repository: item.repository,
+                        number: item.number,
+                        selectedHost: reference.host,
+                        selectedProjectId: reference.projectId,
+                        selectedEnvironmentId: environmentId,
+                      }}
+                    />
+                  }
+                >
+                  <T>Open everything about it</T>
+                </Button>
+                <GitHubLink url={item.url} />
+              </div>
+            </Disclosure>
+          </div>
+          {newer ? (
+            <Notice
+              action={
+                <Button
+                  size="sm"
+                  disabled={askedAt !== null}
+                  onClick={() => {
+                    // An approval belongs to the version it was opened for. A written note stays.
+                    onDraft({
+                      problem: null,
+                      ...(props.draft.form === "approve" ? { form: null } : {}),
+                    });
+                    setAskedAt(Date.now());
+                    void readAgain();
+                  }}
+                >
+                  <T>Load the new version</T>
+                </Button>
+              }
+            >
+              <T>There is a new version meanwhile. Load it and decide again.</T>
+            </Notice>
+          ) : null}
+        </>
+      )}
+    </DetailBody>
+  );
+}
+
+export function ApprovalDetail({ onBack, ...props }: DetailProps & { onBack: () => void }) {
+  const { row, account, environmentId } = props;
+  const project = useAnyProject(environmentId);
+  return (
+    <div className="flex min-h-full flex-col gap-4 px-4 pt-4">
+      <Button
+        size="sm"
+        variant="ghost-muted"
+        className="self-start @3xl/approvals:hidden"
+        onClick={onBack}
+      >
+        <ArrowLeftIcon aria-hidden />
+        <T>Back to the list</T>
+      </Button>
+      {row.kind === "request" ? (
+        <RequestDetail {...props} />
+      ) : project === null ? (
+        <Notice action={<GitHubLink url={row.item.url} />}>
+          <T>
+            To show this work here, open <Var>{row.item.repository}</Var> or any other project
+            first.
+          </T>
+        </Notice>
+      ) : (
+        <ReviewDetail
+          {...props}
+          reference={{
+            projectId: project.id,
+            host: "github.com",
+            repository: row.item.repository,
+            number: row.item.number,
+            expectedAccountId: account.id,
+          }}
+        />
+      )}
+    </div>
+  );
+}

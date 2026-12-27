@@ -5,10 +5,11 @@ import "~/index.css";
 import { render } from "../../../test/render";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 
-const STORAGE_KEY = "t3code:hidden-navigation-entries:v1";
+const STORAGE_KEY = "t3code.hiddenNavigationEntries";
 
 function withCleanHiddenEntries(): Disposable {
-  localStorage.removeItem(STORAGE_KEY);
+  // Lazurio hides two entries until the person chooses, so the menu starts from a choice.
+  localStorage.setItem(STORAGE_KEY, "[]");
   return {
     [Symbol.dispose]() {
       localStorage.removeItem(STORAGE_KEY);
