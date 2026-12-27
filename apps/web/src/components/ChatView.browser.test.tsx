@@ -1384,10 +1384,11 @@ it("recovers a saved voice recording from IndexedDB when reloaded mid-upload", a
 });
 
 it.each([
-  { copy: "kept", refuse: false },
-  { copy: "refused", refuse: true },
-])("attaches a voice recording and warns only when its copy is $copy", async ({ refuse }) => {
+  { copy: "kept", refuse: false, notice: "no notice" },
+  { copy: "refused", refuse: true, notice: "a notice for as long as the draft holds it" },
+])("a voice recording whose copy is $copy attaches with $notice", async ({ refuse }) => {
   const thread = threadWithHistory(`thread-voice-copy-${refuse}`, 1);
+  const otherThread = threadWithHistory(`thread-voice-copy-${refuse}-other`, 1);
   const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
   const rawAudio = "t3code:voice-raw-audio:v1";
   window.localStorage.setItem(rawAudio, "true");
@@ -1409,7 +1410,7 @@ it.each([
       }),
     );
   }
-  using _environment = installFakeEnvironment([thread], {
+  using _environment = installFakeEnvironment([thread, otherThread], {
     acceptCommands: true,
     providers: [
       {
@@ -1419,25 +1420,37 @@ it.each([
     ],
   });
   using _uploads = acceptAttachmentUploads();
-  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   await userEvent.click(page.getByRole("button", { name: "Record audio" }));
   await audio.resume();
   await userEvent.click(page.getByRole("button", { name: "Stop voice input" }));
 
   const recorded = () => useComposerDraftStore.getState().getComposerDraft(threadRef)?.files[0];
   await vi.waitFor(() => expect(recorded()?.file).toBeInstanceOf(File));
-  const { name, sizeBytes } = recorded()!;
+  const { id, name, sizeBytes } = recorded()!;
   cleanup.defer(() => forgetVoiceRecording(name));
   const warning = page.getByText("This browser could not keep a copy of the recording");
-  if (refuse) {
-    await expect.element(warning).toBeVisible();
-    expect(await readVoiceRecording({ name, sizeBytes })).toBeNull();
-  } else {
+  if (!refuse) {
     await vi.waitFor(async () =>
       expect(await readVoiceRecording({ name, sizeBytes })).not.toBeNull(),
     );
     expect(warning.query()).toBeNull();
+    return;
   }
+  await expect.element(warning).toBeVisible();
+  await expect
+    .element(page.getByText(/^Send the message before you close or reload/))
+    .toBeVisible();
+  expect(await readVoiceRecording({ name, sizeBytes })).toBeNull();
+
+  await app.router.navigate({ to: `/${ENVIRONMENT_ID}/${otherThread.id}` });
+  await expect.element(page.getByText(`Answer 0 for ${otherThread.id}.`)).toBeVisible();
+  await expect.element(warning).not.toBeInTheDocument();
+  await app.router.navigate({ to: `/${ENVIRONMENT_ID}/${thread.id}` });
+  await expect.element(warning).toBeVisible();
+
+  act(() => useComposerDraftStore.getState().removeFile(threadRef, id));
+  await expect.element(warning).not.toBeInTheDocument();
 });
 
 // regression: #57058 clicking the open thread's sidebar row again left focus on the row

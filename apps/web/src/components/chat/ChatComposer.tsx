@@ -2,7 +2,11 @@ import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
-import { readVoiceRecording, saveVoiceRecording } from "../../lib/voiceRecordingStore";
+import {
+  readVoiceRecording,
+  saveVoiceRecording,
+  useUnkeptRecordings,
+} from "../../lib/voiceRecordingStore";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -321,7 +325,7 @@ import { observeResize } from "~/lib/observeResize";
 const isEnvironmentRequestInvalidError = Schema.is(EnvironmentRequestInvalidError);
 import { toastManager } from "../ui/toast";
 
-import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
+import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon, TriangleAlertIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
@@ -2429,14 +2433,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       const file = recordingFile(wav);
       const { staged } = await stageComposerAttachments([file], { addition });
       if (!staged) throw new Error(gt`Could not finish voice recording.`);
-      void saveVoiceRecording(file).then((kept) => {
-        if (kept) return;
-        toastManager.add({
-          type: "warning",
-          title: gt`This browser could not keep a copy of the recording`,
-          description: gt`Send the message before you close or reload this tab, or you may have to record it again.`,
-        });
-      });
+      saveVoiceRecording(file);
     },
     environmentId,
     projectId: activeProjectId,
@@ -3621,12 +3618,32 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
+  const unkeptRecordings = useUnkeptRecordings();
+  const recordingBannerItems: readonly ComposerBannerStackItem[] = composerFiles.some((file) =>
+    unkeptRecordings.has(file.name),
+  )
+    ? [
+        {
+          id: "unkept-recording",
+          variant: "warning",
+          icon: <TriangleAlertIcon />,
+          title: gt`This browser could not keep a copy of the recording`,
+          // A phone hides descriptions behind a button, and this one says what to do.
+          children: (
+            <ComposerBanner.Body className="pe-2 text-muted-foreground">
+              {gt`Send the message before you close or reload this tab, or you may have to record it again.`}
+            </ComposerBanner.Body>
+          ),
+        },
+      ]
+    : [];
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
+      ? [...props.bannerItems, ...replyBannerItems, ...recordingBannerItems]
       : [
           ...props.bannerItems,
           ...replyBannerItems,
+          ...recordingBannerItems,
           {
             id: "managed-runtime-mode",
             variant: "warning",

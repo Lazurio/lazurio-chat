@@ -103,9 +103,11 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
     write: (name: string, text: string, images: ImagesByKey): void => {
       const previousText = storage.getItem(name);
       const previous = typeof previousText === "string" ? previousText : null;
+      // Another tab can have removed a picture since this one last read or wrote it.
+      const isStored = (key: string) => saved.has(key) && typeof storage.getItem(key) === "string";
       const save = (drafts: string, named: ImagesByKey) => {
         const added = [...named].flatMap(([key, dataUrl]): Change[] =>
-          saved.has(key) ? [] : [[key, null, dataUrl]],
+          isStored(key) ? [] : [[key, null, dataUrl]],
         );
         apply([...added, [name, previous, drafts]]);
         const unnamed = [...saved.keys()].filter((key) => !named.has(key));
@@ -130,7 +132,7 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
         let drafts = text;
         for (const [key, dataUrl] of images) {
           const inside = JSON.stringify(dataUrl);
-          if (saved.has(key) || !previous?.includes(inside)) continue;
+          if (isStored(key) || !previous?.includes(inside)) continue;
           named.delete(key);
           drafts = drafts.replaceAll(JSON.stringify(key), () => inside);
         }

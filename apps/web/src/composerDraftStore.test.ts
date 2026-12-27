@@ -873,6 +873,23 @@ describe("composerDraftStore context persistence", () => {
       expect(sharedStorage.getItem(pictureKey)).toBeNull();
     });
 
+    it("saves an image again that the other tab removed while this tab still shows it", async () => {
+      const uploader = (await openStore()).getState();
+      await saveFirstImage(uploader);
+      const editor = (await openStore()).getState();
+      uploader.removeImage(threadRef, image.id);
+      await vi.advanceTimersByTimeAsync(300 + 5_000);
+      expect(savedDraft()).toMatchObject({ prompt: "uploader draft", attachments: [] });
+
+      const second = { ...image, id: "second", dataUrl: "data:image/png;base64,AQ==" };
+      editor.addImages(threadRef, hydrateImagesFromPersisted([second]));
+      await editor.syncPersistedAttachments(threadRef, [image, second]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({ attachments: [image, second] });
+      const reloaded = (await openStore()).getState().getComposerDraft(threadRef);
+      expect(reloaded?.persistedAttachments).toEqual([image, second]);
+    });
+
     it("leaves the other tab's draft alone after a send with no follow-up", async () => {
       const editor = await openEditorBeforeUpload(seedSettings);
       editor.setPrompt(threadRef, "sent message");

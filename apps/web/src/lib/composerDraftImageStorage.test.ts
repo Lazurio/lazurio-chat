@@ -158,6 +158,39 @@ describe("composer draft pictures", () => {
     expect(openTab(storage).draft).toEqual({ prompt: "typed", pictures: [FIRST] });
   });
 
+  it.each([
+    { what: "removed", replacement: [] },
+    { what: "replaced", replacement: [OTHER] },
+  ])("are saved again by a tab that still holds one another tab $what", ({ replacement }) => {
+    vi.useFakeTimers();
+    const before = savedAs(old);
+    // The third storage has room for the pictures the other tab leaves, and for nothing more.
+    for (const [quota, room] of [
+      [Infinity, true],
+      [2 * sizeOf(before) + 200, true],
+      [sizeOf(before) + 200, replacement.length === 0],
+    ] as const) {
+      const { storage, steps } = browserStorage(before, quota);
+      const stale = openTab(storage);
+      const other = openTab(storage);
+      const theirs = { prompt: "theirs", pictures: replacement };
+      // A full storage needs the room of the picture it replaces, which goes without a delay.
+      if (replacement.length > 0 && quota !== Infinity) other.save({ prompt: "", pictures: [] });
+      other.save(theirs);
+      vi.advanceTimersByTime(5_000);
+      expect(Object.values(storage)).not.toContain(FIRST);
+
+      steps.length = 0;
+      const mine = { prompt: "mine", pictures: [FIRST] };
+      if (room) stale.save(mine);
+      else expect(() => stale.save(mine)).toThrow("QuotaExceededError");
+      for (const step of steps) {
+        expect([theirs, mine]).toContainEqual(openTab(browserStorage(step).storage).draft);
+      }
+      expect(openTab(storage).draft).toEqual(room ? mine : theirs);
+    }
+  });
+
   it("stay inside an older save while storage is full, and move out once there is room", () => {
     const before = olderSaveOf(old);
     const { storage } = browserStorage(before, sizeOf(before) + 200);
