@@ -30,6 +30,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as RcRef from "effect/RcRef";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientResponse } from "effect/http";
@@ -39,6 +40,7 @@ import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
+import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
@@ -79,6 +81,7 @@ import {
   LEGACY_SCAN_CACHE_FILE_NAMES,
   LEGACY_SCAN_CACHE_FILE_NAMES_WITH_CHANGES,
   makeScanCacheWriter,
+  parseScanCache,
   SCAN_CACHE_FILE_NAME,
   scanCacheBase,
   type CachedFile,
@@ -107,6 +110,11 @@ const SUMMARY_CACHE_CAPACITY = 16;
 const PERSISTED_SUMMARY_LIMIT = 6;
 const SUMMARY_DISK_CACHE_FILE_NAME = "usage-summary-cache-v1.json";
 const FILE_ROLLUP_CONTEXT_LIMIT = 2;
+/** Parsed history is large and only read while someone looks at Usage. */
+const IDLE_RELEASE_MS = 10 * 60 * 1000;
+const UNSAVED_RETRY_MS = 60 * 1000;
+/** Saved files prepared between two yields, so loading a long history does not stall the server. */
+const LOAD_YIELD_FILES = 32;
 
 const transcriptReaders = BUILT_IN_USAGE_DRIVERS.flatMap((driver) =>
   driver.usage?.kind === "transcripts" ? [{ driver, reader: driver.usage }] : [],
@@ -163,7 +171,6 @@ const encodePersistedSummaryCache = Schema.encodeEffect(
 );
 
 const ScanCacheJson = Schema.fromJsonString(Schema.Unknown);
-const decodeScanCacheFile = Schema.decodeUnknownEffect(ScanCacheJson);
 
 function decodeSnapshot(document: unknown) {
   const files = decodeScanCache(document, transcriptFormats);
@@ -334,7 +341,8 @@ export class UsageService extends Context.Service<
   }
 >()("t3/usage/UsageService") {}
 
-export const make = Effect.gen(function* () {
+// Checked models are passed in because they outlive a release: refetching rates for them is slow.
+const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string>) {
   const serviceScope = yield* Effect.scope;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -700,7 +708,6 @@ export const make = Effect.gen(function* () {
   // Rates are kept for RATES_TTL_MS, so a model released after the table was fetched would stay unpriced
   // that long. A scan that meets a model the table does not list refetches early: once per model against
   // a fresh table, with loadRates keeping RATES_REFRESH_FLOOR_MS between attempts.
-  const checkedUnlistedModels = new Set<string>();
   const refreshForUnlistedModels = Effect.fn("UsageService.refreshForUnlistedModels")(function* (
     models: ReadonlySet<string>,
   ) {
@@ -969,7 +976,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const readDocument = (filePath: string) =>
         fileSystem.readFileString(filePath).pipe(
-          Effect.flatMap((raw) => decodeScanCacheFile(raw)),
+          Effect.flatMap((raw) => parseScanCache(raw)),
           Effect.catchCause(() => Effect.succeed(null)),
         );
       let document = yield* readDocument(scanCachePath);
@@ -1019,7 +1026,7 @@ export const make = Effect.gen(function* () {
       }
       if (legacy?.id !== undefined && legacyPath !== undefined) {
         const changes = yield* fileSystem.readFileString(`${legacyPath}.changes`).pipe(
-          Effect.flatMap((raw) => decodeScanCacheFile(raw)),
+          Effect.flatMap((raw) => parseScanCache(raw)),
           Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
           Effect.catchCause(() => Effect.succeed("unreadable" as const)),
         );
@@ -1040,7 +1047,14 @@ export const make = Effect.gen(function* () {
           }
         }
       }
-      for (const [path, entry] of decoded) setFileCache(path, entry);
+      // Count keys in slices, then fill the cache in one step so no save can see part of it.
+      let counted = 0;
+      for (const entry of decoded.values()) {
+        if (counted++ % LOAD_YIELD_FILES === 0) yield* Effect.yieldNow;
+        addDedupeCounts(entry);
+      }
+      for (const [path, entry] of decoded) fileCache.set(path, entry);
+      fileCacheVersion += decoded.size;
       if (current && !cacheDirty) persistedFileCacheVersion = fileCacheVersion;
       scanCacheLoaded = true;
       const sources = decodeCachedSources(document);
@@ -1238,7 +1252,8 @@ export const make = Effect.gen(function* () {
 
   // Clear dirty before encoding to retain concurrent changes; restore it on failure for retry.
   const persistCaches = Effect.gen(function* () {
-    if (cacheDirty) {
+    // Before the saved files are loaded there is nothing to save, only a cache to overwrite.
+    if (cacheDirty && scanCacheLoaded) {
       cacheDirty = false;
       const snapshotFileCacheVersion = fileCacheVersion;
       yield* Effect.gen(function* () {
@@ -2668,8 +2683,13 @@ export const make = Effect.gen(function* () {
     return summary;
   });
 
-  return { readSummary, refreshRates, awaitPersisted } as const;
+  // Saved usage can be the only copy of a deleted transcript.
+  const hasUnsavedUsage = () => cacheDirty;
+
+  return { readSummary, refreshRates, awaitPersisted, hasUnsavedUsage } as const;
 });
+
+export const make = Effect.suspend(() => makeUsage(new Set()));
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
@@ -2691,4 +2711,56 @@ function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown)
     .digest("base64url");
 }
 
-export const layer = Layer.effect(UsageService, make);
+/** Loads the parsed history on the first read and drops it once nobody has read it for a while. */
+export const layer = Layer.effect(
+  UsageService,
+  Effect.gen(function* () {
+    const scope = yield* Effect.scope;
+    const checkedUnlistedModels = new Set<string>();
+    const loaded = yield* RcRef.make({
+      // Fresh, so a reader built elsewhere in the server cannot keep Antigravity's records alive.
+      acquire: Effect.flatMap(Layer.build(Layer.fresh(AntigravityUsage.layer)), (antigravity) =>
+        makeUsage(checkedUnlistedModels).pipe(Effect.provideContext(antigravity)),
+      ),
+      idleTimeToLive: IDLE_RELEASE_MS,
+    });
+    type Loaded = Effect.Success<ReturnType<typeof makeUsage>>;
+
+    // A failed save, for example on a full disk, keeps the history loaded until a retry succeeds.
+    let savingUsage = false;
+    const holdUntilSaved = Effect.fnUntraced(
+      function* (usage: Loaded) {
+        yield* RcRef.get(loaded);
+        while (usage.hasUnsavedUsage()) {
+          yield* Effect.sleep(UNSAVED_RETRY_MS);
+          yield* usage.awaitPersisted;
+        }
+      },
+      Effect.scoped,
+      Effect.ensuring(Effect.sync(() => void (savingUsage = false))),
+    );
+
+    // Runs apart from the caller: a scan outlives a disconnected client and must keep its history.
+    const use = Effect.fnUntraced(
+      function* <A, E>(read: (usage: Loaded) => Effect.Effect<A, E>) {
+        const usage = yield* RcRef.get(loaded);
+        const result = yield* read(usage);
+        if (usage.hasUnsavedUsage() && !savingUsage) {
+          savingUsage = true;
+          yield* Effect.forkIn(holdUntilSaved(usage), scope);
+        }
+        return result;
+      },
+      Effect.scoped,
+      Effect.forkIn(scope),
+      Effect.flatMap(Fiber.join),
+    );
+
+    return UsageService.of({
+      readSummary: Effect.fnUntraced(function* (input) {
+        return yield* use((usage) => usage.readSummary(input));
+      }),
+      refreshRates: use((usage) => usage.refreshRates),
+    });
+  }),
+);

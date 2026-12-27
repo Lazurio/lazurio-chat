@@ -65,6 +65,8 @@ const make = Effect.gen(function* () {
   const ensureLoaded = yield* Effect.cached(
     fileSystem.readFileString(cachePath).pipe(
       Effect.flatMap((raw) => decodeCacheFile(raw)),
+      // Parsing and decoding a long history each take a while; let other work run in between.
+      Effect.tap(() => Effect.yieldNow),
       Effect.catchCause(() => Effect.succeed(null)),
       Effect.map((document) => {
         for (const [canonical, entry] of decodeAntigravityUsageCache(document)) {

@@ -3,9 +3,12 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   decodeScanCache,
   makeScanCacheWriter,
+  parseScanCache,
   type CachedFile,
   type ScanCache,
 } from "./usageScanCache.ts";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 
 import { TEST_FORMAT_MAP } from "./usageTestFormats.ts";
@@ -368,6 +371,32 @@ describe("scan cache round trip", () => {
     expect(decodeScanCache(document, TEST_FORMAT_MAP)).toEqual(cache);
     expect(document.sources).toEqual(sources);
   });
+
+  it.effect("parses a saved cache in slices exactly as it parses whole", () =>
+    Effect.gen(function* () {
+      const files = Array.from(
+        { length: 70 },
+        (_, index) =>
+          [`/odd "path"\n${index}.jsonl`, index, [record({ dedupeKey: `m\n${index}` })]] as const,
+      );
+      for (const entries of [files, []]) {
+        const raw = [
+          ...makeScanCacheWriter()(cacheWith([...entries].map((e) => [...e])), { baseId: "base" }),
+        ].join("");
+        const whole = JSON.parse(raw);
+        expect(Object.keys(whole.files)).toHaveLength(entries.length);
+        const sliced = yield* parseScanCache(raw);
+        expect(sliced).toEqual(whole);
+        expect(Object.keys((sliced as typeof whole).files)).toEqual(Object.keys(whole.files));
+        // Saved by a version that put everything on one line.
+        expect(yield* parseScanCache(JSON.stringify(whole))).toEqual(whole);
+        // A file cut off anywhere is refused, never read as a shorter history.
+        for (let at = 0; at < raw.length; at += 97) {
+          expect(Exit.isFailure(yield* Effect.exit(parseScanCache(raw.slice(0, at))))).toBe(true);
+        }
+      }
+    }),
+  );
 
   it("treats a corrupt or foreign document as an empty cache", () => {
     expect(decodeScanCache(null, TEST_FORMAT_MAP).size).toBe(0);

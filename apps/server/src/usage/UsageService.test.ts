@@ -36,6 +36,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -52,6 +53,7 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
+import { ANTIGRAVITY_CACHE_FILE_NAME } from "../provider/Drivers/antigravityUsageReader.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { totalTokens, type UsageRecord } from "@t3tools/provider-core/server/usage";
@@ -2759,6 +2761,185 @@ describe("UsageService", () => {
         assert.deepStrictEqual(cached.buckets, summary.buckets);
         assert.strictEqual(requests.length, 2);
       }),
+  );
+
+  // A server-shaped service whose disk the test can watch, stall and break.
+  const makeReleasable = Effect.fnUntraced(function* (options?: { readonly model?: string }) {
+    const { settings: claudeAndCodex, home, transcript } = yield* setup;
+    const settings = withDefaultInstances(claudeAndCodex, "antigravity");
+    yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5, options?.model)));
+    const disk = {
+      cacheReads: 0,
+      antigravityCacheReads: 0,
+      ratesFetches: 0,
+      failWrites: false,
+      stall: undefined as Deferred.Deferred<void> | undefined,
+    };
+    const stalled = yield* Deferred.make<void>();
+    const saved = yield* Deferred.make<void>();
+    const context = yield* Layer.build(
+      layerService({
+        prefix: "usage-service-release",
+        home,
+        settings,
+        onRatesFetch: () => void (disk.ratesFetches += 1),
+        ratesDocument: COPY_RATES,
+      }),
+    );
+    const real = Context.get(context, FileSystem.FileSystem);
+    const fileSystem = FileSystem.FileSystem.of({
+      ...real,
+      readFileString: (path, encoding) => {
+        if (NodePath.basename(path) === SCAN_CACHE_FILE_NAME) disk.cacheReads += 1;
+        if (NodePath.basename(path) === ANTIGRAVITY_CACHE_FILE_NAME)
+          disk.antigravityCacheReads += 1;
+        return real.readFileString(path, encoding);
+      },
+      exists: (path) => {
+        const stall = disk.stall;
+        return stall === undefined || !path.endsWith("projects")
+          ? real.exists(path)
+          : Deferred.succeed(stalled, undefined).pipe(
+              Effect.andThen(Deferred.await(stall)),
+              Effect.andThen(real.exists(path)),
+            );
+      },
+      makeTempDirectory: (request) =>
+        disk.failWrites
+          ? real.makeTempDirectory({ ...request, directory: NodePath.join(home, "full") })
+          : real.makeTempDirectory(request),
+      rename: (from, to) =>
+        real
+          .rename(from, to)
+          .pipe(
+            Effect.tap(() =>
+              NodePath.basename(to) === SCAN_CACHE_FILE_NAME
+                ? Deferred.succeed(saved, undefined)
+                : Effect.void,
+            ),
+          ),
+    });
+    const service = yield* Layer.build(UsageService.layer).pipe(
+      Effect.map(Context.get(UsageService.UsageService)),
+      Effect.provideContext(Context.add(context, FileSystem.FileSystem, fileSystem)),
+    );
+    return { service, disk, stalled, saved, transcript };
+  });
+
+  // Saves run on real file I/O, so give them real time between steps of the test clock.
+  const passMinutes = (minutes: number) =>
+    Effect.forEach(
+      Array.from({ length: minutes }),
+      () =>
+        TestClock.adjust(Duration.minutes(1)).pipe(
+          Effect.andThen(TestClock.withLive(Effect.sleep(20))),
+        ),
+      { discard: true },
+    );
+
+  it.effect("drops parsed history after ten idle minutes and loads it back from disk", () =>
+    Effect.gen(function* () {
+      const { service, disk, transcript } = yield* makeReleasable({ model: "claude-unlisted" });
+      assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
+      yield* passMinutes(8);
+      yield* service.readSummary(WINDOW);
+      yield* passMinutes(8);
+      yield* service.readSummary(WINDOW);
+      assert.strictEqual(disk.cacheReads, 1);
+      assert.strictEqual(disk.antigravityCacheReads, 1);
+      const ratesFetches = disk.ratesFetches;
+
+      yield* passMinutes(20);
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
+      // The transcript is gone, so this answer can only come from the saved history.
+      const reads = yield* Effect.forEach(
+        [WINDOW, { ...WINDOW, provisional: true }, { ...WINDOW, maxStaleMs: 60_000 }],
+        (input) => service.readSummary(input),
+        { concurrency: "unbounded" },
+      );
+      assert.deepStrictEqual(reads.map(totalOutputTokens), [5, 5, 5]);
+      assert.strictEqual(disk.cacheReads, 2);
+      assert.strictEqual(disk.antigravityCacheReads, 2);
+      // A model without a listed price is not looked up online again after every release.
+      assert.strictEqual(disk.ratesFetches, ratesFetches);
+    }),
+  );
+
+  it.effect("keeps history while a scan runs whose caller has disconnected", () =>
+    Effect.gen(function* () {
+      const { service, disk, stalled } = yield* makeReleasable();
+      const stall = yield* Deferred.make<void>();
+      disk.stall = stall;
+      const caller = yield* Effect.forkChild(service.readSummary(WINDOW));
+      yield* Deferred.await(stalled);
+      yield* Fiber.interrupt(caller);
+      yield* passMinutes(30);
+
+      const second = yield* Effect.forkChild(service.readSummary(WINDOW));
+      disk.stall = undefined;
+      yield* Deferred.succeed(stall, undefined);
+      assert.strictEqual(totalOutputTokens(yield* Fiber.join(second)), 5);
+      assert.strictEqual(disk.cacheReads, 1);
+    }),
+  );
+
+  it.effect("keeps history that could not be saved until a later save succeeds", () =>
+    Effect.gen(function* () {
+      const { service, disk, saved, transcript } = yield* makeReleasable();
+      disk.failWrites = true;
+      yield* service.readSummary(WINDOW);
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
+      yield* passMinutes(30);
+      assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
+      assert.strictEqual(disk.cacheReads, 1);
+
+      disk.failWrites = false;
+      yield* TestClock.adjust(Duration.minutes(1));
+      yield* Deferred.await(saved);
+      yield* passMinutes(40);
+      assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
+      assert.strictEqual(disk.cacheReads, 2);
+    }),
+  );
+
+  it.effect("does not replace saved history when it stops while loading it", () =>
+    Effect.gen(function* () {
+      const { settings, home } = yield* setup;
+      const context = yield* Layer.build(layerService({ prefix: "usage-stop", home, settings }));
+      const { stateDir } = Context.get(context, ServerConfig.ServerConfig);
+      const saved = NodePath.join(stateDir, "usage-scan-cache-v20.json");
+      yield* Effect.promise(() =>
+        NodeFSP.writeFile(
+          saved,
+          '{"version":20,"baseId":"a","models":[],"sessions":[],"files":{}}',
+        ),
+      );
+      const real = Context.get(context, FileSystem.FileSystem);
+      const loading = yield* Deferred.make<void>();
+      const scope = yield* Scope.make();
+      const service = yield* UsageService.make.pipe(
+        Scope.provide(scope),
+        Effect.provideContext(
+          Context.add(
+            context,
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...real,
+              readFileString: (path, encoding) =>
+                path === `${saved}.changes`
+                  ? Deferred.succeed(loading, undefined).pipe(Effect.andThen(Effect.never))
+                  : real.readFileString(path, encoding),
+            }),
+          ),
+        ),
+      );
+      yield* Effect.forkChild(service.readSummary(WINDOW));
+      yield* Deferred.await(loading);
+      yield* Scope.close(scope, Exit.void);
+      const names = yield* Effect.promise(() => NodeFSP.readdir(stateDir));
+      assert.include(names, NodePath.basename(saved));
+      assert.notInclude(names, SCAN_CACHE_FILE_NAME);
+    }),
   );
 
   it.effect("does not orphan an in-flight scan when its first caller is interrupted", () =>
