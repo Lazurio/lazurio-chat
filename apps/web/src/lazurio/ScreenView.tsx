@@ -1,3 +1,4 @@
+import { useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { UnplugIcon } from "lucide-react";
 import { use, type Ref } from "react";
@@ -12,7 +13,9 @@ import {
   EmptyTitle,
 } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
+import { toastManager } from "~/components/ui/toast";
 import { useDelayedStatus } from "~/hooks/useDelayedStatus";
+import { openMessage } from "./compose";
 import { shellDrawsScreens } from "./screens";
 import { ShellElement, ShellTools, type ShellScreenEvent } from "./shellPanel";
 import { ShellPanel } from "./shellPanelState";
@@ -34,6 +37,14 @@ export function ScreenView({
   /** The screen asks to go to another place, empty for where it starts. */
   readonly onNavigate: (at: string) => void;
 }) {
+  const gt = useGT();
+  const router = useRouter();
+  const compose = async (text: string, element: EventTarget | null) => {
+    if (!(await openMessage(router, text)))
+      toastManager.add({ type: "error", title: gt`T3 Code could not open a new thread.` });
+    // A sheet or a dialog around the screen would cover the message.
+    else if (element instanceof HTMLElement && element.isConnected) closeDialogAround(element);
+  };
   if (use(ShellPanel) === null) return <WaitForShell />;
   if (screen === undefined || !shellDrawsScreens()) return <Unavailable tools />;
   return (
@@ -41,10 +52,12 @@ export function ScreenView({
       name="lazurio-screen"
       screen={screen}
       at={at}
+      compose
       {...(ref ? { ref } : {})}
       className="block min-h-0 flex-1 outline-none"
       onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {
         if (detail.kind === "navigate") onNavigate(detail.at);
+        else if (detail.kind === "compose") void compose(detail.text, currentTarget);
         else if (currentTarget instanceof HTMLElement) closeDialogAround(currentTarget);
       }}
     />

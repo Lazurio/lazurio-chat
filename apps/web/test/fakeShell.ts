@@ -125,9 +125,12 @@ const announce = (element: HTMLElement, name: string, detail: unknown) =>
     new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable: true }),
   );
 
+/** What a screen hands over for a new thread. */
+export const PREPARED = "A new app:\n\ttrips & places";
+
 /** A screen of nested places. `at` is the path, and only the page around it changes that. */
 class ScreenOfPlaces extends ShellElement {
-  static readonly observedAttributes = ["screen", "at"];
+  static readonly observedAttributes = ["screen", "at", "compose"];
   attributeChangedCallback() {
     if (this.isConnected) this.draw();
   }
@@ -143,10 +146,15 @@ class ScreenOfPlaces extends ShellElement {
     };
     const close = make("button", { textContent: "Close" });
     close.addEventListener("click", () => announce(this, "lazurio-screen", { kind: "close" }));
+    const compose = make("button", { textContent: "Compose" });
+    compose.addEventListener("click", () =>
+      announce(this, "lazurio-screen", { kind: "compose", text: PREPARED }),
+    );
     return [
       make("h1", { textContent: `${kind}: ${at || "root"}` }),
       open("Žluté 100 % #1"),
       open("2026"),
+      ...(this.hasAttribute("compose") ? [compose] : []),
       close,
     ];
   }
