@@ -1,5 +1,5 @@
 // Ship the drawings with their license in the built client.
-import "./LICENSE.platform.txt?url&no-inline";
+import "./LICENSE.txt?url&no-inline";
 
 // Lazurio's own icons, as the prototype of Chat draws them: one path each on a
 // 24 by 24 grid, a round stroke of 1.65 in the current colour.
