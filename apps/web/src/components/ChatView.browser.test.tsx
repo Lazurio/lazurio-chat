@@ -62,6 +62,7 @@ import {
   saveVoiceRecording,
 } from "~/lib/voiceRecordingStore";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import {
   addPreparingComposerImages,
   removePreparingComposerImages,
@@ -82,6 +83,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
+import { defineBuddy } from "../../test/fakeShell";
 import { openApp } from "../../test/openApp";
 import { trackPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
 import { act, stubGlobal } from "../../test/render";
@@ -1794,4 +1796,140 @@ it("opening the sidebar sheet with its shortcut closes the composer model picker
     expect(document.querySelector('[data-mobile="true"][data-open]')).not.toBeNull(),
   );
   await expect.element(search).not.toBeInTheDocument();
+});
+
+// Lazurio: the shell's Buddy over the real chat. Last in this file, as the styles stay with it.
+const figure = page.getByRole("button", { name: "Buddy", exact: true });
+const composer = page.getByTestId("composer-editor");
+const part = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+const COMPOSER = "[data-chat-composer-stack]";
+const TERMINAL = '[data-terminal-owner="drawer"]';
+const PANEL = '[data-preview-panel-mode="inline"]';
+const LONG = Array.from({ length: 12 }, (_, line) => `Line ${line} of an unsent message`).join(
+  "\n",
+);
+
+async function openWithBuddy(name: string, [width, height]: readonly [number, number]) {
+  await import("~/index.css");
+  defineBuddy();
+  await using stack = new AsyncDisposableStack();
+  const before = [window.innerWidth, window.innerHeight] as const;
+  stack.defer(() => page.viewport(...before));
+  await page.viewport(width, height);
+  const thread = threadWithHistory(name, 12);
+  stack.use(installFakeEnvironment([thread]));
+  const { router } = stack.use(await openApp(`/${ENVIRONMENT_ID}/${thread.id}`));
+  await expect.element(composer).toBeInTheDocument();
+  const opened = stack.move();
+  return {
+    ref: scopeThreadRef(ENVIRONMENT_ID, thread.id),
+    router,
+    [Symbol.asyncDispose]: () => opened.disposeAsync(),
+  };
+}
+
+async function write(text: string) {
+  const collapsed = page.getByRole("button", { name: "Expand composer" });
+  if (collapsed.query()) await collapsed.click();
+  await composer.click();
+  await insertText(text);
+}
+
+/** The figure and the free place of the same size to its left. */
+function pair() {
+  const { left, right, top, bottom } = figure.element().getBoundingClientRect();
+  return { left: left - 68, right, top, bottom };
+}
+const apart = (a: ReturnType<typeof pair>, b: DOMRect) =>
+  a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+const expectClear = (...selectors: ReadonlyArray<string>) =>
+  vi.waitFor(() => {
+    const place = pair();
+    expect(place.left).toBeGreaterThanOrEqual(0);
+    expect(place.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(place.top).toBeGreaterThanOrEqual(0);
+    for (const selector of selectors) {
+      expect(apart(place, part(selector)), selector).toBe(true);
+    }
+  });
+const atEnd = ({ scrollTop, scrollHeight, clientHeight }: Element) =>
+  scrollHeight - scrollTop - clientHeight < 100;
+
+it.each([
+  ["wide", [1600, 900]],
+  ["laptop", [1280, 800]],
+  ["tablet", [820, 1180]],
+  ["phone", [390, 844]],
+] as const)("stands clear of the composer and the terminal on a %s", async (name, size) => {
+  await using thread = await openWithBuddy(`clear-${name}`, size);
+  await expectClear(COMPOSER);
+  await write(LONG);
+  await expectClear(COMPOSER);
+  act(() => useTerminalUiStateStore.getState().setTerminalOpen(thread.ref, true));
+  await vi.waitFor(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
+  await expectClear(COMPOSER, TERMINAL);
+});
+
+it("moves out of the right panel's way and leaves while it covers the chat", async () => {
+  await using thread = await openWithBuddy("panel", [1600, 900]);
+  const { right } = figure.element().getBoundingClientRect();
+  act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
+  await vi.waitFor(() => expect(part(PANEL).width).toBeGreaterThan(200));
+  await expectClear(COMPOSER, PANEL);
+
+  await page.getByRole("button", { name: "Maximize panel" }).click();
+  await expect.element(figure).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Restore panel size" }).click();
+  await expectClear(COMPOSER, PANEL);
+  act(() => useRightPanelStore.getState().close(thread.ref));
+  await vi.waitFor(() => expect(figure.element().getBoundingClientRect().right).toBe(right));
+});
+
+it("opens and closes his window over an unsent message and gives the focus back", async () => {
+  await using thread = await openWithBuddy("window", [1280, 800]);
+  await write(LONG);
+  const editor = composer.element();
+  const timeline = document.querySelector(".messages-timeline-scroll")!;
+  // A person's scroll, as the timeline follows its end otherwise.
+  const { left, top } = timeline.getBoundingClientRect();
+  const settled = new Promise((resolve) =>
+    timeline.addEventListener("scrollend", resolve, { once: true }),
+  );
+  await cdp().send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    x: left + 50,
+    y: top + 50,
+    deltaX: 0,
+    deltaY: -600,
+  });
+  await vi.waitFor(() => expect(atEnd(timeline)).toBe(false));
+  await settled;
+  const { scrollTop } = timeline;
+  const text = editor.textContent;
+
+  (figure.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const dialog = page.getByRole("dialog", { name: "Buddy" });
+  await expect.element(dialog).toBeVisible();
+  const frame = dialog.element().querySelector("iframe")!;
+  await vi.waitFor(() => expect(frame.contentDocument?.querySelector("input")).toBeTruthy());
+  frame.contentDocument!.querySelector("input")!.focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+
+  // Chat takes the focus back for the composer, unless a control keeps it.
+  await vi.waitFor(() => expect(figure.element().matches(":focus")).toBe(true));
+  expect(composer.element()).toBe(editor);
+  expect(editor.textContent).toBe(text);
+  expect(timeline.scrollTop).toBe(scrollTop);
+
+  // His window stays as it is while the page under it changes.
+  await userEvent.keyboard("{Enter}");
+  await expect.element(dialog).toBeVisible();
+  await act(() => thread.router.navigate({ to: "/lazurio/$screen", params: { screen: "files" } }));
+  await expect.element(composer).not.toBeInTheDocument();
+  await expect.element(dialog).toBeVisible();
+  expect(frame.isConnected).toBe(true);
+  // No chat, so he is back in the corner.
+  expect(figure.element().getBoundingClientRect().bottom).toBe(window.innerHeight - 22);
 });
