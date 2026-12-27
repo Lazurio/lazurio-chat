@@ -156,6 +156,11 @@ it("moves the focus to the screen on arrival only", async () => {
   expect(document.activeElement).toBe(screenElement());
   await userEvent.keyboard("{Tab}");
   expect(screenElement()!.shadowRoot!.activeElement?.textContent).toBe(`Open ${NAMED}`);
+  // Out of the screen and back into it.
+  await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+  await expect.element(button("Back to chat")).toHaveFocus();
+  await userEvent.keyboard("{Tab}");
+  expect(screenElement()!.shadowRoot!.activeElement?.textContent).toBe(`Open ${NAMED}`);
   (button("Back to chat").element() as HTMLElement).focus();
   await act(() =>
     screenElement()!.dispatchEvent(
@@ -177,6 +182,18 @@ it("removes the screen with the access and says so", async () => {
   );
   await act(() => fakeShell.setShell({ ready: true }));
   await expect.element(folder("secret")).toBeVisible();
+});
+
+it("opens the other screens it knows, and Settings only as a dialog", async () => {
+  await using app = await openApp(THREAD);
+  await link("Apps").click();
+  await expect.element(folder("root")).toBeVisible();
+  expect(app.place()).toBe("/lazurio/apps");
+  expect(screenElement()!.getAttribute("screen")).toBe("apps");
+  await act(() => app.router.navigate({ href: "/lazurio/connections" } as never));
+  await vi.waitFor(() => expect(screenElement()?.getAttribute("screen")).toBe("connections"));
+  await act(() => app.router.navigate({ href: "/lazurio/settings" } as never));
+  await expect.element(page.getByText("This page cannot open here")).toBeVisible();
 });
 
 it("explains an unknown screen and offers the shell's tools", async () => {
