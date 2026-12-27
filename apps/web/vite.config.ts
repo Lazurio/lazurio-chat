@@ -499,7 +499,7 @@ export default defineConfig(({ command, mode }) => {
       __UPSTREAM_REFERENCES__: JSON.stringify(
         Object.entries(cs)
           .filter(([, text]) => JSON.stringify(text).includes("T3 Code"))
-          .flatMap(([key]) => [key, en[key as keyof typeof en]])
+          .flatMap(([key]) => [key, (en as Record<string, unknown>)[key]])
           .flat()
           .filter((part) => typeof part === "string"),
       ),

@@ -1,5 +1,5 @@
 import * as gt from "gt-react";
-import { createElement, useMemo, type ComponentProps, type ReactNode } from "react";
+import { createElement, type ComponentProps, type ReactNode } from "react";
 import { WEB_APP_BASE_NAME } from "../branding.logic";
 export * from "gt-react";
 
@@ -76,5 +76,5 @@ function englishTag(render: gt.GT): gt.GT {
 export function useGT() {
   const render = gt.useGT();
   const locale = gt.useLocale();
-  return useMemo(() => (locale === "en" ? englishTag(render) : render), [locale, render]);
+  return locale === "en" ? englishTag(render) : render;
 }
