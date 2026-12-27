@@ -1978,6 +1978,12 @@ it.each([
     );
     await userEvent.keyboard("{Escape}");
     await settles(() => expect(at(...inside)?.localName).toBe("lazurio-buddy"));
+    act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
+    await settles(() =>
+      expect(at(...inside)?.closest('[data-slot="sheet-viewport"]')).toBeTruthy(),
+    );
+    act(() => useRightPanelStore.getState().close(thread.ref));
+    await settles(() => expect(at(...inside)?.localName).toBe("lazurio-buddy"));
   }
   await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
   await settles(() => expect(at(...inside)?.closest('[data-slot^="command-dialog"]')).toBeTruthy());
