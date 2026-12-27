@@ -45,7 +45,7 @@ export function ScreenView({
   const compose = async (text: string, element: EventTarget | null) => {
     const opened = folder && (await openMessage(router, folder, text));
     if (opened === false)
-      toastManager.add({ type: "error", title: gt`T3 Code could not open a new thread.` });
+      toastManager.add({ type: "error", title: gt`Lazurio Chat could not open a new thread.` });
     else if (opened && element instanceof HTMLElement && element.isConnected) {
       // The message went to the empty thread beside the screen. A sheet would cover it, and the
       // focus is still in the frame. A phone would open its keyboard over the message.
