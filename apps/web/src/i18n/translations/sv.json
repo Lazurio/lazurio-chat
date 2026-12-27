@@ -9393,6 +9393,7 @@
   "589d377cc1945adc": ["Återställa leverantören ", ["provider"], " till standardvärdena?"],
   "5331d5657b1f0a31": "Dess sparade inställningar, inklusive ett eventuellt anpassat kommando, tas bort. Den stängs också av.",
   "434e8eab2cae6cc0": ["Det går inte att starta ", ["command"]],
+  "b79c7fd0c83f0f3d": [["organization"], " hanterar det här kommandot. Be organisationens administratör att installera programmet."],
   "19f8f13ec6f2eb91": ["Installera ", ["provider"], " eller ange den fullständiga sökvägen."],
   "6fb46dcb3fdcdc6b": ["Ändra kommandot eller rensa det för att använda ", ["command"], "."],
   "edfb4e1dda239c75": ["Den här sessionen kan visa leverantörerna för ", ["environment"], " men inte ändra deras inställningar."],

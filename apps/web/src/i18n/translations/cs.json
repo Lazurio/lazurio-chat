@@ -10280,6 +10280,7 @@
   "589d377cc1945adc": ["Obnovit výchozí nastavení poskytovatele ", ["provider"], "?"],
   "5331d5657b1f0a31": "Odebere se jeho uložené nastavení včetně případného vlastního příkazu. Zároveň se vypne.",
   "434e8eab2cae6cc0": ["Příkaz ", ["command"], " nelze spustit"],
+  "b79c7fd0c83f0f3d": ["Tento příkaz spravuje Organizace ", ["organization"], ". O instalaci programu požádejte jejího správce."],
   "19f8f13ec6f2eb91": ["Nainstalujte poskytovatele ", ["provider"], ", nebo zadejte jeho úplnou cestu."],
   "6fb46dcb3fdcdc6b": ["Změňte příkaz, nebo ho vymažte a použije se ", ["command"], "."],
   "9b48dee535176302": ["Vybraný projekt nemá v prostředí ", ["environment"], " žádnou kopii."],

@@ -9708,6 +9708,7 @@
   "589d377cc1945adc": ["Réinitialiser le fournisseur ", ["provider"], " à ses valeurs par défaut ?"],
   "5331d5657b1f0a31": "Ses paramètres enregistrés, y compris une éventuelle commande personnalisée, seront supprimés. Il sera aussi désactivé.",
   "434e8eab2cae6cc0": ["Impossible de démarrer ", ["command"]],
+  "b79c7fd0c83f0f3d": [["organization"], " gère cette commande. Demandez à l’administrateur de cette organisation d’installer le programme."],
   "19f8f13ec6f2eb91": ["Installez ", ["provider"], " ou saisissez son chemin complet."],
   "6fb46dcb3fdcdc6b": ["Modifiez la commande ou effacez-la pour utiliser ", ["command"], "."],
   "edfb4e1dda239c75": ["Cette session peut afficher les fournisseurs de ", ["environment"], " mais pas modifier leurs paramètres."],

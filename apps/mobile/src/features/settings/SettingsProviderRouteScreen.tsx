@@ -338,7 +338,7 @@ function ProviderDetail(props: {
   const { enablementNote, enableDenial, enablement } = description;
   // Off in some checkouts only: the switch can still turn off the rest.
   const denied = !enablement.enabled && !enablement.mixed && enableDenial !== undefined;
-  const status = providerPageStatus(provider, enablement, instance.config, m);
+  const status = providerPageStatus(provider, enablement, instance.config, m, description.locks);
   const signInKey = providerSignInKeyRow({
     description,
     disabled,
@@ -428,7 +428,7 @@ function ProviderDetail(props: {
             locked={locked}
           />
         ) : null}
-        {!locked && provider && canManageProviderAccount(provider) ? (
+        {!locked && !status.managedInstall && provider && canManageProviderAccount(provider) ? (
           <ProviderAccount environment={environment} provider={provider} signInKey={signInKey} />
         ) : signInKey === null ? null : (
           <SettingsSection title={gt`Account`} footer={signInKey.footer}>
