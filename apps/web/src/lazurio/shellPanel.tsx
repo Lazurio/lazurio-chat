@@ -28,7 +28,8 @@ import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
-import { hostedScreens, screenAt } from "./screens";
+import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
+import { ENVIRONMENT_SETTINGS } from "./settings";
 import { closeShellMore } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
 
@@ -203,13 +204,35 @@ function DrawerDestinations() {
   );
 }
 
+/** The person's menu. The Settings of the Environment in it are a section of Chat's own. */
+function ShellAccount(props: {
+  readonly layout: "row" | "icon" | "none";
+  readonly className?: string;
+  readonly ref?: Ref<ShellProfileElement>;
+}) {
+  const router = useRouter();
+  const { setOpenMobile } = useSidebarMobile();
+  return (
+    <ShellElement
+      {...props}
+      name="lazurio-profile"
+      screens={shellDrawsScreens() ? JSON.stringify({ settings: ENVIRONMENT_SETTINGS }) : undefined}
+      onlazurio-navigate={(event) => {
+        if (event.detail.href !== ENVIRONMENT_SETTINGS) return;
+        event.preventDefault();
+        setOpenMobile(false);
+        void router.navigate({ to: ENVIRONMENT_SETTINGS });
+      }}
+    />
+  );
+}
+
 /** The account in the sidebar's footer. */
 export function ShellProfile() {
   const { isMobile } = useSidebarMobile();
   if (use(ShellPanel) === null) return null;
   return (
-    <ShellElement
-      name="lazurio-profile"
+    <ShellAccount
       layout={isMobile ? "icon" : "row"}
       className={isMobile ? "block shrink-0" : "block w-full"}
     />
@@ -270,7 +293,7 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
               profile={profile}
               className="col-start-2 max-w-full justify-self-center"
             />
-            <ShellElement name="lazurio-profile" layout="icon" className="block" ref={profile} />
+            <ShellAccount layout="icon" className="block" ref={profile} />
           </div>
           <ShellTools layout="tiles" className="min-h-0 flex-1 overflow-y-auto p-4" />
         </section>
@@ -343,7 +366,7 @@ export function ShellPhoneHeader({
           </MenuItem>
         </MenuPopup>
       </Menu>
-      <ShellElement name="lazurio-profile" layout="none" ref={profile} />
+      <ShellAccount layout="none" ref={profile} />
     </>
   );
 }
