@@ -10,7 +10,7 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
 import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { PullRequestCommentBody } from "~/components/pullRequest/PullRequestCommentBody";
 import {
@@ -35,7 +35,7 @@ import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
 import { ApprovalForm, type ApprovalDraft, type ApprovalFormKind } from "./ApprovalForm";
-import { isWaiting, personName, type ApprovalEffect, type ApprovalRow } from "./approvals.logic";
+import { isUndecided, personName, type ApprovalEffect, type ApprovalRow } from "./approvals.logic";
 import { approvalRequestQuery } from "./approvalsState";
 import { useApprovalTime } from "./approvalTime";
 import {
@@ -215,7 +215,7 @@ function Outcome({
             : failed?.step === "message"
               ? gt`${{ name }} already has it, but the message could not be added.`
               : outcome.teamAsked
-                ? gt`Your team is still asked for a check, so it may stay in your list.`
+                ? gt`The request for a team stays, so it may stay in your list.`
                 : null,
           outcome.move.message,
         ];
@@ -232,6 +232,7 @@ function Outcome({
     <div
       tabIndex={-1}
       data-approval-focus
+      data-workspace-focus-default
       className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 outline-none"
     >
       <div className="flex items-start gap-3">
@@ -309,14 +310,14 @@ function DetailBody({
   const decisions = useApprovalDecisions({ environmentId, account, reference });
   const { item, kind, outcome } = row;
   const region = useRef<HTMLDivElement>(null);
-  const open = isWaiting(outcome);
+  const open = isUndecided(outcome);
   const form = open && draft.form !== null && allowed.includes(draft.form) ? draft.form : null;
 
   // What had the focus went away with the step before, such as the button that sent the decision.
   const step = `${outcome?.kind} ${form}`;
   const shownStep = useRef(step);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the DOM focus once the next step is on screen
-  useEffect(() => {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the DOM focus once the next step is on screen, before T3 Code looks for another place for it
+  useLayoutEffect(() => {
     if (shownStep.current === step) return;
     shownStep.current = step;
     if (document.activeElement === null || document.activeElement === document.body) {
@@ -377,7 +378,7 @@ function DetailBody({
       case null:
     }
   };
-  const start = (next: ApprovalFormKind) => () => onDraft({ form: next, problem: null });
+  const start = (next: ApprovalFormKind) => () => onDraft({ form: next, headSha, problem: null });
   const primary = allowed.includes("approve");
   return (
     <PullRequestMarkdownContext value={markdown}>
@@ -608,6 +609,7 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
     await invalidate({ environmentId, input: { reference } });
     query.refresh();
   };
+  // The query itself repeats once a minute, but not when the person comes back to the item.
   useLiveRefresh(query.refresh, { key: `approval:${environmentId}:${row.key}` });
   // The decision is about the version on screen. Reads in the background may bring another one,
   // which waits here until the person asks for it.
@@ -626,8 +628,14 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   ) {
     setShown(latest);
   }
+  // So may the time the person spent on another item, with the form for this one left open.
+  const { draft } = props;
+  const opened = draft.form === null ? null : draft.headSha;
   const newer =
-    latest !== null && shown !== null && latest.headSha !== shown.headSha && isWaiting(row.outcome);
+    latest !== null &&
+    shown !== null &&
+    (latest.headSha !== shown.headSha || (opened !== null && opened !== shown.headSha)) &&
+    isUndecided(row.outcome);
   const checksQuery = useEnvironmentQuery(
     shown === null ? null : pullRequestEnvironment.checks({ environmentId, input: reference }),
   );
@@ -781,7 +789,8 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
                     // An approval belongs to the version it was opened for. A written note stays.
                     onDraft({
                       problem: null,
-                      ...(props.draft.form === "approve" ? { form: null } : {}),
+                      headSha: latest.headSha ?? null,
+                      ...(draft.form === "approve" ? { form: null } : {}),
                     });
                     setAskedAt(Date.now());
                     void readAgain();

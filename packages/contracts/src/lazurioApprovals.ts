@@ -86,17 +86,20 @@ export const ApprovalColleagues = Schema.Struct({
 export type ApprovalColleagues = typeof ApprovalColleagues.Type;
 
 /**
- * "This issue belongs to `assign` and not to `unassign`, and say `message`." Handing over,
- * returning to the author, taking either back and finishing an unfinished one are all this write.
+ * "This issue goes from `unassign` to `assign`, and say `message`." Handing over, returning to the
+ * author and taking either back are all this write. One of the two is always `account`.
  */
 export const ApprovalReassignInput = Schema.Struct({
   ...ApprovalRequestRef.fields,
   /** `ApprovalAccount.login` of the list the decision was made on. */
   account: Login,
   assign: Login,
+  /** Left out only when resuming a move whose removal is already done. */
   unassign: Schema.optional(Login),
+  /** `unassign` had the issue before `assign` came to it, so both have it afterwards. */
+  keep: Schema.optional(Schema.Boolean),
   message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(65_536))),
-  /** Finishes an earlier write that stopped after `assign`, doing only what is still missing. */
+  /** Finishes an earlier move that stopped after `assign`, doing only what is still missing. */
   resume: Schema.optional(Schema.Boolean),
 });
 export type ApprovalReassignInput = typeof ApprovalReassignInput.Type;

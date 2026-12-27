@@ -4494,7 +4494,7 @@
   "15ab929abc26b691": [["name"], " has it now"],
   "5d8786ea818bc393": [["name"], " already has it, but it could not be taken off you."],
   "94e487f76bbfb2a7": [["name"], " already has it, but the message could not be added."],
-  "66f6c9a5f78a67d2": "Your team is still asked for a check, so it may stay in your list.",
+  "d2a7c91ade514b9a": "The request for a team stays, so it may stay in your list.",
   "2ea5bd44b59af48d": "You have it again",
   "3d7973172dc9a029": [["name"], " could not be removed and still has it too."],
   "bf81ebfa4c6f6f6b": "Add the message again",

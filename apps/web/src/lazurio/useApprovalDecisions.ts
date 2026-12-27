@@ -101,7 +101,11 @@ export function useApprovalDecisions({
         number,
         account: account.login,
         assign: move.assign,
-        ...(move.unassign === null ? {} : { unassign: move.unassign }),
+        // Once only the message is missing, whoever has the request now keeps it.
+        ...(move.unassign === null || move.failed?.step === "message"
+          ? {}
+          : { unassign: move.unassign }),
+        ...(move.keep ? { keep: true } : {}),
         ...(move.message === null ? {} : { message: move.message }),
         ...(move.failed === null ? {} : { resume: true }),
       },
@@ -131,7 +135,7 @@ export function useApprovalDecisions({
       if (result._tag === "Failure") return { move: null, problem: problemOf(result) };
       added = true;
     }
-    if (move.unassign !== null && move.failed?.step !== "message") {
+    if (move.unassign !== null && !move.keep && move.failed?.step !== "message") {
       const result = await ask(move.unassign, false);
       if (result._tag === "Failure") {
         // With nobody added first, nothing has changed yet.
@@ -160,6 +164,9 @@ export function useApprovalDecisions({
     });
   };
 
+  const record = (row: ApprovalRow, outcome: ApprovalOutcome | null) =>
+    recordApproval(row.key, { account: account.id, kind: row.kind, item: row.item, outcome });
+
   const settle = async (
     row: ApprovalRow,
     move: ApprovalMove,
@@ -167,7 +174,7 @@ export function useApprovalDecisions({
   ) => {
     const done = await carryOut(row, move);
     if (done.move === null) return done.problem;
-    recordApproval(row.key, { kind: row.kind, item: row.item, outcome: outcomeOf(done.move) });
+    record(row, outcomeOf(done.move));
     return null;
   };
 
@@ -183,7 +190,7 @@ export function useApprovalDecisions({
       input: { ...reference, ...input, expectedHeadSha: headSha, comments: [] },
     });
     if (result._tag === "Failure") return problemOf(result);
-    recordApproval(row.key, { kind: row.kind, item: row.item, outcome });
+    record(row, outcome);
     return null;
   };
 
@@ -211,6 +218,7 @@ export function useApprovalDecisions({
         {
           assign: input.to.login,
           unassign: input.own ? account.login : null,
+          keep: false,
           message: input.message,
           added: false,
           failed: null,
@@ -236,7 +244,8 @@ export function useApprovalDecisions({
         row,
         {
           assign: reviewLeftToTeam ? null : account.login,
-          unassign: move.added ? to.login : null,
+          unassign: to.login,
+          keep: !move.added,
           message: null,
           added: false,
           failed: null,

@@ -108,20 +108,31 @@ export function fakeApprovals() {
     } as Partial<PullRequestDetail>,
     /** Every write in the order it came, as "what: with what". */
     writes: [] as string[],
+    /** How long a write to finished work takes. */
+    answersAfterMs: 0,
     /** Refuses the next write with this start, with GitHub's words. */
     refuse: null as { readonly write: string; readonly says: string } | null,
   };
-  const write = (name: string) => {
+  const write = (name: string, reference: PullRequestRef) => {
+    if (
+      reference.expectedAccountId !== github.list.account.id ||
+      reference.repository !== "acme/web" ||
+      !github.list.pullRequests.items.some(({ number }) => number === reference.number)
+    ) {
+      return Effect.die(new Error(`${name} went to ${JSON.stringify(reference)}`));
+    }
     if (github.refuse !== null && name.startsWith(github.refuse.write)) {
       const { says } = github.refuse;
       github.refuse = null;
       return Effect.fail(new PullRequestOperationError({ operation: "write", detail: says }));
     }
     github.writes.push(name);
-    return Effect.void;
+    return github.answersAfterMs === 0 ? Effect.void : Effect.sleep(github.answersAfterMs);
   };
   // Like the server, answers a detail from its last read until it is told to forget it.
   const cache = new Map<number, PullRequestDetail>();
+  /** The server does so by itself after a minute. */
+  const forgetDetails = () => cache.clear();
   const detail = (number: number): PullRequestDetail => {
     const item = [...github.list.pullRequests.items, ...pullRequests].find(
       (candidate) => candidate.number === number,
@@ -196,33 +207,53 @@ export function fakeApprovals() {
   );
   answer(WS_METHODS.approvalsReassign, (input: ApprovalReassignInput) =>
     Effect.suspend(() => {
+      const { account, assign, keep, message, number, repository, resume, unassign } = input;
+      if (
+        account !== github.list.account.login ||
+        repository !== "acme/web" ||
+        !github.list.issues.items.some((item) => item.number === number) ||
+        (unassign === undefined ? resume !== true : assign !== account && unassign !== account)
+      ) {
+        return Effect.die(new Error(`Not a move of the account: ${JSON.stringify(input)}`));
+      }
+      const holds = (login: string) =>
+        github.request.assignees.some((assignee) => assignee.login === login);
+      const added = resume !== true && !holds(assign);
       const steps = [
-        ...(input.resume === true ? [] : [`assign: ${input.assign}`]),
-        // What an earlier attempt already removed is not removed again.
-        ...(input.unassign === undefined ||
-        (input.resume === true && github.writes.includes(`unassign: ${input.unassign}`))
+        ...(added ? [`assign: ${assign}`] : []),
+        ...(unassign === undefined || keep === true || !holds(unassign)
           ? []
-          : [`unassign: ${input.unassign}`]),
-        ...(input.message === undefined ? [] : [`message: ${input.message}`]),
+          : [`unassign: ${unassign}`]),
+        ...(message === undefined ? [] : [`message: ${message}`]),
       ];
       const refused = github.refuse;
       for (const step of steps) {
+        const name = step.slice(0, step.indexOf(":"));
         if (refused !== null && step.startsWith(refused.write)) {
           github.refuse = null;
-          const name = step.startsWith("message") ? "message" : "unassign";
-          if (step.startsWith("assign"))
+          if (name === "assign")
             return Effect.fail(new ApprovalsError({ reason: "forbidden", detail: refused.says }));
           return Effect.succeed<ApprovalReassignResult>({
-            added: input.resume !== true,
-            failed: { step: name, reason: "failed", detail: refused.says },
+            added,
+            failed: {
+              step: name === "message" ? "message" : "unassign",
+              reason: "failed",
+              detail: refused.says,
+            },
           });
         }
         github.writes.push(step);
+        const { assignees } = github.request;
+        if (name === "assign") {
+          github.request = { ...github.request, assignees: [...assignees, person(assign, assign)] };
+        } else if (name === "unassign") {
+          github.request = {
+            ...github.request,
+            assignees: assignees.filter(({ login }) => login !== unassign),
+          };
+        }
       }
-      return Effect.succeed<ApprovalReassignResult>({
-        added: input.resume !== true,
-        failed: null,
-      });
+      return Effect.succeed<ApprovalReassignResult>({ added, failed: null });
     }),
   );
   answer(WS_METHODS.pullRequestsDetail, ({ number }: PullRequestRef) =>
@@ -274,10 +305,10 @@ export function fakeApprovals() {
   );
   answer(
     WS_METHODS.pullRequestsSubmitReview,
-    (input: { verdict: string; body: string; expectedHeadSha?: string }) =>
+    (input: PullRequestRef & { verdict: string; body: string; expectedHeadSha?: string }) =>
       Effect.suspend(() =>
         input.expectedHeadSha === detail(42).headSha
-          ? write(`${input.verdict}: ${input.expectedHeadSha} ${input.body}`.trim())
+          ? write(`${input.verdict}: ${input.expectedHeadSha} ${input.body}`.trim(), input)
           : Effect.fail(
               new PullRequestOperationError({
                 operation: "submitReview",
@@ -288,13 +319,13 @@ export function fakeApprovals() {
   );
   answer(
     WS_METHODS.pullRequestsRequestReviewers,
-    (input: { reviewers: ReadonlyArray<{ id: string }>; requested: boolean }) =>
+    (input: PullRequestRef & { reviewers: ReadonlyArray<{ id: string }>; requested: boolean }) =>
       Effect.suspend(() =>
-        write(`${input.requested ? "ask" : "unask"}: ${input.reviewers[0]!.id}`),
+        write(`${input.requested ? "ask" : "unask"}: ${input.reviewers[0]!.id}`, input),
       ),
   );
-  answer(WS_METHODS.pullRequestsComment, ({ body }: { body: string }) =>
-    Effect.suspend(() => write(`message: ${body}`)),
+  answer(WS_METHODS.pullRequestsComment, (input: PullRequestRef & { body: string }) =>
+    Effect.suspend(() => write(`message: ${input.body}`, input)),
   );
-  return Object.assign(github, { [Symbol.dispose]: () => stack.dispose() });
+  return Object.assign(github, { forgetDetails, [Symbol.dispose]: () => stack.dispose() });
 }

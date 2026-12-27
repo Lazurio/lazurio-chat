@@ -12,6 +12,7 @@ import {
 import type { SourceControlApprovals } from "@t3tools/source-control-core/server/driver";
 import type { IssueTrackerError } from "@t3tools/source-control-core/server/IssueTracker";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as GraphQLClient from "effect/graphql/GraphQLClient";
 import type * as GraphQLClientError from "effect/graphql/GraphQLClientError";
@@ -19,6 +20,8 @@ import type * as GraphQLClientError from "effect/graphql/GraphQLClientError";
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import * as GitHubIssueTracker from "./GitHubIssueTracker.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";
+import * as GitHubRest from "./GitHubRest.ts";
+import { decodeIssueMetadataJson } from "./gitHubIssueJson.ts";
 import { LazurioApprovalsGraphQLGroup, type Approvals } from "./lazurioApprovals.graphql.ts";
 
 const HOST = "github.com";
@@ -93,6 +96,16 @@ function toApprovalsError(
         ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }),
         cause: error,
       });
+    case "GitHubApiNotFoundError":
+      return new ApprovalsError({ reason: "not-found", cause: error });
+    case "GitHubApiResponseError": {
+      const said = error.githubErrors?.join("; ");
+      return new ApprovalsError({
+        reason: GitHubRequestPolicy.isForbiddenResponse(error) ? "forbidden" : "failed",
+        ...(said ? { detail: said } : {}),
+        cause: error,
+      });
+    }
     default:
       return new ApprovalsError({ reason: "failed", cause: error });
   }
@@ -100,34 +113,17 @@ function toApprovalsError(
 
 const isResponseError = Schema.is(GitHubRequestPolicy.GitHubApiResponseError);
 
-const issueError = (error: IssueTrackerError): ApprovalsError => {
-  const response = isResponseError(error.cause) ? error.cause : undefined;
-  const said = response?.githubErrors?.join("; ");
-  const reason = (() => {
-    switch (error.reason) {
-      case "missing-tool":
-      case "unauthenticated":
-        return "signed-out";
-      case "rate-limited":
-      case "not-found":
-        return error.reason;
-      case "failed":
-        if (response !== undefined) {
-          return GitHubRequestPolicy.isForbiddenResponse(response) ? "forbidden" : "failed";
-        }
-        // The tracker's own refusal, without a cause: GitHub answered and dropped the assignee.
-        return error.operation === "update" && error.cause === undefined
-          ? "unassignable"
-          : "failed";
-    }
-  })();
-  return new ApprovalsError({
-    reason,
-    ...(said ? { detail: said } : {}),
-    ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }),
-    cause: error,
-  });
-};
+const issueError = (error: IssueTrackerError): ApprovalsError =>
+  isResponseError(error.cause)
+    ? toApprovalsError(error.cause)
+    : new ApprovalsError({
+        reason:
+          error.reason === "missing-tool" || error.reason === "unauthenticated"
+            ? "signed-out"
+            : error.reason,
+        ...(error.retryAt === undefined ? {} : { retryAt: error.retryAt }),
+        cause: error,
+      });
 
 const sameLogin = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
@@ -138,6 +134,7 @@ export const makeApprovals = Effect.gen(function* () {
     LazurioApprovalsGraphQLGroup.middleware(GitHubGraphQlClient.GitHubGraphQlAuth),
   ).pipe(Effect.provide(GitHubGraphQlClient.layer));
   const tracker = yield* GitHubIssueTracker.make;
+  const api = yield* GitHubRest.GitHubRest;
 
   /**
    * Everything here runs as the personal account. The app sign-in sees only repositories the app
@@ -264,63 +261,91 @@ export const makeApprovals = Effect.gen(function* () {
   }, asPerson);
 
   /**
-   * Adds, then removes, then writes the message. GitHub silently drops a person it cannot assign,
-   * so writing the final assignees at once could leave the issue with nobody. The tracker notices
-   * a dropped person and fails, and by then the issue still belongs to whom it did.
+   * Adds or removes one person and leaves whoever else has the issue alone. GitHub silently drops
+   * a person it cannot assign and a removal the account may not make, so only its answer counts.
+   */
+  const setAssigned = Effect.fnUntraced(function* (
+    ref: ApprovalRequestRef,
+    login: string,
+    assigned: boolean,
+  ) {
+    const response = yield* api
+      .rest({
+        host: HOST,
+        operation: "approvalAssignees",
+        method: assigned ? "POST" : "DELETE",
+        path: `repos/${ref.repository}/issues/${ref.number}/assignees`,
+        body: { assignees: [login] },
+      })
+      .pipe(Effect.mapError(toApprovalsError));
+    const answer = decodeIssueMetadataJson(response.body);
+    if (Result.isFailure(answer)) {
+      return yield* new ApprovalsError({ reason: "failed", cause: answer.failure });
+    }
+    if (answer.success.assignees.includes(login.toLowerCase()) !== assigned) {
+      return yield* new ApprovalsError({ reason: assigned ? "unassignable" : "forbidden" });
+    }
+  });
+
+  /**
+   * Adds, then removes, then writes the message, so the issue never belongs to nobody. A new move
+   * is always from or to the account itself. A resumed one adds nobody.
    */
   const reassign = Effect.fn("GitHubDriver.approvals.reassign")(function* (
     input: ApprovalReassignInput,
   ) {
-    const { assign, unassign } = input;
-    if (unassign !== undefined && sameLogin(assign, unassign)) {
+    const { assign, unassign, message } = input;
+    const resume = input.resume === true;
+    const isAccount = (login: string) => sameLogin(login, input.account);
+    if (
+      unassign === undefined
+        ? !resume
+        : sameLogin(assign, unassign) || !(isAccount(assign) || isAccount(unassign))
+    ) {
       return yield* new ApprovalsError({ reason: "failed" });
     }
     const issue = yield* tracker.getIssue(target(input));
-    if (issue.viewer === null || !sameLogin(issue.viewer, input.account)) {
+    if (issue.viewer === null || !isAccount(issue.viewer)) {
       return yield* new ApprovalsError({ reason: "account-changed" });
     }
-    const current = issue.assignees.map((assignee) => assignee.login);
-    const holds = (login: string) => current.some((assignee) => sameLogin(assignee, login));
-    // An unfinished write is recognised by its first step; a new one by whom it takes the issue from.
-    const stillHere =
-      input.resume === true ? holds(assign) : unassign === undefined || holds(unassign);
-    if (issue.state.category !== "open" || !stillHere) {
+    const holds = (login: string) =>
+      issue.assignees.some((assignee) => sameLogin(assignee.login, login));
+    const given = holds(assign);
+    const taken = unassign === undefined || !holds(unassign);
+    // An unfinished move is recognised by its first step; a new one by whom it takes the issue from.
+    if (issue.state.category !== "open" || (resume ? !given : taken)) {
       return yield* new ApprovalsError({ reason: "moved" });
     }
-    const added = !holds(assign);
-    const removes = unassign !== undefined && holds(unassign);
+    const added = !given;
+    const removes = !taken && input.keep !== true;
     if ((added || removes) && !issue.viewerPermissions.assignees) {
       return yield* new ApprovalsError({ reason: "forbidden" });
     }
-    const assignees = added ? [...current, assign] : current;
-    if (added) yield* tracker.update({ ...target(input), assignees });
+    if (added) yield* setAssigned(input, assign, true);
 
-    const step = (name: "unassign" | "message", write: Effect.Effect<void, IssueTrackerError>) =>
+    const step = (name: "unassign" | "message", write: Effect.Effect<void, ApprovalsError>) =>
       write.pipe(
         Effect.as(null),
-        Effect.catch((error) => {
-          const { reason, detail } = issueError(error);
-          return Effect.succeed({
-            step: name,
-            // Here it is the removal GitHub dropped, which is a matter of permission.
-            reason: reason === "unassignable" ? ("forbidden" as const) : reason,
-            ...(detail === undefined ? {} : { detail }),
-          });
-        }),
+        Effect.catch(({ reason, detail }) =>
+          Effect.succeed({ step: name, reason, ...(detail === undefined ? {} : { detail }) }),
+        ),
       );
+    // GitHub may have taken the message although its answer never came.
+    const said =
+      message === undefined ||
+      (resume &&
+        issue.comments.some(
+          ({ author, body }) =>
+            author !== null && isAccount(author.login) && body.trim() === message,
+        ));
     const failed =
-      (removes
-        ? yield* step(
-            "unassign",
-            tracker.update({
-              ...target(input),
-              assignees: assignees.filter((assignee) => !sameLogin(assignee, unassign)),
-            }),
-          )
-        : null) ??
-      (input.message === undefined
+      (removes ? yield* step("unassign", setAssigned(input, unassign, false)) : null) ??
+      (said
         ? null
-        : yield* step("message", tracker.comment({ ...target(input), body: input.message })));
+        : yield* step(
+            "message",
+            tracker.comment({ ...target(input), body: message }).pipe(Effect.mapError(issueError)),
+          ));
     return { added, failed } satisfies ApprovalReassignResult;
   }, asPerson);
 

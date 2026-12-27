@@ -29,12 +29,29 @@ const result = (issues: ReadonlyArray<ApprovalItem>, reviews: ReadonlyArray<Appr
   }) satisfies ApprovalsResult;
 
 const approved: ApprovalOutcome = { kind: "approved", effect: "merge" };
+const passed = (
+  step: "unassign" | "message" | null,
+  teamAsked = false,
+): ApprovalOutcome & { kind: "passed" } => ({
+  kind: "passed",
+  to: { login: "jan", name: "Jan", avatarUrl: null },
+  teamAsked,
+  move: {
+    assign: "jan",
+    unassign: "me",
+    keep: false,
+    message: null,
+    added: true,
+    failed: step === null ? null : { step, text: "Refused" },
+  },
+});
 const KEY = "review/acme/web/2";
 const records = (change: Partial<ApprovalRecord> = {}) =>
   new Map([
     [
       KEY,
       {
+        account: "1",
         kind: "review",
         item: newer,
         outcome: approved,
@@ -73,8 +90,34 @@ describe("approvalRows", () => {
   it("believes GitHub again once its search had time to catch up", () => {
     const late = 1_000 + SEARCH_LAG_MS;
     // Asked again after it was approved: it waits like any other.
-    const [row] = approvalRows(result([], [newer]), late, records({ left: true }));
+    for (const left of [true, false]) {
+      const [row] = approvalRows(result([], [newer]), late, records({ left }));
+      expect(row).toMatchObject({ key: KEY, outcome: null });
+    }
+    // No longer listed, it stays for the person who still looks at it.
+    expect(approvalRows(result([], []), late, records())).toHaveLength(1);
+    // The team's request is why this one is still listed.
+    const team = passed(null, true);
+    const [row] = approvalRows(result([], [newer]), late, records({ outcome: team }));
+    expect(row?.outcome).toBe(team);
+  });
+
+  it("keeps in the list what could not be taken off the person", () => {
+    const unfinished = records({ outcome: passed("unassign"), left: true });
+    for (const reviews of [[newer], []]) {
+      const [row] = approvalRows(result([], reviews), 2_000, unfinished);
+      expect(row).toMatchObject({ key: KEY, outcome: { kind: "passed" } });
+    }
+    const late = 1_000 + SEARCH_LAG_MS;
+    const here = records({ outcome: passed("unassign") });
+    expect(approvalRows(result([], [newer]), late, here)[0]?.outcome).not.toBeNull();
+    expect(approvalRows(result([], []), late, here)).toEqual([]);
+  });
+
+  it("shows nobody what another account decided", () => {
+    const [row] = approvalRows(result([], [newer]), 2_000, records({ account: "2" }));
     expect(row).toMatchObject({ key: KEY, outcome: null });
+    expect(approvalRows(result([], []), 2_000, records({ account: "2" }))).toEqual([]);
   });
 
   it("shows what was taken back before the search finds it again", () => {
@@ -84,10 +127,12 @@ describe("approvalRows", () => {
   });
 });
 
-it("counts what came back only in part as waiting", () => {
-  const move = { assign: "me", unassign: "jan", message: null, added: false, failed: null };
+it("counts what is still with the person as waiting", () => {
+  const { move, to } = passed("unassign");
   expect(isWaiting(null)).toBe(true);
-  expect(isWaiting({ kind: "taken-back", from: newer.author!, move })).toBe(true);
+  expect(isWaiting({ kind: "taken-back", from: to, move })).toBe(true);
+  expect(isWaiting(passed("unassign"))).toBe(true);
+  expect(isWaiting(passed("message"))).toBe(false);
   expect(isWaiting(approved)).toBe(false);
 });
 

@@ -7,6 +7,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import * as primaryAuth from "~/environments/primary/auth";
+import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { fakeApprovals } from "../../test/fakeApprovals";
 import type { FakeDriver } from "../../test/fakeEnvironment";
@@ -41,6 +42,9 @@ const start = async () => {
   github = stack.use(fakeApprovals());
   return stack.move();
 };
+
+/** Moves the clock on. The app remembers when it last read an item, also from one test to the next. */
+let later = 0;
 
 const REQUEST = "/approvals?item=request/acme/web/38";
 const REVIEW = "/approvals?item=review/acme/web/42";
@@ -158,6 +162,41 @@ describe("the list", () => {
     github.list = { ...github.list, issues: nothing, pullRequests: nothing };
     await using _screen = await openApp("/approvals");
     await see("You are all done");
+  });
+
+  it("does not say that nothing waits after a read that failed", async () => {
+    await using _github = await start();
+    const nothing = { items: [], hasMore: false, url: "https://github.com/search?q=none" };
+    github.list = { ...github.list, issues: nothing, pullRequests: nothing };
+    await using _screen = await openApp("/approvals");
+    await see("You are all done");
+    github.listFailure = new ApprovalsError({ reason: "failed" });
+    await click("Refresh approvals");
+    await refused(/Showing what loaded last\./);
+    expect(page.getByText(/You are all done|Nothing is waiting/).query()).toBeNull();
+  });
+
+  it("keeps what one account wrote and decided from the next one", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REVIEW);
+    await click("Approve");
+    await click("Approve");
+    await expect.element(row(/Počítat pouze.*Approved/)).toBeVisible();
+    await userEvent.click(row(/Doprava v nabídce/));
+    await click("Return to author");
+    await type("Reason", "Chybí číslo zakázky.");
+    const { account } = github.list;
+    github.list = { ...github.list, account: { id: "2", login: "me-too" } };
+    await click("Refresh approvals");
+    await vi.waitFor(() => expect(page.getByText("Approved").query()).toBeNull());
+    expect(page.getByRole("textbox", { name: "Reason" }).query()).toBeNull();
+    // The first one finds both again.
+    github.list = { ...github.list, account };
+    await click("Refresh approvals");
+    await expect
+      .element(page.getByRole("textbox", { name: "Reason" }))
+      .toHaveValue("Chybí číslo zakázky.");
+    await expect.element(row(/Počítat pouze.*Approved/)).toBeVisible();
   });
 
   it("says when GitHub has more, and does not call a cut-short list empty", async () => {
@@ -376,6 +415,57 @@ describe("finished work", () => {
     expect(github.writes).toEqual(["approve: sha-3"]);
   });
 
+  it.each([
+    ["Approve", null, "approve: sha-2"],
+    ["Send back for changes", "Opravte součet.", "request-changes: sha-2 Opravte součet."],
+  ])(
+    "does not turn a form left open into a decision on a newer version: %s",
+    async (name, note, write) => {
+      await using _github = await start();
+      await using _screen = await openApp(REVIEW);
+      await click(name);
+      if (note !== null) await type("Note", note);
+      await userEvent.click(row(/Doprava v nabídce/));
+      await see(/A request for you/);
+      github.detail = { ...github.detail, headSha: "sha-2", body: "Druhá verze." };
+      github.forgetDetails();
+      const now = Date.now.bind(Date);
+      later += 60_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now() + later);
+      await userEvent.click(row(/Počítat pouze/));
+      await see("There is a new version meanwhile. Load it and decide again.");
+      // The next time the new version is the first one to show, with the form still open.
+      await userEvent.click(row(/Doprava v nabídce/));
+      await see(/A request for you/);
+      await userEvent.click(row(/Počítat pouze/));
+      await see("There is a new version meanwhile. Load it and decide again.");
+      expect(button(name).query()).toBeNull();
+      await click("Load the new version");
+      await see("Druhá verze.");
+      if (note === null) await click(name);
+      else await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveValue(note);
+      await click(name);
+      await vi.waitFor(() => expect(github.writes).toEqual([write]));
+    },
+  );
+
+  it("puts the focus on the result after a click, not into the page's header", async () => {
+    await using stack = await start();
+    await using screen = await openApp(REVIEW);
+    stack.defer(startWorkspaceFocus(screen.router));
+    github.answersAfterMs = 100;
+    await click("Approve");
+    await expect
+      .element(page.getByRole("heading", { name: "Approve this version?" }))
+      .toHaveFocus();
+    await click("Approve");
+    await says("It is waiting to be merged.");
+    await vi.waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    // T3 Code looks for a place for a lost focus in the next frames.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(document.activeElement?.textContent).toContain("It is waiting to be merged.");
+  });
+
   it("is handed over by asking the colleague first, and can be taken back", async () => {
     await using _github = await start();
     await using screen = await openApp(REVIEW);
@@ -406,7 +496,7 @@ describe("finished work", () => {
     await click("Hand over");
     await click("Jan Horák jan");
     await click("Hand over");
-    await see("Your team is still asked for a check, so it may stay in your list.");
+    await see("The request for a team stays, so it may stay in your list.");
     expect(github.writes).toEqual(["ask: jan"]);
   });
 
@@ -469,6 +559,59 @@ describe("a request", () => {
     expect(github.writes.slice(3)).toEqual(["assign: me", "unassign: petra"]);
   });
 
+  it("leaves it with a colleague who had it too when it is taken back", async () => {
+    await using _github = await start();
+    const jan = { login: "jan", name: "Jan Horák", avatarUrl: null };
+    github.request = { ...github.request, assignees: [...github.request.assignees, jan] };
+    await using _screen = await openApp(REQUEST);
+    await click("Hand over");
+    await click("Jan Horák jan");
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    await click("Take back");
+    await expect.element(button("Hand over")).toBeVisible();
+    expect(github.writes).toEqual(["unassign: me", "assign: me"]);
+  });
+
+  it("still counts as waiting when it could not be taken off the person", async () => {
+    await using _github = await start();
+    await using screen = await openApp(REQUEST);
+    github.refuse = { write: "unassign", says: "Server error" };
+    await click("Hand over");
+    await click("Jan Horák jan");
+    await click("Hand over");
+    await see("Jan Horák already has it, but it could not be taken off you.");
+    await screen.router.navigate({ to: "/" });
+    await click("Approvals, 4 waiting");
+    await userEvent.click(row(/Doprava v nabídce/));
+    await click("Try the rest again");
+    await vi.waitFor(() => expect(github.writes).toEqual(["assign: jan", "unassign: me"]));
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals, 3 waiting");
+  });
+
+  it("keeps the chosen colleague in sight, and Enter in the search sends nothing", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    await click("Hand over");
+    await click("Jan Horák jan");
+    const search = page.getByRole("searchbox", { name: "Search colleagues" });
+    await userEvent.fill(search, "eva");
+    await expect.element(button("Eva Tichá eva")).toBeVisible();
+    await expect.element(button("Jan Horák jan")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.fill(search, "zzz");
+    await see("There is nobody like that here.");
+    await expect.element(button("Jan Horák jan")).toBeVisible();
+    await userEvent.click(search);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(button("Hand over")).toBeEnabled();
+    expect(github.writes).toEqual([]);
+    await userEvent.fill(search, "eva");
+    await click("Eva Tichá eva");
+    await expect.element(button("Eva Tichá eva")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Jan Horák jan").query()).toBeNull();
+  });
+
   it("says what did not get through and repeats only that", async () => {
     await using _github = await start();
     github.refuse = { write: "message", says: "Comments are locked" };
@@ -479,6 +622,9 @@ describe("a request", () => {
     await click("Hand over");
     await see("Jan Horák already has it, but the message could not be added.");
     await see(/Comments are locked/);
+    // The colleague gives it back meanwhile, which repeating the message must not undo.
+    const me = { login: "me", name: "Me", avatarUrl: null };
+    github.request = { ...github.request, assignees: [...github.request.assignees, me] };
     await click("Add the message again");
     await vi.waitFor(() => expect(button("Add the message again").query()).toBeNull());
     expect(github.writes).toEqual(["assign: jan", "unassign: me", "message: Prosím o ověření."]);

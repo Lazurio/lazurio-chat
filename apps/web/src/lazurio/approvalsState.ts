@@ -66,10 +66,6 @@ export function leaveApprovals() {
   );
 }
 
-export function resetApprovalRecords() {
-  appAtomRegistry.set(approvalRecordsAtom, new Map());
-}
-
 /**
  * The one reading of the list, shared by the page and the count at its entry. It repeats at most
  * once a minute, and not at all while nobody uses the window.

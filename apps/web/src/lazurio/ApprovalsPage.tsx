@@ -37,6 +37,7 @@ import { EMPTY_DRAFT, type ApprovalDraft } from "./ApprovalForm";
 import {
   approvalRows,
   inFilter,
+  isWaiting,
   matchesApproval,
   personName,
   type ApprovalFilter,
@@ -110,7 +111,9 @@ function Row({
             {time(item.createdAt)}
           </span>
         }
-        metaStatus={outcome === null ? null : <OutcomeTag outcome={outcome} />}
+        metaStatus={
+          outcome === null || isWaiting(outcome) ? null : <OutcomeTag outcome={outcome} />
+        }
         layout="page"
       />
     </Link>
@@ -153,11 +156,14 @@ function AllDone() {
 
 function ApprovalList({
   data,
+  upToDate,
   rows,
   filter,
   selectedKey,
 }: {
   data: ApprovalsResult;
+  /** False when the last read failed, so an empty list does not prove that nothing waits. */
+  upToDate: boolean;
   rows: ReadonlyArray<ApprovalRow>;
   filter: ApprovalFilter | undefined;
   selectedKey: string | undefined;
@@ -235,7 +241,7 @@ function ApprovalList({
         <p role="status" className="px-3 text-sm text-muted-foreground">
           <T>No match. Try another title or name.</T>
         </p>
-      ) : moreRequests || moreReviews ? null : rows.length > 0 ? (
+      ) : !upToDate || moreRequests || moreReviews ? null : rows.length > 0 ? (
         <p className="px-3 text-sm text-muted-foreground">
           <T>Nothing is waiting in this selection.</T>
         </p>
@@ -271,20 +277,29 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
   const search = useSearch({ from: "/_chat/approvals" });
   const records = useApprovalRecords();
   const [drafts, setDrafts] = useState<Readonly<Record<string, ApprovalDraft>>>({});
-  const [remembered, setRemembered] = useState<ApprovalRow | null>(null);
+  const [remembered, setRemembered] = useState<(ApprovalRow & { account: string }) | null>(null);
   const panes = useRef<HTMLDivElement>(null);
   const { data, failure, isPending, refresh } = query;
   const error = isApprovalsError(failure) ? failureText(failure) : query.error;
   const rows = data === null ? [] : approvalRows(data, query.dataUpdatedAt, records);
+  // The server may sign in to GitHub as somebody else, who must not see what this person wrote.
+  const accountId = data?.account.id ?? "";
   const listed = rows.find(({ key }) => key === search.item);
   if (
     listed !== undefined &&
-    (listed.item !== remembered?.item || listed.outcome !== remembered.outcome)
+    (listed.item !== remembered?.item ||
+      listed.outcome !== remembered.outcome ||
+      accountId !== remembered.account)
   )
-    setRemembered(listed);
+    setRemembered({ ...listed, account: accountId });
   // What is open stays open when a later read no longer lists it. The detail says what became of it.
-  const selected = listed ?? (remembered?.key === search.item ? remembered : null);
+  const selected =
+    listed ??
+    (remembered !== null && remembered.key === search.item && remembered.account === accountId
+      ? remembered
+      : null);
   const selectedKey = selected?.key;
+  const draftKey = `${accountId}/${selectedKey}`;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- decided rows go once the person leaves the page
   useEffect(() => leaveApprovals, []);
@@ -359,6 +374,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
           <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
             <ApprovalList
               data={data}
+              upToDate={error === null}
               rows={rows}
               filter={search.filter}
               selectedKey={selectedKey}
@@ -369,7 +385,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
           <Separator orientation="vertical" className="@max-3xl/approvals:hidden" />
         )}
         {selected === null ? null : (
-          <ScrollArea key={selected.key}>
+          <ScrollArea key={draftKey}>
             <section
               tabIndex={-1}
               data-approval-detail
@@ -380,11 +396,11 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
                 row={selected}
                 account={data.account}
                 environmentId={environmentId}
-                draft={drafts[selected.key] ?? EMPTY_DRAFT}
+                draft={drafts[draftKey] ?? EMPTY_DRAFT}
                 onDraft={(change) =>
                   setDrafts((current) => ({
                     ...current,
-                    [selected.key]: { ...(current[selected.key] ?? EMPTY_DRAFT), ...change },
+                    [draftKey]: { ...(current[draftKey] ?? EMPTY_DRAFT), ...change },
                   }))
                 }
                 onBack={() =>

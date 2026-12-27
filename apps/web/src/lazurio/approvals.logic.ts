@@ -35,6 +35,8 @@ export interface ApprovalMove {
   /** The login that gets the item, or null when only `unassign` has to go. */
   readonly assign: string | null;
   readonly unassign: string | null;
+  /** `unassign` had the item before `assign` came to it, so both have it afterwards. */
+  readonly keep: boolean;
   readonly message: string | null;
   /** This move gave the item to `assign`, who did not have it before. */
   readonly added: boolean;
@@ -63,6 +65,8 @@ export type ApprovalOutcome =
 
 /** What the person did here, kept only in this document. GitHub holds the decision itself. */
 export interface ApprovalRecord {
+  /** `ApprovalAccount.id` of who did it. Nobody else sees it. */
+  readonly account: string;
   readonly kind: ApprovalKind;
   readonly item: ApprovalItem;
   /** Null once the person took it back. */
@@ -83,12 +87,18 @@ export interface ApprovalRow {
 /** GitHub's search answers from an index that trails writes by a while. */
 export const SEARCH_LAG_MS = 2 * 60_000;
 
-export const isWaiting = (outcome: ApprovalOutcome | null) =>
+/** The person has yet to decide. */
+export const isUndecided = (outcome: ApprovalOutcome | null) =>
   outcome === null || outcome.kind === "taken-back";
+
+/** An item that could not be taken off the person is still theirs, whoever else has it too. */
+export const isWaiting = (outcome: ApprovalOutcome | null) =>
+  isUndecided(outcome) || (outcome?.kind === "passed" && outcome.move.failed?.step === "unassign");
 
 /**
  * The list with what the person just did laid over it, newest first. A decided item keeps its row
- * until they leave the page. After that the record only corrects a list too old to know about it.
+ * until they leave the page, or until a list read long enough after says it waits for them again.
+ * Otherwise the record only corrects a list too old to know about it.
  */
 export function approvalRows(
   result: ApprovalsResult,
@@ -97,8 +107,14 @@ export function approvalRows(
 ): ReadonlyArray<ApprovalRow> {
   const rows: ApprovalRow[] = [];
   const listed = new Set<string>();
-  const applies = (record: ApprovalRecord) =>
-    readAt < record.at + SEARCH_LAG_MS || (!record.left && !isWaiting(record.outcome));
+  const applies = ({ at, left, outcome }: ApprovalRecord, isListed: boolean) =>
+    readAt < at + SEARCH_LAG_MS ||
+    (!left &&
+      (isListed
+        ? isWaiting(outcome) || (outcome?.kind === "passed" && outcome.teamAsked)
+        : !isWaiting(outcome)));
+  const mine = [...records].filter(([, record]) => record.account === result.account.id);
+  const recordOf = new Map(mine);
   for (const [kind, list] of [
     ["request", result.issues],
     ["review", result.pullRequests],
@@ -106,14 +122,14 @@ export function approvalRows(
     for (const item of list.items) {
       const key = approvalKey(kind, item);
       listed.add(key);
-      const record = records.get(key);
-      const outcome = record !== undefined && applies(record) ? record.outcome : null;
+      const record = recordOf.get(key);
+      const outcome = record !== undefined && applies(record, true) ? record.outcome : null;
       if (record?.left === true && !isWaiting(outcome)) continue;
       rows.push({ key, kind, item, outcome });
     }
   }
-  for (const [key, record] of records) {
-    if (listed.has(key) || !applies(record)) continue;
+  for (const [key, record] of mine) {
+    if (listed.has(key) || !applies(record, false)) continue;
     const { kind, item, outcome, left } = record;
     if (left && !isWaiting(outcome)) continue;
     rows.push({ key, kind, item, outcome });

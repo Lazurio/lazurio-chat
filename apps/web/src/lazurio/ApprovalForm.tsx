@@ -41,6 +41,8 @@ export interface ApprovalRecipient {
 /** What the person has started on one item. The page keeps it while they look at another. */
 export interface ApprovalDraft {
   readonly form: ApprovalFormKind | null;
+  /** The version on screen when the form was opened, which the decision is about. */
+  readonly headSha: string | null;
   readonly note: string;
   readonly to: ApprovalRecipient | null;
   readonly sending: boolean;
@@ -49,6 +51,7 @@ export interface ApprovalDraft {
 }
 export const EMPTY_DRAFT: ApprovalDraft = {
   form: null,
+  headSha: null,
   note: "",
   to: null,
   sending: false,
@@ -113,7 +116,7 @@ function PeoplePicker({
   account: ApprovalAccount;
   environmentId: EnvironmentId;
   reference: PullRequestRef | null;
-  value: PullRequestActor | null;
+  value: ApprovalRecipient | null;
   onChange: (to: ApprovalRecipient) => void;
   disabled: boolean;
 }) {
@@ -135,6 +138,21 @@ function PeoplePicker({
       !sameLogin(login, account.login) &&
       !sameLogin(login, row.item.author?.login ?? ""),
   );
+  const isChosen = ({ login }: PullRequestActor) =>
+    value !== null && sameLogin(login, value.person.login);
+  // Whoever gets the item stays in sight, also when the search has moved on to somebody else.
+  const shown: ReadonlyArray<PullRequestReviewerCandidate> =
+    value === null || people.some(isChosen)
+      ? people
+      : [
+          {
+            ...value.person,
+            id: value.person.login,
+            kind: "user",
+            isRequested: value.alreadyAsked,
+          },
+          ...people,
+        ];
   const asked = loaded.data?.candidates.filter((candidate) => candidate.isRequested) ?? [];
   const pending = (loaded.isPending && loaded.data === null) || view.searchPending;
   const failed = loaded.data === null ? loaded : view.searchError === null ? null : found;
@@ -154,6 +172,10 @@ function PeoplePicker({
         value={query}
         disabled={disabled}
         onChange={(event) => setQuery(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          // Enter belongs to the search here. It would send the form.
+          if (event.key === "Enter") event.preventDefault();
+        }}
       />
       <div
         role="group"
@@ -161,8 +183,8 @@ function PeoplePicker({
         aria-busy={pending}
         className="flex max-h-56 flex-col gap-0.5 overflow-y-auto overscroll-contain"
       >
-        {people.map((person) => {
-          const selected = value !== null && sameLogin(person.login, value.login);
+        {shown.map((person) => {
+          const selected = isChosen(person);
           const { login, name, avatarUrl } = person;
           return (
             <Button
@@ -282,7 +304,13 @@ export function ApprovalForm({
         if (ready && !sending) onSubmit();
       }}
     >
-      <h3 id={headingId} tabIndex={-1} className="text-base font-semibold outline-none">
+      <h3
+        id={headingId}
+        tabIndex={-1}
+        // Where the focus waits while the buttons are off for sending.
+        data-workspace-focus-default
+        className="text-base font-semibold outline-none"
+      >
         {say.title}
       </h3>
       {kind === "approve" ? (
@@ -303,7 +331,7 @@ export function ApprovalForm({
           account={account}
           environmentId={environmentId}
           reference={reference}
-          value={to?.person ?? null}
+          value={to}
           onChange={(next) => onDraft({ to: next })}
           disabled={sending}
         />
