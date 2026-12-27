@@ -114,13 +114,16 @@ const searchField = navigation.getByRole("combobox", { name: "Search settings" }
 /** What the stand-in screen draws for its place. */
 const shown = (at: string) => dialog.getByRole("heading", { name: `Folder: ${at}`, exact: true });
 const screenElement = () => document.querySelector("lazurio-screen");
+const profile = page.getByRole("button", { name: "Profile", exact: true });
+/** The person's menu names the Settings of the Environment. */
+const environmentSettings = page.getByRole("link", { name: "Environment settings", exact: true });
 const say = (detail: unknown) =>
   act(() => screenElement()!.dispatchEvent(new CustomEvent("lazurio-screen", { detail })));
 
 // First, while the page's shell has no screen yet: an element cannot be removed once defined.
 it("leaves Settings alone with a shell that draws no screens", async () => {
   // A copied address of a section says what to do. Its links also show that the panel is ready.
-  await using _app = await openApp("/settings/lazurio/vault");
+  await using app = await openApp("/settings/lazurio/vault");
   const alert = dialog.getByRole("alert");
   await expect.element(alert.getByText("This page cannot open here")).toBeVisible();
   await expect
@@ -128,6 +131,10 @@ it("leaves Settings alone with a shell that draws no screens", async () => {
     .toHaveAttribute("href", "/fake-shell/apps");
   await expect.element(section("General")).toBeVisible();
   for (const name of SECTIONS) await expect.element(section(name)).not.toBeInTheDocument();
+  // The person's menu keeps the shell's own Settings of the Environment.
+  await act(() => app.router.navigate({ href: THREAD } as never));
+  await profile.click();
+  await expect.element(environmentSettings).toHaveAttribute("href", "/fake-shell/settings");
 });
 
 it("leaves Settings alone without the panel", async () => {
@@ -218,6 +225,41 @@ it("closes on the screen's Escape and returns to the thread and its focus", asyn
   await expect.element(dialog).not.toBeInTheDocument();
   expect(app.path()).toBe(THREAD);
   await expect.element(page.getByRole("textbox", { name: "Message" })).toHaveFocus();
+});
+
+it("opens the Environment's section from the person's menu and gives the focus back", async () => {
+  fakeShell.defineScreen();
+  await using app = await openApp(THREAD);
+  await profile.click();
+  await environmentSettings.click();
+  await expect.element(shown("environment")).toBeVisible();
+  expect(app.path()).toBe("/settings/lazurio/environment");
+  await expect.element(section("This Environment")).toHaveAttribute("aria-current", "page");
+  await say({ kind: "close" });
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(app.path()).toBe(THREAD);
+  await vi.waitFor(() => expect(document.activeElement?.localName).toBe("lazurio-profile"));
+});
+
+it("opens the same section from the phone's drawer and from More", async () => {
+  fakeShell.defineScreen();
+  await using app = await openApp(THREAD, { width: 390, height: 844 });
+  await page.getByRole("button", { name: "Toggle main sidebar" }).click();
+  await profile.click();
+  await environmentSettings.click();
+  await expect.element(shown("environment")).toBeVisible();
+  await act(() => app.router.history.back());
+  await expect.element(dialog).not.toBeInTheDocument();
+  // The drawer closed for good, as with T3's own Settings.
+  await expect.element(profile).not.toBeInTheDocument();
+
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await profile.click();
+  await environmentSettings.click();
+  await expect.element(shown("environment")).toBeVisible();
+  expect(app.path()).toBe("/settings/lazurio/environment");
+  await act(() => app.router.history.back());
+  await expect.element(page.getByRole("region", { name: "More" })).toBeVisible();
 });
 
 it("finds the sections in the search", async () => {

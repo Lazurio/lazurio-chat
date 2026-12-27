@@ -21,6 +21,9 @@ import { ShellPanel } from "./shellPanelState";
 /** One route shows every section. T3's type names its static routes only. */
 const sectionPath = (section: string) => `/settings/lazurio/${section}` as SettingsPath;
 
+/** Where the shell's own link to the Settings of the Environment leads in Chat. */
+export const ENVIRONMENT_SETTINGS = sectionPath("environment");
+
 const SECTIONS: ReadonlyArray<{
   /** The place the Platform's `settings` screen knows the section by. */
   readonly at: string;

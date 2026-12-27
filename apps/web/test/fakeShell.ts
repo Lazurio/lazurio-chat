@@ -153,6 +153,10 @@ class ScreenOfPlaces extends ShellElement {
 }
 
 class Profile extends ShellElement {
+  static readonly observedAttributes = ["screens"];
+  attributeChangedCallback() {
+    if (this.isConnected) this.draw();
+  }
   #dialog: HTMLDialogElement | null = null;
   readonly #picker = make(
     "dialog",
@@ -163,8 +167,16 @@ class Profile extends ShellElement {
     const layout = this.getAttribute("layout") ?? "row";
     // The top layer keeps the menu clear of the drawer's transform and clipping.
     this.#dialog = make("dialog", { ariaLabel: "Profile" });
+    const screens = JSON.parse(this.getAttribute("screens") ?? "{}") as Record<string, string>;
+    const href = screens["settings"] ?? "/fake-shell/settings";
+    const settings = make("a", { textContent: "Environment settings", href });
+    settings.addEventListener("click", (event) => {
+      if (!announce(this, "lazurio-navigate", { href })) event.preventDefault();
+      this.#dialog?.close();
+    });
     this.#dialog.append(
       make("p", { textContent: "Sample Person" }),
+      settings,
       make("a", { textContent: "Organization and Environment", href: "/fake-shell/environments" }),
       ...(state.signOut ? [make("a", { textContent: "Sign out", href: state.signOut })] : []),
     );
