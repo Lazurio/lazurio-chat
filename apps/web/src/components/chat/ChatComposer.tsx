@@ -2429,7 +2429,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       const file = recordingFile(wav);
       const { staged } = await stageComposerAttachments([file], { addition });
       if (!staged) throw new Error(gt`Could not finish voice recording.`);
-      saveVoiceRecording(file);
+      void saveVoiceRecording(file).then((kept) => {
+        if (kept) return;
+        toastManager.add({
+          type: "warning",
+          title: gt`This browser could not keep a copy of the recording`,
+          description: gt`Send the message before you close or reload this tab, or you may have to record it again.`,
+        });
+      });
     },
     environmentId,
     projectId: activeProjectId,

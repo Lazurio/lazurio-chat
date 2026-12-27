@@ -1383,6 +1383,63 @@ it("recovers a saved voice recording from IndexedDB when reloaded mid-upload", a
   await expect.element(page.getByText("Attach again")).not.toBeInTheDocument();
 });
 
+it.each([
+  { copy: "kept", refuse: false },
+  { copy: "refused", refuse: true },
+])("attaches a voice recording and warns only when its copy is $copy", async ({ refuse }) => {
+  const thread = threadWithHistory(`thread-voice-copy-${refuse}`, 1);
+  const threadRef = scopeThreadRef(ENVIRONMENT_ID, thread.id);
+  const rawAudio = "t3code:voice-raw-audio:v1";
+  window.localStorage.setItem(rawAudio, "true");
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => window.localStorage.removeItem(rawAudio));
+  const audio = new AudioContext();
+  cleanup.defer(() => void audio.close());
+  const tone = audio.createOscillator();
+  const heard = audio.createMediaStreamDestination();
+  tone.connect(heard);
+  tone.start();
+  using _microphone = vi
+    .spyOn(navigator.mediaDevices, "getUserMedia")
+    .mockResolvedValue(heard.stream);
+  if (refuse) {
+    cleanup.use(
+      vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(() => {
+        throw new DOMException("The storage is full.", "QuotaExceededError");
+      }),
+    );
+  }
+  using _environment = installFakeEnvironment([thread], {
+    acceptCommands: true,
+    providers: [
+      {
+        ...CODEX_PROVIDER,
+        models: CODEX_PROVIDER.models.map((model) => ({ ...model, supportsAudioInput: true })),
+      },
+    ],
+  });
+  using _uploads = acceptAttachmentUploads();
+  await using _app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
+  await userEvent.click(page.getByRole("button", { name: "Record audio" }));
+  await audio.resume();
+  await userEvent.click(page.getByRole("button", { name: "Stop voice input" }));
+
+  const recorded = () => useComposerDraftStore.getState().getComposerDraft(threadRef)?.files[0];
+  await vi.waitFor(() => expect(recorded()?.file).toBeInstanceOf(File));
+  const { name, sizeBytes } = recorded()!;
+  cleanup.defer(() => forgetVoiceRecording(name));
+  const warning = page.getByText("This browser could not keep a copy of the recording");
+  if (refuse) {
+    await expect.element(warning).toBeVisible();
+    expect(await readVoiceRecording({ name, sizeBytes })).toBeNull();
+  } else {
+    await vi.waitFor(async () =>
+      expect(await readVoiceRecording({ name, sizeBytes })).not.toBeNull(),
+    );
+    expect(warning.query()).toBeNull();
+  }
+});
+
 // regression: #57058 clicking the open thread's sidebar row again left focus on the row
 it("clicking the open thread's sidebar row again keeps the composer ready to type", async () => {
   await page.viewport(1400, 900);

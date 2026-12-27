@@ -4,12 +4,18 @@ import { createComposerDraftImageStorage } from "./composerDraftImageStorage";
 import type { StateStorage } from "./storage";
 
 const DRAFTS = "drafts";
-const PICTURE = "data:image/png;base64,first";
-const OTHER_PICTURE = "data:image/png;base64,other";
+const FIRST = `data:image/png;base64,first${"A".repeat(4_000)}`;
+const OTHER = `data:image/png;base64,other${"A".repeat(4_000)}`;
 
-const draftsWith = (...pictures: ReadonlyArray<string>) => ({
-  draftsByThreadKey: { thread: { attachments: pictures.map((dataUrl) => ({ dataUrl })) } },
+interface Draft {
+  readonly prompt: string;
+  readonly pictures: ReadonlyArray<string>;
+}
+const stateOf = ({ prompt, pictures }: Draft) => ({
+  draftsByThreadKey: { thread: { prompt, attachments: pictures.map((dataUrl) => ({ dataUrl })) } },
 });
+
+const sizeOf = (entries: Record<string, string>) => Object.entries(entries).flat().join("").length;
 
 /** Storage whose entries are its own keys, as in a browser. `quota` counts keys and values. */
 function browserStorage(entries: Record<string, string> = {}, quota = Infinity) {
@@ -19,10 +25,7 @@ function browserStorage(entries: Record<string, string> = {}, quota = Infinity) 
       return Object.hasOwn(this, name) ? this[name] : null;
     },
     setItem(this: Record<string, string>, name: string, value: string) {
-      const size = Object.entries({ ...this, [name]: value })
-        .flat()
-        .join("").length;
-      if (size > quota) throw new Error("QuotaExceededError");
+      if (sizeOf({ ...this, [name]: value }) > quota) throw new Error("QuotaExceededError");
       this[name] = value;
       steps.push({ ...this });
     },
@@ -36,86 +39,134 @@ function browserStorage(entries: Record<string, string> = {}, quota = Infinity) 
   return { storage, steps };
 }
 
-/** A tab that loads `storage`: its pictures, and what it leaves behind. */
-function openTab(storage: StateStorage) {
+/** A tab that loads `storage`, or goes on with a `text` it had read before. */
+function openTab(storage: StateStorage & Record<string, string>, text = storage[DRAFTS]) {
   const images = createComposerDraftImageStorage(storage);
-  const text = storage.getItem(DRAFTS) as string | null;
-  const parsed =
-    text === null ? null : { state: JSON.parse(text) as ReturnType<typeof draftsWith> };
-  const named = parsed?.state.draftsByThreadKey.thread.attachments.length ?? 0;
-  images.restore(parsed);
+  const read = (saved: string | undefined): Draft | undefined => {
+    const parsed = saved === undefined ? null : { state: JSON.parse(saved) };
+    images.restore(parsed);
+    const thread = (parsed?.state as ReturnType<typeof stateOf> | undefined)?.draftsByThreadKey
+      .thread;
+    return thread && { prompt: thread.prompt, pictures: thread.attachments.map((a) => a.dataUrl) };
+  };
+  const draft = read(text);
   images.removeUnused();
   return {
-    /** How many pictures the saved drafts name. */
-    named,
-    /** The ones found for them. */
-    pictures: (parsed?.state.draftsByThreadKey.thread.attachments ?? []).map((a) => a.dataUrl),
-    save: (...pictures: ReadonlyArray<string>) => {
-      const extracted = images.extract(draftsWith(...pictures));
+    draft,
+    reread: () => read(storage[DRAFTS]),
+    save: (next: Draft) => {
+      const extracted = images.extract(stateOf(next));
       images.write(DRAFTS, JSON.stringify(extracted.state), extracted.images);
     },
   };
 }
 
-const savedWith = (...pictures: ReadonlyArray<string>) => {
+/** What storage holds once `draft` was saved, now or by a version that kept pictures in the text. */
+const savedAs = (draft: Draft) => {
   const { storage } = browserStorage();
-  openTab(storage).save(...pictures);
+  openTab(storage).save(draft);
   return { ...storage };
 };
-const olderSave = { [DRAFTS]: JSON.stringify(draftsWith(PICTURE)) };
+const olderSaveOf = (draft: Draft) => ({ [DRAFTS]: JSON.stringify(stateOf(draft)) });
+
+const old = { prompt: "old", pictures: [FIRST] };
 
 afterEach(() => vi.useRealTimers());
 
 describe("composer draft pictures", () => {
   it.each([
-    ["the first picture is added", {}, [PICTURE], [[], [PICTURE]]],
-    ["a picture is replaced", savedWith(PICTURE), [OTHER_PICTURE], [[PICTURE], [OTHER_PICTURE]]],
-    ["a picture is removed", savedWith(PICTURE), [], [[PICTURE], []]],
-    ["an older save is taken over", olderSave, [PICTURE], [[PICTURE]]],
-  ] as const)(
-    "stay whole for a tab that stops or reads at any point while %s",
-    (_name, before, next, complete) => {
-      const { storage, steps } = browserStorage(before);
-      openTab(storage).save(...next);
-      expect(steps.length).toBeGreaterThan(0);
-      for (const step of steps) {
-        const { named, pictures } = openTab(browserStorage(step).storage);
-        expect(pictures).toHaveLength(named);
-        expect(complete).toContainEqual(pictures);
+    { what: "a first picture", before: {}, pictures: [FIRST], fitsFull: false },
+    { what: "a replaced picture", before: savedAs(old), pictures: [OTHER], fitsFull: false },
+    { what: "a removed picture", before: savedAs(old), pictures: [], fitsFull: true },
+    { what: "text", before: savedAs(old), pictures: [FIRST], fitsFull: true },
+    {
+      what: "text over an older save",
+      before: olderSaveOf(old),
+      pictures: [FIRST],
+      fitsFull: true,
+    },
+    {
+      what: "one more picture over an older save",
+      before: olderSaveOf(old),
+      pictures: [FIRST, OTHER],
+      fitsFull: false,
+    },
+  ])(
+    "are whole for a tab that stops or reads at any point of saving $what",
+    ({ before, pictures, fitsFull }) => {
+      const next = { prompt: "new", pictures };
+      for (const quota of [Infinity, sizeOf(before) + 200]) {
+        const { storage, steps } = browserStorage(before, quota);
+        const tab = openTab(storage);
+        const fits = quota === Infinity || fitsFull;
+        if (fits) tab.save(next);
+        else expect(() => tab.save(next)).toThrow("QuotaExceededError");
+        for (const step of steps) {
+          expect([tab.draft, next]).toContainEqual(openTab(browserStorage(step).storage).draft);
+        }
+        expect(openTab(storage).draft).toEqual(fits ? next : tab.draft);
       }
-      expect(openTab(storage).pictures).toEqual(next);
     },
   );
 
   it("survive another tab that loads before the drafts name them, and go once they are old", () => {
     vi.useFakeTimers();
-    const { storage, steps } = browserStorage(savedWith());
-    openTab(storage).save(PICTURE);
+    const { storage, steps } = browserStorage();
+    openTab(storage).save(old);
     // Only the picture is saved so far. The other tab loads, then the save goes on.
     const other = browserStorage(steps[0]).storage;
-    expect(openTab(other).pictures).toEqual([]);
+    expect(openTab(other).draft).toBeUndefined();
     other.setItem(DRAFTS, storage[DRAFTS]!);
-    expect(openTab(other).pictures).toEqual([PICTURE]);
+    expect(openTab(other).draft).toEqual(old);
 
     const stopped = browserStorage(steps[0]).storage;
     vi.advanceTimersByTime(60 * 60 * 1000);
     openTab(stopped);
-    expect(Object.values(stopped)).not.toContain(PICTURE);
+    expect(Object.values(stopped)).not.toContain(FIRST);
   });
 
-  it("still move out of an older save that leaves no room for a second copy", () => {
-    const large = `data:image/png;base64,${"A".repeat(4_000)}`;
-    const { storage } = browserStorage({ [DRAFTS]: JSON.stringify(draftsWith(large)) }, 5_000);
-    openTab(storage).save(large);
-    expect(storage[DRAFTS]).not.toContain(large);
-    expect(openTab(storage).pictures).toEqual([large]);
-  });
-
-  it("leave storage as it was when the save does not fit at all", () => {
-    const before = savedWith(PICTURE);
-    const { storage } = browserStorage(before, 500);
+  it("stay for a tab that had just read the drafts naming them, unless their room is needed", () => {
+    vi.useFakeTimers();
+    const before = savedAs(old);
+    const { storage } = browserStorage(before);
     const tab = openTab(storage);
-    expect(() => tab.save(`data:image/png;base64,${"A".repeat(4_000)}`)).toThrow("Quota");
-    expect({ ...storage }).toEqual(before);
+    tab.save({ prompt: "new", pictures: [OTHER] });
+    expect(openTab(storage, before[DRAFTS]).draft).toEqual(old);
+    vi.advanceTimersByTime(5_000);
+    expect(Object.values(storage)).not.toContain(FIRST);
+    expect(openTab(storage).draft).toEqual({ prompt: "new", pictures: [OTHER] });
+
+    const full = browserStorage(before, sizeOf(before) + 200).storage;
+    const fullTab = openTab(full);
+    fullTab.save({ prompt: "removed", pictures: [] });
+    expect(Object.values(full)).toContain(FIRST);
+    fullTab.save({ prompt: "other", pictures: [OTHER] });
+    expect(openTab(full).draft).toEqual({ prompt: "other", pictures: [OTHER] });
+    expect(Object.values(full)).not.toContain(FIRST);
+  });
+
+  it("stay when another tab names them again", () => {
+    vi.useFakeTimers();
+    const before = savedAs(old);
+    const { storage } = browserStorage(before);
+    const tab = openTab(storage);
+    tab.save({ prompt: "removed", pictures: [] });
+    storage.setItem(DRAFTS, before[DRAFTS]!);
+    vi.advanceTimersByTime(5_000);
+    expect(tab.reread()).toEqual(old);
+    tab.save({ prompt: "typed", pictures: [FIRST] });
+    expect(openTab(storage).draft).toEqual({ prompt: "typed", pictures: [FIRST] });
+  });
+
+  it("stay inside an older save while storage is full, and move out once there is room", () => {
+    const before = olderSaveOf(old);
+    const { storage } = browserStorage(before, sizeOf(before) + 200);
+    openTab(storage).save({ prompt: "typed", pictures: [FIRST] });
+    expect(storage[DRAFTS]).toContain(FIRST);
+
+    const roomy = browserStorage({ ...storage }).storage;
+    openTab(roomy).save({ prompt: "typed more", pictures: [FIRST] });
+    expect(roomy[DRAFTS]).not.toContain(FIRST);
+    expect(openTab(roomy).draft).toEqual({ prompt: "typed more", pictures: [FIRST] });
   });
 });

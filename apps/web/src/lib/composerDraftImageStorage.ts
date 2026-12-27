@@ -4,6 +4,8 @@ import { randomUUID } from "./utils";
 const IMAGE_KEY_PREFIX = "t3code:composer-draft-image:v1:";
 // A picture is saved before the draft that names it, so another tab can find it unnamed.
 const UNUSED_MIN_AGE_MS = 60 * 60 * 1000;
+// Another tab may have just read drafts that still name a replaced picture.
+const RETIRED_FOR_MS = 5_000;
 
 interface DraftWithImages {
   readonly attachments: ReadonlyArray<{ readonly dataUrl: string }>;
@@ -17,11 +19,14 @@ type Change = readonly [key: string, previous: string | null, next: string | nul
 /**
  * Keeps each draft picture in a storage entry of its own that is written once, so that saving
  * text does not write every picture again. The saved drafts hold the entry's key as `dataUrl`;
- * drafts saved by older versions hold the picture itself there.
+ * drafts saved by older versions hold the picture itself there, and keep it while storage has no
+ * room for a second copy. Wherever a save stops, the drafts in storage name no missing picture.
  */
 export function createComposerDraftImageStorage(storage: StateStorage) {
   /** The pictures named by the drafts text last read from or written to storage. */
   let saved: ImagesByKey = new Map();
+  /** Entries this tab's saves stopped naming that are still there. */
+  const retired = new Set<string>();
 
   const put = (key: string, value: string | null) => {
     if (value === null) storage.removeItem(key);
@@ -39,6 +44,15 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
     } catch (cause) {
       for (const [key, previous] of changes.slice(0, applied).reverse()) put(key, previous);
       throw cause;
+    }
+  };
+
+  const removeRetired = (name: string, keys: ReadonlyArray<string>) => {
+    const text = storage.getItem(name);
+    for (const key of keys) {
+      if (!retired.delete(key)) continue;
+      // Another tab can have named it again.
+      if (typeof text !== "string" || !text.includes(key)) storage.removeItem(key);
     }
   };
 
@@ -85,25 +99,43 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
       );
       return { state: { ...state, draftsByThreadKey }, images };
     },
-    /** Saves the drafts text and the pictures it names, or throws and leaves storage as it was. */
+    /** Saves the drafts text and the pictures it names, or throws and leaves the last save whole. */
     write: (name: string, text: string, images: ImagesByKey): void => {
       const previousText = storage.getItem(name);
-      const drafts: Change = [name, typeof previousText === "string" ? previousText : null, text];
-      const added = [...images].flatMap(([key, dataUrl]): Change[] =>
-        saved.has(key) ? [] : [[key, null, dataUrl]],
-      );
-      const dropped = [...saved].flatMap(([key, dataUrl]): Change[] =>
-        images.has(key) ? [] : [[key, dataUrl, null]],
-      );
+      const previous = typeof previousText === "string" ? previousText : null;
+      const save = (drafts: string, named: ImagesByKey) => {
+        const added = [...named].flatMap(([key, dataUrl]): Change[] =>
+          saved.has(key) ? [] : [[key, null, dataUrl]],
+        );
+        apply([...added, [name, previous, drafts]]);
+        const unnamed = [...saved.keys()].filter((key) => !named.has(key));
+        saved = named;
+        if (unnamed.length === 0) return;
+        for (const key of unnamed) retired.add(key);
+        setTimeout(() => {
+          try {
+            removeRetired(name, unnamed);
+          } catch {
+            // They only take space; a later load removes them.
+          }
+        }, RETIRED_FOR_MS);
+      };
       try {
-        // A tab that stops or reads between two writes then finds every picture the drafts name.
-        apply([...added, drafts, ...dropped]);
+        save(text, images);
       } catch {
-        // No room for both copies, so what shrinks goes first: moving pictures out of an old,
-        // nearly full value must fit.
-        apply([...dropped, drafts, ...added]);
+        // No room for a second copy. A picture inside the last save stays inside, so that a single
+        // write replaces it with itself.
+        removeRetired(name, [...retired]);
+        const named = new Map(images);
+        let drafts = text;
+        for (const [key, dataUrl] of images) {
+          const inside = JSON.stringify(dataUrl);
+          if (saved.has(key) || !previous?.includes(inside)) continue;
+          named.delete(key);
+          drafts = drafts.replaceAll(JSON.stringify(key), () => inside);
+        }
+        save(drafts, named);
       }
-      saved = images;
     },
     /** Drops entries the drafts just read do not name, such as those an older version left behind. */
     removeUnused: (): void => {
@@ -115,8 +147,9 @@ export function createComposerDraftImageStorage(storage: StateStorage) {
       }
     },
     clear: (): void => {
-      for (const key of saved.keys()) storage.removeItem(key);
+      for (const key of [...saved.keys(), ...retired]) storage.removeItem(key);
       saved = new Map();
+      retired.clear();
     },
   };
 }
