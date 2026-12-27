@@ -243,6 +243,7 @@ const pinnedFields = (pin: ManagedProviderInstance): ReadonlyArray<PinnedConfigF
 interface DriverRule {
   readonly pin: ManagedProviderInstance | undefined;
   readonly config: ReadonlyArray<string>;
+  readonly overrides?: ReadonlySet<string>;
   readonly fill: ReadonlyArray<PinnedConfigField>;
   readonly environment: "all" | "locked" | "fill";
 }
@@ -276,14 +277,10 @@ const overlayInstance = (
     rule.environment === "all" ? pinnedEnvironment : [];
   if (rule.environment !== "all") {
     const seen = new Set<string>();
-    // A user's override would replace launch arguments the administrator locked.
-    const overrides = rule.config.includes("launchArgs")
-      ? new Set(LAUNCH_OVERRIDE_VARIABLES.map(variableKey))
-      : new Set<string>();
     // The last entry for a name wins at launch, so a lock replaces every entry with that name.
     for (const variable of instance.environment ?? []) {
       const key = variableKey(variable.name);
-      if (overrides.has(key)) continue;
+      if (rule.overrides?.has(key)) continue;
       const pinned = rule.environment === "locked" ? pinnedByName.get(key) : undefined;
       if (pinned === undefined) environment.push(variable);
       else if (!seen.has(key)) environment.push(pinned);
@@ -363,11 +360,17 @@ export function makeManagedProviders(
       const home = HOME_VARIABLES.get(driver);
       const homeLocked =
         home !== undefined &&
-        (pin.environment ?? []).some(
-          (variable) => variableKey(variable.name) === variableKey(home.variable),
-        );
+        (driver === "claudeAgent" ||
+          (pin.environment ?? []).some(
+            (variable) => variableKey(variable.name) === variableKey(home.variable),
+          ));
+      const overrides = new Set<string>();
+      if (pin.locked && pin.launchArgs !== undefined)
+        for (const name of LAUNCH_OVERRIDE_VARIABLES) overrides.add(variableKey(name));
+      if (pin.locked && driver === "claudeAgent") overrides.add(variableKey("CLAUDE_CONFIG_DIR"));
       rules.set(driver, {
         pin,
+        overrides,
         config: pin.locked
           ? [...pinnedFields(pin), ...bypasses, ...(homeLocked ? home.fields : [])]
           : [],
@@ -494,8 +497,8 @@ export function makeManagedProviders(
       }
     }
     // The client never saw a launch override the lock hides, so keep the stored one.
-    if (rule.config.includes("launchArgs")) {
-      const overrides = new Set(LAUNCH_OVERRIDE_VARIABLES.map(variableKey));
+    const { overrides } = rule;
+    if (overrides?.size) {
       environment = [
         ...environment.filter((variable) => !overrides.has(variableKey(variable.name))),
         ...(stored?.environment ?? []).filter((variable) =>

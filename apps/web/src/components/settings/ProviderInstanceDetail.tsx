@@ -262,22 +262,22 @@ export function ProviderInstanceDetail({
   const { advisory, isReinstall, isUpdating, progress, problem, restartNotice, run } = version;
   const canRunUpdate = run !== null && onRunUpdate !== undefined;
   const strongAdvisory = view.hasCompatibilityWarning || isReinstall;
+  const { managedPolicy, isRegistered } = useProviderAvailability(environmentId);
+  const instanceLocks = managedInstanceLocks(managedPolicy, instance.driver, m);
+  const missing = missingProviderProgram(provider, instance.config, m, instanceLocks);
   // The account rows below offer the install or the sign-in.
   const fixedByAccountRow =
     !readOnly &&
     provider !== undefined &&
     (provider.installed
       ? provider.auth.status === "unauthenticated" && canManageProviderAccount(provider)
-      : provider.setup?.canInstall === true);
+      : provider.setup?.canInstall === true && !missing?.managed);
   const showsProblem =
     (tone === "warning" || tone === "danger") && !fixedByAccountRow && !isReinstall && !progress;
-  const missing = showsProblem ? missingProviderProgram(provider, instance.config, m) : null;
   const problemDetail = missing?.detail ?? summary.detail;
   const urlAuthAction = provider?.auth.action;
   const email = provider?.auth.email?.trim();
 
-  const { managedPolicy, isRegistered } = useProviderAvailability(environmentId);
-  const instanceLocks = managedInstanceLocks(managedPolicy, instance.driver, m);
   const enableDenial = managedProviderEnableDenial(managedPolicy, instance.driver);
   const removalDenial =
     managedPolicy !== undefined &&
@@ -518,7 +518,7 @@ export function ProviderInstanceDetail({
                 ) : null}
               </AlertDescription>
             ) : null}
-            {missing && !readOnly ? (
+            {missing && !missing.managed && !readOnly ? (
               <AlertAction>
                 <Button
                   size="xs"
@@ -588,7 +588,7 @@ export function ProviderInstanceDetail({
         hideTitle
         className="has-[>[data-slot=settings-group]:empty]:hidden"
       >
-        {accountRows}
+        {missing?.managed && showsProblem ? null : accountRows}
         {driverOption ? (
           <div {...inertWhenReadOnly} className={cn("empty:hidden", inertWhenReadOnly.className)}>
             <ProviderSettingsForm

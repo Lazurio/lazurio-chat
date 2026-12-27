@@ -8053,6 +8053,7 @@
   "589d377cc1945adc": ["Den Anbieter ", ["provider"], " auf die Standardwerte zurücksetzen?"],
   "5331d5657b1f0a31": "Seine gespeicherten Einstellungen, einschließlich eines benutzerdefinierten Befehls, werden entfernt. Er wird außerdem ausgeschaltet.",
   "434e8eab2cae6cc0": [["command"], " kann nicht gestartet werden"],
+  "b79c7fd0c83f0f3d": [["organization"], " verwaltet diesen Befehl. Bitten Sie die Administration dieser Organisation, das Programm zu installieren."],
   "19f8f13ec6f2eb91": ["Installiere ", ["provider"], " oder gib den vollständigen Pfad ein."],
   "6fb46dcb3fdcdc6b": ["Ändere den Befehl oder leere das Feld, um ", ["command"], " zu verwenden."],
   "9b48dee535176302": ["Das ausgewählte Projekt hat keinen Checkout auf ", ["environment"], "."],

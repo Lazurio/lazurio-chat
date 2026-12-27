@@ -254,6 +254,41 @@ describe("updates a managed policy turns off", () => {
     return () => [...container.querySelectorAll("button")].map((element) => element.textContent);
   }
 
+  it.each(["codex", "claudeAgent", "antigravity", "managed-codex"])(
+    "offers only sign-out for a signed-in locked CLI (%s)",
+    async (kind) => {
+      resetSetup();
+      const driver = ProviderDriverKind.make(kind === "managed-codex" ? "codex" : kind);
+      setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+      setup.installation = outdated(driver);
+      const labels = await mount(
+        kind === "managed-codex"
+          ? codex("authenticated")
+          : section({
+              provider: {
+                ...provider,
+                driver,
+                status: "ready",
+                auth: { status: "authenticated", canLogout: true },
+              },
+            }),
+      );
+      expect(labels()).toContain("Manage");
+      await setPolicy({
+        organization: "Example",
+        lockedSettings: [],
+        limits: { providers: { lockedInstanceFields: { [driver]: ["config.binaryPath"] } } },
+      });
+      if (kind === "antigravity") expect(labels()).toContain("Manage");
+      else {
+        expect(labels()).not.toContain("Manage");
+        expect(labels()).toContain("Sign out");
+      }
+      await setPolicy();
+      expect(labels()).toContain("Manage");
+    },
+  );
+
   it("installs only a missing Antigravity", async () => {
     resetSetup();
     setup.installation = outdated("antigravity");

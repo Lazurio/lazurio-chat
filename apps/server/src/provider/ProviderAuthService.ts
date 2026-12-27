@@ -1,3 +1,4 @@
+import { requiresProviderSignOut } from "@t3tools/contracts/managedPolicy";
 import type { ProviderSessionId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
@@ -17,6 +18,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import type { ProviderAuthController } from "@t3tools/provider-core/server/auth";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
@@ -76,6 +78,7 @@ export class ProviderAuthService extends Context.Service<
 export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(function* (
   release: ProviderSessionManager.ProviderSessionManagerV2Shape["release"],
 ) {
+  const policy = (yield* ServerSettingsService).managedPolicy;
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const credentialChanges = yield* Semaphore.make(1);
@@ -270,7 +273,30 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
         Effect.gen(function* () {
           const { auth, snapshot } = yield* getAuthInstance(input.instanceId, "start");
           yield* checkSharedBinding(input.instanceId, "start", auth);
-          const before = yield* snapshot.getSnapshot;
+          let before = yield* snapshot.getSnapshot;
+          const managed = requiresProviderSignOut(policy, before.driver);
+          // Another instance may have signed in since this one last checked the shared home.
+          if (
+            managed &&
+            before.auth.status === "unauthenticated" &&
+            auth.credentialBinding &&
+            !(yield* auth.isChangingCredentials ?? Effect.succeed(false))
+          )
+            before = yield* snapshot.refresh;
+          if (managed && before.auth.status === "authenticated") {
+            const current = yield* auth.subscribe(ownerSessionId).pipe(Stream.runHead);
+            if (
+              current._tag === "Some" &&
+              current.value.flowId &&
+              ["starting", "waiting", "verifying"].includes(current.value.phase)
+            )
+              return current.value;
+            return yield* new ProviderSetupError({
+              instanceId: input.instanceId,
+              operation: "start",
+              detail: "Sign out before signing in with another account.",
+            });
+          }
           const state = yield* auth.start(
             ownerSessionId,
             stopSessions(input.instanceId, auth.credentialBinding),

@@ -1,3 +1,4 @@
+import { requiresProviderSignOut } from "@t3tools/contracts/managedPolicy";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
@@ -247,7 +248,8 @@ function ManagedCodexSetup({
   const [autoStartHandled, setAutoStartHandled] = useState(false);
   const installed = installation?.installedVersion != null;
   const authenticated = provider?.auth.status === "authenticated";
-  const updatesOff = managedUpdatesDenial(useManagedPolicy(environmentId)) !== undefined;
+  const policy = useManagedPolicy(environmentId);
+  const updatesOff = managedUpdatesDenial(policy) !== undefined;
   const updateAvailable = !updatesOff && managedCodexUpdateAvailable(installation);
   // The page's header offers this update when it can run it.
   const offersUpdate =
@@ -871,7 +873,11 @@ function ManagedCodexSetup({
                   </Button>
                 ) : null}
                 <ProviderAccountMenu
-                  switchLabel={enabled ? gt`Switch account` : null}
+                  switchLabel={
+                    enabled && provider && !requiresProviderSignOut(policy, provider.driver)
+                      ? gt`Switch account`
+                      : null
+                  }
                   pending={pending === "signOut"}
                   disabled={unavailable || busy}
                   signOutDisabled={readOnly === true || busy}
