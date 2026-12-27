@@ -3127,6 +3127,38 @@ describe("UsageService", () => {
       }),
   );
 
+  it.effect.each(["changes", "snapshot"] as const)(
+    "falls back to the previous changes when the current %s is damaged",
+    (damaged) =>
+      Effect.gen(function* () {
+        const { cachePath, readOnce, transcript, growing, second } = yield* makeSaved;
+        yield* Effect.promise(() =>
+          NodeFSP.writeFile(second, claudeLine(2, 7, "claude-fable-5", "session-2")),
+        );
+        assert.strictEqual(yield* readOnce(), 107);
+        const third = NodePath.join(NodePath.dirname(second), "sessions-3.jsonl");
+        yield* Effect.promise(async () => {
+          await NodeFSP.rm(second);
+          if (damaged === "changes") {
+            await NodeFSP.appendFile(growing, claudeLine(3, 11, "claude-fable-5", "session-1b"));
+            return;
+          }
+          // Rewrites the snapshot, which leaves the changes to the previous one.
+          await NodeFSP.rm(transcript);
+          await NodeFSP.writeFile(third, claudeLine(3, 11, "claude-fable-5", "session-3"));
+        });
+        assert.strictEqual(yield* readOnce(), 118);
+        yield* Effect.promise(async () => {
+          const filePath = damaged === "changes" ? `${cachePath}.changes` : cachePath;
+          assert.isTrue(NodeFS.existsSync(filePath));
+          await NodeFSP.truncate(filePath, 20);
+        });
+        // Only the deleted transcripts depend on the saved files.
+        assert.strictEqual(yield* readOnce(), 118);
+        assert.strictEqual(yield* readOnce(), 118);
+      }),
+  );
+
   it.effect("never writes over a saved history that it could not read", () =>
     Effect.gen(function* () {
       const { cachePath, real, start, readOnce, transcript, growing, second } = yield* makeSaved;
