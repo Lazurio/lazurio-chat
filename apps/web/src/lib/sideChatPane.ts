@@ -4,6 +4,7 @@ import {
   type SideThreadOpenIntent,
 } from "@t3tools/client-runtime/side-thread";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { SideThreadOpenTarget } from "@t3tools/contracts/settings";
 
@@ -32,6 +33,8 @@ export interface SideChatParentPanel {
   readonly hostRef: ScopedThreadRef;
   readonly openToolDiff: (target: ToolCallDiffTarget) => void;
   readonly runShellCommand: (command: string) => void;
+  /** Lazurio: stands in for the project of a thread whose project the server does not list. */
+  readonly project?: EnvironmentProject;
 }
 
 /**

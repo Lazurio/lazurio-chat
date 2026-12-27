@@ -1265,6 +1265,8 @@ export const ServerConfig = Schema.Struct({
   lazurioManagedFolder: Schema.optionalKey(TrimmedNonEmptyString),
   /** The Coordinator's permanent thread. Its project is not listed. Absent without a Coordinator. */
   lazurioCoordinatorThreadId: Schema.optionalKey(ThreadId),
+  /** The folder that thread works in, for its composer's files and commands. */
+  lazurioCoordinatorFolder: Schema.optionalKey(TrimmedNonEmptyString),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after
    * it. A client that reconnects reads it to say why the host stopped

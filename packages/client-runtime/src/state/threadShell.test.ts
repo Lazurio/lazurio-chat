@@ -20,6 +20,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { PrimaryConnectionTarget } from "../connection/model.ts";
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 import type { EnvironmentShellState } from "./shell.ts";
+import { threadKey } from "./entities.ts";
 import { v2Now, v2ShellSnapshot, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
 import { presentThreadShell } from "./models.ts";
 import { applyShellStreamEvent } from "./shellReducer.ts";
@@ -56,6 +57,9 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
   const threadFamilyAtom = (familyEnvironmentId: EnvironmentId, threadId: ThreadId) =>
     familyAtom(JSON.stringify([familyEnvironmentId, threadId]));
   const threadGroupsEnabledAtom = Atom.family((_environmentId: EnvironmentId) => Atom.make(true));
+  const windowThreadIdAtom = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make<ThreadId | undefined>(undefined),
+  );
   const catalogValueAtom = Atom.make({
     isReady: true,
     entries: new Map(
@@ -82,6 +86,7 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
     shellStateAtom,
     threadFamilyAtom,
     threadGroupsEnabledAtom,
+    windowThreadIdAtom,
     threads: createEnvironmentThreadShellAtoms({
       catalogValueAtom,
       snapshotAtom,
@@ -89,12 +94,43 @@ function makeHarness(environmentIds: ReadonlyArray<EnvironmentId> = [environment
       shellStateAtom,
       threadFamilyAtom,
       hiddenThreadTagsAtom: () => Atom.make(null),
+      windowThreadIdAtom,
       threadGroupsEnabledAtom,
     }),
   };
 }
 
 describe("v2 thread shell lists", () => {
+  it("lists no thread that its own environment keeps in a window", () => {
+    const { registry, threads, windowThreadIdAtom } = makeHarness([
+      environmentId,
+      remoteEnvironmentId,
+    ]);
+    const lists = [
+      threads.quietThreadShellsAtom,
+      threads.visibleThreadShellsAtom,
+      threads.navigationThreadShellsAtom,
+    ];
+    const environments = () =>
+      lists.map((list) => registry.get(list).map((thread) => thread.environmentId));
+    const both = [environmentId, remoteEnvironmentId];
+    expect(environments()).toEqual([both, both, both]);
+
+    // Both have a thread of this ID, and only one of them says it has a window.
+    registry.set(windowThreadIdAtom(environmentId), v2ThreadShell.id);
+    const there = [remoteEnvironmentId];
+    expect(environments()).toEqual([there, there, there]);
+    const hidden = { environmentId, threadId: v2ThreadShell.id };
+    expect(registry.get(threads.hiddenThreadKeysAtom)).toEqual(new Set([threadKey(hidden)]));
+    // The window still reads it.
+    expect(registry.get(threads.threadShellAtom(hidden))?.id).toBe(v2ThreadShell.id);
+    // Off-shell threads keep opening, as nothing is hidden by a tag.
+    expect(registry.get(threads.anyEnvironmentHidingAtom)).toBe(false);
+
+    registry.set(windowThreadIdAtom(environmentId), undefined);
+    expect(environments()).toEqual([both, both, both]);
+  });
+
   it("reads a machine's threads as ungrouped while its Thread groups setting is off", () => {
     const { registry, threads, snapshotAtom, threadGroupsEnabledAtom } = makeHarness([
       environmentId,

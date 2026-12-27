@@ -1389,7 +1389,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadEnvironmentId !== undefined && activeThreadProjectId !== undefined
       ? scopeProjectRef(activeThreadEnvironmentId, activeThreadProjectId)
       : null;
-  const activeProject = useProject(activeProjectRef);
+  const activeProject = useProject(activeProjectRef) ?? parentPanel?.project ?? null;
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
   const missingPath = missingWorkspacePath(serverRuntime?.lastError);

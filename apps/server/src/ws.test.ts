@@ -1709,6 +1709,7 @@ it.effect("tells the client the Coordinator's thread only while the Coordinator 
     assert.deepEqual(yield* read({ ...managed, coordinator: "/coordinator" }), {
       lazurioManagedFolder: "/lazurio",
       lazurioCoordinatorThreadId: "lazurio-coordinator",
+      lazurioCoordinatorFolder: "/coordinator",
     });
   }).pipe(Effect.scoped, Effect.provide(Layer.fresh(layerConfigSources))),
 );

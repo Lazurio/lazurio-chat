@@ -517,6 +517,8 @@ export function createEnvironmentThreadShellAtoms(input: {
   readonly hiddenThreadTagsAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<ReadonlyArray<string> | null>;
+  /** Lazurio: the thread the environment keeps in a window of its own, so no display list shows it. */
+  readonly windowThreadIdAtom?: (environmentId: EnvironmentId) => Atom.Atom<ThreadId | undefined>;
   /** The environment's Thread groups setting. While off, its threads read as having no group. */
   readonly threadGroupsEnabledAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
 }) {
@@ -1158,19 +1160,30 @@ export function createEnvironmentThreadShellAtoms(input: {
       (environmentId) => ({
         environmentId,
         hiddenTags: get(input.hiddenThreadTagsAtom(environmentId)),
+        windowThreadId: input.windowThreadIdAtom && get(input.windowThreadIdAtom(environmentId)),
       }),
     );
+    const windowThreads = environments.flatMap(({ environmentId, windowThreadId: threadId }) =>
+      threadId === undefined ? [] : [threadKey({ environmentId, threadId })],
+    );
     // Read shells only while some environment hides tags, so streaming ticks cost nothing otherwise.
-    if (!environments.some((environment) => environment.hiddenTags !== null)) {
+    const hiding = environments.some((environment) => environment.hiddenTags !== null);
+    if (!hiding && windowThreads.length === 0) {
       previousHiddenThreadKeys = NO_HIDDEN_THREADS;
       return NO_HIDDEN_THREADS;
     }
-    const next = hiddenThreadKeys(
-      environments.map((environment) => ({
-        ...environment,
-        threads: get(environmentThreadsAtom(environment.environmentId)),
-      })),
-    );
+    // A window's thread hides alone: its subagents still open as pages, and no list has them.
+    const next = new Set([
+      ...windowThreads,
+      ...(hiding
+        ? hiddenThreadKeys(
+            environments.map((environment) => ({
+              ...environment,
+              threads: get(environmentThreadsAtom(environment.environmentId)),
+            })),
+          )
+        : NO_HIDDEN_THREADS),
+    ]);
     if (
       next.size === previousHiddenThreadKeys.size &&
       [...next].every((key) => previousHiddenThreadKeys.has(key))

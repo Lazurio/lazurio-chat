@@ -4,10 +4,10 @@ import { observeResize } from "~/lib/observeResize";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 /** The size of a figure and its usual distance from the edges, as the shell draws Buddy. */
-const FIGURE = 58;
-const EDGE = 22;
+export const FIGURE = 58;
+export const EDGE = 22;
 /** Room for two figures side by side, so a second one can stand left of the first. */
-const PAIR = 2 * FIGURE + 10;
+export const PAIR = 2 * FIGURE + 10;
 const GAP = 8;
 
 type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;

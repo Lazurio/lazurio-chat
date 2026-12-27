@@ -2489,7 +2489,10 @@ export const layerServerConfigWsRpc = (options: {
           ...(lazurioFolders ? { lazurioManagedFolder: lazurioFolders.root } : {}),
           ...(lazurioFolders?.coordinator === undefined
             ? {}
-            : { lazurioCoordinatorThreadId: COORDINATOR_THREAD_ID }),
+            : {
+                lazurioCoordinatorThreadId: COORDINATOR_THREAD_ID,
+                lazurioCoordinatorFolder: lazurioFolders.coordinator,
+              }),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };

@@ -4,6 +4,7 @@ import { useLocale } from "gt-react";
 import { createElement, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import { useCoordinator } from "./coordinator";
 import { figurePlaceAtom, followChat, followSheets } from "./figurePlace";
 import { SHELL_COLORS, useShellPhoneLayout } from "./shellPanel";
 
@@ -16,10 +17,12 @@ import { SHELL_COLORS, useShellPhoneLayout } from "./shellPanel";
  */
 export function Buddy() {
   const place = useAtomValue(figurePlaceAtom);
+  // On a phone, and over the whole page, the figure would lie on the Coordinator's message field.
+  const { covers } = useCoordinator();
   return createElement("lazurio-buddy", {
     ...useShellPhoneLayout(),
     lang: useLocale(),
-    hidden: place === null,
+    hidden: place === null || covers,
     // The figure's own keys. Chat then leaves the focus on it when his window closes.
     "aria-keyshortcuts": "ArrowUp ArrowDown ArrowLeft ArrowRight Home",
     // Without an open chat only the phone's bottom navigation is in the way.

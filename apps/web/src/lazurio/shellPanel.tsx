@@ -29,6 +29,13 @@ import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
 import { closeBuddyWindow } from "./buddyWindow";
+import {
+  closeCoordinator,
+  openCoordinator,
+  useCoordinator,
+  useCoordinatorSign,
+} from "./coordinator";
+import { CoordinatorIcon } from "./CoordinatorFigure";
 import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
 import { ENVIRONMENT_SETTINGS } from "./settings";
 import { closeShellMore } from "./shellMore";
@@ -131,13 +138,26 @@ function useShellPhone() {
   return { shown, more: shown && more };
 }
 
-/** Attributes for the app layout, whose classes make room for the navigation and hide the chat under More. */
+/** Attributes for the app layout, whose classes make room for the navigation and hide the chat under More and the Coordinator. */
 export function useShellPhoneLayout() {
   const { shown, more } = useShellPhone();
+  const { phone, covers } = useCoordinator();
   const keyboardOpen = useSoftwareKeyboardOpen();
   return {
     "data-shell-navigation": shown && !keyboardOpen ? "" : undefined,
-    "data-shell-more": more ? "" : undefined,
+    "data-shell-more": more || (phone && covers) ? "" : undefined,
+  };
+}
+
+/** Leads to the chat, whatever covers it. */
+export function useGoHome() {
+  const router = useRouter();
+  const navigateToMainApp = useNavigateToMainApp();
+  const utilityPage = useLocation({ select: ({ pathname }) => isSidebarUtilityPage(pathname) });
+  return () => {
+    closeCoordinator();
+    if (utilityPage) void navigateToMainApp();
+    else closeShellMore(router);
   };
 }
 
@@ -146,25 +166,38 @@ function useDestinations() {
   const router = useRouter();
   const panel = use(ShellPanel);
   const { more } = useShellPhone();
-  const navigateToMainApp = useNavigateToMainApp();
+  const goHome = useGoHome();
+  const coordinator = useCoordinator();
+  const coordinatorLabel = useCoordinatorSign().label;
   const utilityPage = useLocation({ select: ({ pathname }) => isSidebarUtilityPage(pathname) });
   // The tools under More lead to the screens.
   const screenPage = useLocation({ select: ({ pathname }) => screenAt(pathname) !== undefined });
   return [
     {
+      id: "home",
       label: gt`Home`,
       Icon: HouseIcon,
-      current: !more && !utilityPage,
-      open: () => {
-        if (utilityPage) void navigateToMainApp();
-        else closeShellMore(router);
-      },
+      current: !more && !utilityPage && !coordinator.open,
+      open: goHome,
     },
+    ...(coordinator.ref
+      ? [
+          {
+            id: "coordinator",
+            label: coordinatorLabel,
+            Icon: CoordinatorIcon,
+            current: coordinator.open,
+            open: () => openCoordinator({ focus: false }),
+          },
+        ]
+      : []),
     {
+      id: "more",
       label: gt`More`,
       Icon: LayoutGridIcon,
-      current: more || screenPage,
+      current: (more || screenPage) && !coordinator.open,
       open: () => {
+        closeCoordinator();
         if (more || panel === null) return;
         // An entry of its own, so Back closes it and returning from an app finds it again.
         void router.navigate({
@@ -190,9 +223,9 @@ function DrawerDestinations() {
   const { setOpenMobile } = useSidebarMobile();
   return (
     <div className="mb-2 flex flex-col border-b border-sidebar-border pb-2">
-      {useDestinations().map(({ label, Icon, current, open }) => (
+      {useDestinations().map(({ id, label, Icon, current, open }) => (
         <SidebarMenuButton
-          key={label}
+          key={id}
           size="lg"
           type="button"
           aria-current={current ? "page" : undefined}
@@ -312,9 +345,9 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
           aria-label={gt`Bottom navigation`}
           className="fixed inset-x-0 bottom-0 z-20 flex h-(--shell-navigation-height) justify-center gap-4 bg-background pt-1 pb-safe"
         >
-          {destinations.map(({ label, Icon, current, open }) => (
+          {destinations.map(({ id, label, Icon, current, open }) => (
             <Button
-              key={label}
+              key={id}
               size="xl-pill"
               variant={current ? "secondary" : "ghost"}
               className="w-16"

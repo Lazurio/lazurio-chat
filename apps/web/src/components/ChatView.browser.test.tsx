@@ -47,7 +47,7 @@ import "~/components/ChatView";
 import { deriveTimelineWorking } from "~/components/ChatView.logic";
 import { environmentCatalog } from "~/connection/catalog";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { appAtomRegistry, AppAtomRegistryProvider } from "~/rpc/atomRegistry";
 import { environmentThreadDetails } from "~/state/threads";
 import {
   composerFileNeedsReattach,
@@ -61,6 +61,13 @@ import {
   readVoiceRecording,
   saveVoiceRecording,
 } from "~/lib/voiceRecordingStore";
+import { startWorkspaceFocus } from "~/lib/workspaceFocus";
+import { AppSidebarLayout } from "~/components/AppSidebarLayout";
+import { SidebarInset } from "~/components/ui/sidebar";
+import { Buddy, FigureLayer } from "~/lazurio/Buddy";
+import { Coordinator } from "~/lazurio/Coordinator";
+import { closeCoordinator } from "~/lazurio/coordinator";
+import { ShellPanelHost } from "~/lazurio/ShellPanelHost";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import {
@@ -80,13 +87,15 @@ import {
   installFakeEnvironment,
   pushThreadEvent,
   rejectPendingCommand,
+  setThreads,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
-import { defineBuddy } from "../../test/fakeShell";
+import { defineBuddy, subscribePanel } from "../../test/fakeShell";
 import { openApp } from "../../test/openApp";
 import { trackPendingWorkspaceDefault } from "~/lib/draftWorkspaceDefaults";
-import { act, stubGlobal } from "../../test/render";
+import { act, render, stubGlobal } from "../../test/render";
 
 const PNG = Uint8Array.from(
   atob(
@@ -1798,7 +1807,8 @@ it("opening the sidebar sheet with its shortcut closes the composer model picker
   await expect.element(search).not.toBeInTheDocument();
 });
 
-// Lazurio: the shell's Buddy over the real chat. Last in this file, as the styles stay with it.
+// Lazurio: the shell's Buddy over the real chat. Last in this file, as the styles stay with it,
+// together with the Coordinator below.
 const figure = page.getByRole("button", { name: "Buddy", exact: true });
 const composer = page.getByTestId("composer-editor");
 const part = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
@@ -1987,4 +1997,372 @@ it.each([
   }
   await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
   await settles(() => expect(at(...inside)?.closest('[data-slot^="command-dialog"]')).toBeTruthy());
+});
+
+// Lazurio: the Coordinator's figure and the window with his thread.
+const COORDINATOR_ID = ThreadId.make("lazurio-coordinator");
+const LATER = DateTime.makeUnsafe("2026-07-01T00:00:00.000Z");
+const NAMED = {
+  lazurioCoordinatorThreadId: COORDINATOR_ID,
+  lazurioCoordinatorFolder: "/workspace/coordinator",
+};
+
+/** The Coordinator's thread. The server lists it without its project. */
+const coordinator = (shell: FakeThread["shell"] = {}): FakeThread => ({
+  ...threadWithHistory(COORDINATOR_ID, 12),
+  title: "Coordinator",
+  shell: { projectId: ProjectId.make("project-coordinator"), ...shell },
+});
+
+const coordinatorFigure = page.getByRole("button", { name: /^Coordinator/ });
+const coordinatorWindow = page.getByRole("dialog", { name: "Coordinator" });
+const buddyWindow = page.getByRole("dialog", { name: "Buddy" });
+const editorIn = (root: ParentNode) =>
+  root.querySelector<HTMLElement>('[data-testid="composer-editor"]');
+const own = () => editorIn(coordinatorWindow.element());
+const chat = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-testid="composer-editor"]')].find(
+    (editor) => !editor.closest("[data-side-chat-pane]"),
+  )!;
+const box = (element: Element) => element.getBoundingClientRect();
+const focused = (element: () => Element | null) =>
+  settles(() => expect(document.activeElement).toBe(element()));
+
+/** A page of the size, which leaves no window, place, size or draft of the Coordinator behind. */
+async function openPage(size: readonly [number, number]): Promise<AsyncDisposable> {
+  const before = [window.innerWidth, window.innerHeight] as const;
+  await page.viewport(...size);
+  return {
+    [Symbol.asyncDispose]: async () => {
+      closeCoordinator();
+      useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+      localStorage.removeItem("lazurio:coordinator-large");
+      localStorage.removeItem("lazurio:coordinator-place");
+      await page.viewport(...before);
+    },
+  };
+}
+
+async function openChat(
+  name: string,
+  {
+    size = [1280, 800],
+    serverConfig = NAMED,
+    shell,
+  }: {
+    readonly size?: readonly [number, number];
+    readonly serverConfig?: Partial<typeof NAMED>;
+    readonly shell?: FakeThread["shell"];
+  } = {},
+) {
+  await import("~/index.css");
+  defineBuddy();
+  await using stack = new AsyncDisposableStack();
+  stack.use(await openPage(size));
+  const thread = threadWithHistory(name, 2);
+  stack.use(
+    installFakeEnvironment([thread, coordinator(shell)], { acceptCommands: true, serverConfig }),
+  );
+  const { router } = stack.use(await openApp(`/${ENVIRONMENT_ID}/${thread.id}`));
+  stack.defer(startWorkspaceFocus(router));
+  await settles(() => expect(chat()).toBeTruthy());
+  const opened = stack.move();
+  return { thread, router, [Symbol.asyncDispose]: () => opened.disposeAsync() };
+}
+
+async function openWindow() {
+  await coordinatorFigure.click();
+  await focused(own);
+}
+
+it("shows nothing without the thread's ID and lists the thread as any other", async () => {
+  await using _chat = await openChat("no-id", { serverConfig: {} });
+  await expect.element(figure).toBeVisible();
+  expect(document.querySelector("[data-coordinator-figure]")).toBeNull();
+  await userEvent.fill(page.getByRole("combobox", { name: "Search threads" }), "Coordinator");
+  await expect
+    .element(page.getByRole("listbox", { name: "Thread search results" }).getByRole("option"))
+    .toHaveLength(1);
+});
+
+it("keeps the thread out of the list and the search", async () => {
+  await using opened = await openChat("listed");
+  await expect.element(coordinatorFigure).toBeVisible();
+  const search = page.getByRole("combobox", { name: "Search threads" });
+  const results = page.getByRole("listbox", { name: "Thread search results" });
+  await expect.element(page.getByText(opened.thread.title).first()).toBeVisible();
+  expect(document.querySelector('[data-slot="sidebar"]')!.textContent).not.toContain("Coordinator");
+  await userEvent.fill(search, opened.thread.title);
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await userEvent.fill(search, "Coordinator");
+  await expect.element(results.getByRole("option")).toHaveLength(0);
+});
+
+it("stands left of Buddy and opens over both with the focus in the message", async () => {
+  await using _chat = await openChat("open");
+  await settles(() =>
+    expect(box(coordinatorFigure.element()).right).toBe(box(figure.element()).left - 10),
+  );
+  expect(box(coordinatorFigure.element()).top).toBe(box(figure.element()).top);
+  await openWindow();
+  const area = box(coordinatorWindow.element());
+  expect(area.right).toBe(box(figure.element()).right);
+  expect(area.bottom).toBe(box(coordinatorFigure.element()).top - 12);
+  expect([area.width, area.height]).toEqual([400, 600]);
+  await expect.element(coordinatorFigure).toHaveAttribute("aria-expanded", "true");
+  // The conversation scrolls inside the window and stands at its end.
+  await expect.element(coordinatorWindow.getByText(/Answer 11 for/)).toBeVisible();
+  const timeline = coordinatorWindow.element().querySelector(".messages-timeline-scroll")!;
+  expect(timeline.scrollHeight).toBeGreaterThan(timeline.clientHeight);
+
+  await coordinatorWindow.getByRole("button", { name: "Close" }).click();
+  await expect.element(coordinatorWindow).not.toBeInTheDocument();
+  await focused(() => coordinatorFigure.element());
+});
+
+it("sends a message to the Coordinator's thread, whose project the server does not list", async () => {
+  await using _chat = await openChat("send");
+  await openWindow();
+  await insertText("What is going on here?");
+  await userEvent.keyboard("{Enter}");
+  await settles(() =>
+    expect(dispatchedCommands()).toContainEqual(
+      expect.objectContaining({
+        type: "message.dispatch",
+        threadId: COORDINATOR_ID,
+        text: "What is going on here?",
+      }),
+    ),
+  );
+});
+
+it("keeps what is written in both chats over every size and closing", async () => {
+  await using _chat = await openChat("drafts");
+  chat().focus();
+  await insertText("words for the thread");
+  (coordinatorFigure.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  await focused(own);
+  await insertText("words for him");
+  const editor = own();
+
+  await coordinatorWindow.getByRole("button", { name: "Open over the whole page" }).click();
+  await settles(() => expect(box(coordinatorWindow.element()).width).toBe(window.innerWidth));
+  expect(box(coordinatorWindow.element()).height).toBe(window.innerHeight);
+  // The same conversation, and the page under it is out of reach.
+  expect(own()).toBe(editor);
+  expect(chat().closest("[inert]")).toBeTruthy();
+  await expect.element(figure).not.toBeInTheDocument();
+  editor!.focus();
+  await userEvent.keyboard("{Escape}");
+  await settles(() => expect(box(coordinatorWindow.element()).width).toBe(400));
+  expect(document.activeElement).toBe(editor);
+  expect(chat().closest("[inert]")).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(coordinatorWindow).not.toBeInTheDocument();
+  await focused(() => coordinatorFigure.element());
+  expect(chat().textContent).toBe("words for the thread");
+
+  await userEvent.keyboard("{Enter}");
+  await focused(own);
+  expect(own()!.textContent).toBe("words for him");
+});
+
+it("opens in the size it was left in", async () => {
+  await using _chat = await openChat("size");
+  await openWindow();
+  await coordinatorWindow.getByRole("button", { name: "Open over the whole page" }).click();
+  await coordinatorWindow.getByRole("button", { name: "Close" }).click();
+  await expect.element(coordinatorWindow).not.toBeInTheDocument();
+  await focused(() => coordinatorFigure.element());
+  await userEvent.keyboard("{Enter}");
+  await settles(() => expect(box(coordinatorWindow.element()).width).toBe(window.innerWidth));
+});
+
+it("leaves one window open, his or Buddy's", async () => {
+  await using _chat = await openChat("one");
+  await figure.click();
+  await expect.element(buddyWindow).toBeVisible();
+  await openWindow();
+  await expect.element(buddyWindow).not.toBeInTheDocument();
+  await insertText("half a sentence");
+  await figure.click();
+  await expect.element(buddyWindow).toBeVisible();
+  await expect.element(coordinatorWindow).not.toBeInTheDocument();
+  // Buddy keeps the focus he took.
+  expect(document.activeElement?.localName).toBe("lazurio-buddy");
+  await openWindow();
+  expect(own()!.textContent).toBe("half a sentence");
+});
+
+it("leaves Escape to what is open in the window and to the chat beside it", async () => {
+  await using _chat = await openChat("escape");
+  await openWindow();
+  await userEvent.keyboard("/");
+  const menu = () => document.querySelector("[data-composer-command-drawer]");
+  await settles(() => expect(menu()).toBeTruthy());
+  // It is drawn outside the window, and over it.
+  await settles(() => {
+    const { left, right, top, bottom } = box(menu()!);
+    const at = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    expect(menu()!.contains(at)).toBe(true);
+  });
+  await userEvent.keyboard("{Escape}");
+  await settles(() => expect(menu()).toBeNull());
+  await expect.element(coordinatorWindow).toBeVisible();
+  chat().focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(coordinatorWindow).toBeVisible();
+});
+
+it("moves by keys and by dragging, and Home returns it", async () => {
+  await using _chat = await openChat("move");
+  await settles(() =>
+    expect(box(coordinatorFigure.element()).right).toBe(box(figure.element()).left - 10),
+  );
+  const element = coordinatorFigure.element() as HTMLElement;
+  const start = box(element);
+  element.focus();
+  await userEvent.keyboard("{ArrowLeft}");
+  expect(box(element).left).toBe(start.left - 16);
+  await userEvent.keyboard("{Shift>}{ArrowUp}{/Shift}");
+  expect(box(element).top).toBe(start.top - 64);
+  await userEvent.keyboard("{Home}");
+  expect(box(element)).toEqual(start);
+
+  const mouse = (type: string, x: number, y: number) =>
+    cdp().send("Input.dispatchMouseEvent", {
+      type,
+      x,
+      y,
+      button: "left",
+      buttons: type === "mouseReleased" ? 0 : 1,
+      clickCount: 1,
+    } as never);
+  await mouse("mousePressed", start.left + 20, start.top + 20);
+  await mouse("mouseMoved", start.left - 180, start.top - 280);
+  await mouse("mouseReleased", start.left - 180, start.top - 280);
+  await settles(() => expect(box(element).left).toBe(start.left - 200));
+  expect(box(element).top).toBe(start.top - 300);
+  // The end of a drag is not a click.
+  await expect.element(coordinatorWindow).not.toBeInTheDocument();
+});
+
+const run = (status: "failed" | "completed") => ({
+  latestRunId: RunId.make("run"),
+  status,
+  latestRunCompletedAt: LATER,
+});
+it.each([
+  ["working", { status: "running", activeRunId: RunId.make("run") }, "Coordinator, working"],
+  [
+    "waiting",
+    {
+      status: "waiting",
+      pendingRuntimeRequest: { id: "request", kind: "user_input", createdAt: LATER },
+    },
+    "Coordinator, waiting for your answer",
+  ],
+  ["failed", run("failed"), "Coordinator, the answer failed"],
+  ["answered", run("completed"), "Coordinator, has a new answer"],
+] as const)("says on the figure that it is %s", async (sign, shell, label) => {
+  await using opened = await openChat(`sign-${sign}`);
+  const drawn = () => document.querySelector("[data-coordinator-sign]");
+  await expect
+    .element(page.getByRole("button", { name: "Coordinator", exact: true }))
+    .toBeVisible();
+  expect(drawn()).toBeNull();
+  await act(() => setThreads([opened.thread, coordinator(shell as never)]));
+  await expect.element(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+  expect(drawn()?.getAttribute("data-coordinator-sign")).toBe(sign);
+  // Only a new answer is over once the window opens.
+  await openWindow();
+  if (sign === "answered") await settles(() => expect(drawn()).toBeNull());
+  else expect(drawn()?.getAttribute("data-coordinator-sign")).toBe(sign);
+});
+
+it("shows a page opened from the full window, and its own address opens the window", async () => {
+  await using opened = await openChat("pages");
+  await openWindow();
+  await coordinatorWindow.getByRole("button", { name: "Open over the whole page" }).click();
+  await settles(() => expect(box(coordinatorWindow.element()).width).toBe(window.innerWidth));
+  await act(() => opened.router.navigate({ to: "/lazurio/$screen", params: { screen: "files" } }));
+  await settles(() => expect(box(coordinatorWindow.element()).width).toBe(400));
+  await coordinatorWindow.getByRole("button", { name: "Close" }).click();
+
+  const there = `/${ENVIRONMENT_ID}/${opened.thread.id}`;
+  await act(() => opened.router.navigate({ to: there }));
+  await act(() => opened.router.navigate({ to: `/${ENVIRONMENT_ID}/${COORDINATOR_ID}` }));
+  await expect.element(coordinatorWindow).toBeVisible();
+  await settles(() => expect(opened.router.state.location.pathname).toBe(there));
+});
+
+it("says that the window has no side panel", async () => {
+  await using _chat = await openChat("panel");
+  await openWindow();
+  const ref = scopeThreadRef(ENVIRONMENT_ID, COORDINATOR_ID);
+  await act(() => useRightPanelStore.getState().open(ref, "diff"));
+  await expect.element(page.getByText("The Coordinator's window cannot show this.")).toBeVisible();
+  await expect.element(coordinatorWindow).toBeVisible();
+});
+
+it("is a page between Home and More on a phone", async () => {
+  await import("~/index.css");
+  defineBuddy();
+  await using _page = await openPage([320, 640]);
+  // The app's own layout with the shell, around a stand-in chat and before the thread arrives.
+  using _environment = installFakeEnvironment([], { serverConfig: NAMED });
+  await using _layout = await render(
+    <AppAtomRegistryProvider>
+      <ShellPanelHost load={async () => ({ subscribePanel })}>
+        <AppSidebarLayout>
+          <SidebarInset>
+            <textarea aria-label="Message" />
+          </SidebarInset>
+        </AppSidebarLayout>
+        <FigureLayer>
+          <Coordinator />
+          <Buddy />
+        </FigureLayer>
+      </ShellPanelHost>
+    </AppAtomRegistryProvider>,
+  );
+  const message = document.querySelector("textarea")!;
+  await userEvent.fill(message, "unsent words");
+  const bottom = page.getByRole("navigation", { name: "Bottom navigation" });
+  await expect.element(bottom.getByRole("button")).toHaveLength(3);
+  const items = bottom.getByRole("button").elements() as HTMLElement[];
+  expect(items.map((item) => item.getAttribute("aria-label"))).toEqual([
+    "Home",
+    "Coordinator",
+    "More",
+  ]);
+  expect(box(items[0]!).left).toBeGreaterThanOrEqual(0);
+  expect(box(items[2]!).right).toBeLessThanOrEqual(320);
+
+  const [home, item, more] = items as [HTMLElement, HTMLElement, HTMLElement];
+  await userEvent.click(item);
+  await expect.element(coordinatorWindow).toBeVisible();
+  const environment = coordinatorWindow.element().querySelector("header lazurio-environment")!;
+  expect(environment.shadowRoot!.textContent).toContain("Sample · Development");
+  expect(box(environment).right).toBeLessThanOrEqual(320);
+  const area = box(coordinatorWindow.element());
+  expect([area.top, area.left, area.width]).toEqual([0, 0, 320]);
+  expect(area.bottom).toBe(box(bottom.element()).top);
+  expect(document.activeElement).toBe(item);
+  expect([home, item, more].map((button) => button.ariaCurrent)).toEqual([null, "page", null]);
+  await expect.element(figure).not.toBeInTheDocument();
+  expect(getComputedStyle(message).visibility).toBe("hidden");
+
+  await userEvent.keyboard("{Escape}");
+  await expect.element(coordinatorWindow).not.toBeInTheDocument();
+  expect(home.ariaCurrent).toBe("page");
+  expect(message.value).toBe("unsent words");
+  await expect.element(figure).toBeVisible();
+
+  await userEvent.click(item);
+  await expect.element(coordinatorWindow).toBeVisible();
+  await userEvent.click(more);
+  await expect.element(coordinatorWindow).not.toBeInTheDocument();
+  await expect.element(page.getByRole("region", { name: "More" })).toBeVisible();
 });

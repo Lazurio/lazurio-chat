@@ -43,6 +43,7 @@ import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { AppsLanguage } from "../lazurio/AppsLanguage";
 import { AppsTheme } from "../lazurio/AppsTheme";
 import { Buddy, FigureLayer } from "../lazurio/Buddy";
+import { Coordinator } from "../lazurio/Coordinator";
 import { ShellPanelHost } from "../lazurio/ShellPanelHost";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
@@ -248,6 +249,7 @@ function RootRouteBranch() {
       <ShellPanelHost>
         {appLayout}
         <FigureLayer>
+          <Coordinator />
           <Buddy />
         </FigureLayer>
       </ShellPanelHost>
