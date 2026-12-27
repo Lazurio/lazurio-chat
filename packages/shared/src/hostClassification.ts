@@ -123,7 +123,8 @@ export const isPrivateNetworkHost = (host: string): boolean => {
   );
 };
 
-// Includes private TLDs from RFC 6762 Appendix G.
+// Includes private TLDs from RFC 6762 Appendix G, and the domains of Lazurio Environments, whose
+// hostnames name the Environment and its Organization.
 const PRIVATE_FAVICON_TLDS = [
   ".alt",
   ".corp",
@@ -133,6 +134,8 @@ const PRIVATE_FAVICON_TLDS = [
   ".intranet",
   ".invalid",
   ".lan",
+  ".lazurio.app",
+  ".lazurio.io",
   ".localdomain",
   ".onion",
   ".private",
