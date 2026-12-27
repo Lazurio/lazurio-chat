@@ -36,6 +36,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -2759,6 +2760,53 @@ describe("UsageService", () => {
         assert.deepStrictEqual(cached.buckets, summary.buckets);
         assert.strictEqual(requests.length, 2);
       }),
+  );
+
+  it.effect("keeps an older version's saved history when it stops while loading it", () =>
+    Effect.gen(function* () {
+      const { settings, home, transcript } = yield* setup;
+      yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5)));
+      const context = yield* Layer.build(layerService({ prefix: "usage-stop", home, settings }));
+      const { stateDir } = Context.get(context, ServerConfig.ServerConfig);
+      const real = Context.get(context, FileSystem.FileSystem);
+      const start = (fileSystem: FileSystem.FileSystem, scope: Scope.Scope) =>
+        UsageService.make.pipe(
+          Scope.provide(scope),
+          Effect.provideContext(Context.add(context, FileSystem.FileSystem, fileSystem)),
+        );
+
+      const first = yield* start(real, yield* Effect.scope);
+      yield* first.readSummary(WINDOW);
+      yield* first.awaitPersisted;
+      // The saved history is the only copy now, in a cache that an older version wrote.
+      const current = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
+      const older = NodePath.join(stateDir, "usage-scan-cache-v20.json");
+      yield* Effect.promise(async () => {
+        const contents = await NodeFSP.readFile(current, "utf8");
+        await NodeFSP.writeFile(older, contents.replace('"version":21', '"version":20'));
+        await NodeFSP.rm(current);
+        await NodeFSP.rm(transcript);
+      });
+
+      const loading = yield* Deferred.make<void>();
+      const scope = yield* Scope.make();
+      const stopped = yield* start(
+        FileSystem.FileSystem.of({
+          ...real,
+          readFileString: (path, encoding) =>
+            path === `${older}.changes`
+              ? Deferred.succeed(loading, undefined).pipe(Effect.andThen(Effect.never))
+              : real.readFileString(path, encoding),
+        }),
+        scope,
+      );
+      yield* Effect.forkChild(stopped.readSummary(WINDOW));
+      yield* Deferred.await(loading);
+      yield* Scope.close(scope, Exit.void);
+
+      const restarted = yield* start(real, yield* Effect.scope);
+      assert.strictEqual(totalOutputTokens(yield* restarted.readSummary(WINDOW)), 5);
+    }),
   );
 
   it.effect("does not orphan an in-flight scan when its first caller is interrupted", () =>
