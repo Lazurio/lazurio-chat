@@ -5,7 +5,6 @@ import {
   LockIcon,
   MonitorIcon,
   PaletteIcon,
-  RouteIcon,
   UserRoundIcon,
 } from "lucide-react";
 import { use, type ComponentType } from "react";
@@ -15,6 +14,7 @@ import type {
   SettingsPath,
   SettingsSearchItem,
 } from "~/components/settings/settingsSearch";
+import { Sparks } from "./icons/drawings";
 import { shellDrawsScreens } from "./screens";
 import { ShellPanel } from "./shellPanelState";
 
@@ -34,10 +34,11 @@ const SECTIONS: ReadonlyArray<{
   {
     at: "start",
     label: msg("Getting started"),
-    Icon: RouteIcon,
+    Icon: Sparks,
     searchTerms: msg("setup first steps onboarding"),
   },
   {
+    // Not the two bubbles of T3's own "Threads" beside it: a phone shows only the icons.
     at: "agents",
     label: msg("Agent communication"),
     Icon: LanguagesIcon,
