@@ -85,3 +85,24 @@ export function followChat(mark: HTMLElement | null) {
     appAtomRegistry.set(figurePlaceAtom, undefined);
   };
 }
+
+/**
+ * Sets `data-under-sheet` on the figures' layer while a sheet covers the page. The sheet's own state
+ * stays inside the layout, and a `:has()` on the body would restyle the page with every change.
+ */
+export function followSheets(layer: HTMLElement | null) {
+  if (!layer) return;
+  const observer = new MutationObserver(() => follow());
+  const follow = () => {
+    const sheet = document.querySelector('[data-slot="sheet-viewport"]:not([hidden])');
+    // A sheet that stays in the page hides at the end of its way out.
+    if (sheet) observer.observe(sheet, { attributeFilter: ["hidden"] });
+    layer.toggleAttribute("data-under-sheet", sheet !== null);
+  };
+  // An opening sheet marks the app as inert. One that does not stay leaves the body at its end.
+  const app = layer.closest("body > *");
+  if (app) observer.observe(app, { attributeFilter: ["data-base-ui-inert"] });
+  observer.observe(document.body, { childList: true });
+  follow();
+  return () => observer.disconnect();
+}

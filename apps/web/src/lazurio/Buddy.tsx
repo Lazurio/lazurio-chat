@@ -4,7 +4,7 @@ import { useLocale } from "gt-react";
 import { createElement, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
-import { figurePlaceAtom, followChat } from "./figurePlace";
+import { figurePlaceAtom, followChat, followSheets } from "./figurePlace";
 import { SHELL_COLORS, useShellPhoneLayout } from "./shellPanel";
 
 /**
@@ -43,12 +43,7 @@ export function Buddy() {
 export function FigureLayer({ children }: { readonly children: ReactNode }) {
   const recap = useLocation({ select: (location) => location.pathname === "/wrapped" });
   return (
-    <div
-      className={cn(
-        "relative z-50 in-[body:has([data-slot=sheet-viewport]:not([hidden]))]:z-45",
-        recap && "z-45",
-      )}
-    >
+    <div ref={followSheets} className={cn("relative z-50 data-under-sheet:z-45", recap && "z-45")}>
       {children}
     </div>
   );
