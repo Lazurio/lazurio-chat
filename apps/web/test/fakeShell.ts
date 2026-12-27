@@ -43,6 +43,12 @@ export function subscribePanel(listener: (ready: boolean) => void) {
   return () => void listeners.delete(listener);
 }
 
+/** Adds the screen to the page's shell for good. Without it the shell stands for an older one. */
+export function defineScreen() {
+  if (!customElements.get("lazurio-screen"))
+    customElements.define("lazurio-screen", ScreenOfFolders);
+}
+
 const css = `
   :host { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--lazurio-ink); }
   a, button { box-sizing: border-box; font: inherit; color: inherit; text-decoration: none;
@@ -93,10 +99,55 @@ abstract class ShellElement extends HTMLElement {
 }
 
 class Tools extends ShellElement {
+  static readonly observedAttributes = ["screens", "current"];
+  attributeChangedCallback() {
+    if (this.isConnected) this.draw();
+  }
   content() {
     const className = this.getAttribute("layout") ?? "rows";
-    const links = state.tools.map(([textContent, href]) => make("a", { textContent, href }));
+    const screens = JSON.parse(this.getAttribute("screens") ?? "{}") as Record<string, string>;
+    const links = state.tools.map(([textContent, shellHref]) => {
+      const name = textContent.toLowerCase();
+      const href = screens[name] ?? shellHref;
+      const link = make("a", { textContent, href });
+      if (name === this.getAttribute("current")) link.ariaCurrent = "page";
+      link.addEventListener("click", (event) => {
+        if (!announce(this, "lazurio-navigate", { href })) event.preventDefault();
+      });
+      return link;
+    });
     return [make("nav", { className, ariaLabel: "Tools" }, ...links)];
+  }
+}
+
+const announce = (element: HTMLElement, name: string, detail: unknown) =>
+  element.dispatchEvent(
+    new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable: true }),
+  );
+
+/** A screen of nested folders. `at` is the path, and only the page around it changes that. */
+class ScreenOfFolders extends ShellElement {
+  static readonly observedAttributes = ["at"];
+  attributeChangedCallback() {
+    if (this.isConnected) this.draw();
+  }
+  content() {
+    const at = this.getAttribute("at") ?? "";
+    const open = (name: string) => {
+      const button = make("button", { textContent: `Open ${name}` });
+      button.addEventListener("click", () =>
+        announce(this, "lazurio-screen", { kind: "navigate", at: at ? `${at}/${name}` : name }),
+      );
+      return button;
+    };
+    const close = make("button", { textContent: "Close" });
+    close.addEventListener("click", () => announce(this, "lazurio-screen", { kind: "close" }));
+    return [
+      make("h1", { textContent: `Folder: ${at || "root"}` }),
+      open("Žluté 100 % #1"),
+      open("2026"),
+      close,
+    ];
   }
 }
 
