@@ -6,6 +6,7 @@ import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -31,6 +32,38 @@ const decodeJsonObject = Schema.decodeUnknownEffect(
 );
 
 export const previousPath = (filePath: string) => `${filePath}.previous`;
+
+/** A cache that could not be read waits under this name until a later load can read and merge it. */
+const SET_ASIDE_PREFIX = "usage-scan-cache-unreadable-";
+/** Each unreadable cache sets aside at most three files. */
+const SET_ASIDE_LIMIT = 6;
+
+/** The caches set aside in a directory that are readable now, and all their paths. */
+export const readSetAside = Effect.fnUntraced(function* (directory: string, formats: Formats) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const names = yield* fileSystem
+    .readDirectory(directory)
+    .pipe(Effect.orElseSucceed((): readonly string[] => []));
+  const waiting = names.filter((name) => name.startsWith(SET_ASIDE_PREFIX));
+  const read = new Map<string, ScanCache>();
+  for (const name of waiting) {
+    const filePath = path.join(directory, name);
+    const saved = yield* readScanCache(filePath, formats, 0).pipe(Effect.option);
+    if (Option.isSome(saved)) read.set(filePath, saved.value?.files ?? new Map());
+  }
+  return { read, full: waiting.length - read.size >= SET_ASIDE_LIMIT };
+});
+
+/** Moves a cache out of the way of the next save, contents untouched. */
+export const setAside = Effect.fnUntraced(function* (filePath: string) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const name = `${SET_ASIDE_PREFIX}${NodeCrypto.randomUUID()}.json`;
+  yield* fileSystem
+    .rename(filePath, path.join(path.dirname(filePath), name))
+    .pipe(Effect.catchReason("PlatformError", "NotFound", () => Effect.void));
+});
 
 export class ScanCacheVerifyError extends Schema.TaggedError<ScanCacheVerifyError>()(
   "ScanCacheVerifyError",
@@ -82,13 +115,17 @@ export const parseScanCache = Effect.fnUntraced(function* (bytes: Uint8Array, fo
 });
 
 /** `null` when the file is missing or damaged. Fails when it exists but could not be read. */
-export const readScanCache = Effect.fnUntraced(function* (filePath: string, formats: Formats) {
+export const readScanCache = Effect.fnUntraced(function* (
+  filePath: string,
+  formats: Formats,
+  retries = 3,
+) {
   const fileSystem = yield* FileSystem.FileSystem;
   const bytes = yield* fileSystem.readFile(filePath).pipe(
     Effect.retry({
       while: (error) => error.reason._tag !== "NotFound",
       schedule: Schedule.spaced("200 millis"),
-      times: 3,
+      times: retries,
     }),
     Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(null)),
   );

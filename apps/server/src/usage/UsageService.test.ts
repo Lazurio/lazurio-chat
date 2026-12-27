@@ -3159,34 +3159,157 @@ describe("UsageService", () => {
       }),
   );
 
-  it.effect("never writes over a saved history that it could not read", () =>
+  it.effect.each([
+    { unreadable: "snapshot", next: "saves" },
+    { unreadable: "changes", next: "saves" },
+    { unreadable: "older version", next: "saves" },
+    // Stopped between moving the file aside and writing its replacement.
+    { unreadable: "snapshot", next: "crashes" },
+  ] as const)(
+    "sets an unreadable $unreadable aside, $next, and merges it once it can be read",
+    ({ unreadable, next }) =>
+      Effect.gen(function* () {
+        const { cachePath, real, start, readOnce, transcript, growing, second } = yield* makeSaved;
+        const stateDir = NodePath.dirname(cachePath);
+        const older = NodePath.join(stateDir, "usage-scan-cache-v20.json");
+        const setAside = () =>
+          NodeFS.readdirSync(stateDir).filter((name) => name.includes("unreadable"));
+        let expected = 100;
+        if (unreadable === "changes") {
+          yield* Effect.promise(() =>
+            NodeFSP.writeFile(second, claudeLine(2, 7, "claude-fable-5", "session-2")),
+          );
+          expected = yield* readOnce();
+          assert.strictEqual(expected, 107);
+        }
+        yield* Effect.promise(async () => {
+          for (const file of [transcript, growing, second]) await NodeFSP.rm(file, { force: true });
+          if (unreadable !== "older version") return;
+          const contents = await NodeFSP.readFile(cachePath, "utf8");
+          await NodeFSP.writeFile(older, contents.replace('"version":21', '"version":20'));
+          await NodeFSP.rm(cachePath);
+        });
+        const target = {
+          snapshot: cachePath,
+          changes: `${cachePath}.changes`,
+          "older version": older,
+        }[unreadable];
+        const saved = yield* Effect.promise(() => NodeFSP.readFile(target));
+
+        const denied = yield* Effect.flip(real.readFile(stateDir));
+        const third = NodePath.join(NodePath.dirname(second), "sessions-3.jsonl");
+        yield* Effect.promise(() =>
+          NodeFSP.writeFile(third, claudeLine(3, 11, "claude-fable-5", "session-3")),
+        );
+        /** One run in which the disk refuses to read `target` and whatever is set aside. */
+        const runWithoutReading = Effect.fnUntraced(function* () {
+          const scope = yield* Scope.make();
+          const service = yield* start(
+            FileSystem.FileSystem.of({
+              ...real,
+              readFile: (path) =>
+                (path === target && setAside().length === 0) || path.includes("unreadable")
+                  ? Effect.fail(denied)
+                  : real.readFile(path),
+              makeTempDirectory: (request) =>
+                next === "crashes" && setAside().length > 0
+                  ? Effect.fail(denied)
+                  : real.makeTempDirectory(request),
+            }),
+            scope,
+          );
+          // Reading is retried in real time.
+          const summary = yield* TestClock.withLive(service.readSummary(WINDOW));
+          yield* service.awaitPersisted;
+          yield* Scope.close(scope, Exit.void);
+          return totalOutputTokens(summary);
+        });
+
+        assert.isBelow(yield* runWithoutReading(), expected + 11);
+        const [name] = setAside();
+        assert.lengthOf(setAside(), 1);
+        assert.deepStrictEqual(
+          yield* Effect.promise(() => NodeFSP.readFile(NodePath.join(stateDir, name!))),
+          saved,
+        );
+        // Saving went on: this run's usage no longer needs its transcript.
+        if (next === "saves") yield* Effect.promise(() => NodeFSP.rm(third));
+        yield* runWithoutReading();
+        assert.deepStrictEqual(setAside(), [name]);
+
+        assert.strictEqual(yield* readOnce(), expected + 11);
+        assert.deepStrictEqual(setAside(), []);
+        assert.strictEqual(yield* readOnce(), expected + 11);
+      }),
+  );
+
+  it.effect("keeps saved changes when it stops halfway through setting files aside", () =>
     Effect.gen(function* () {
       const { cachePath, real, start, readOnce, transcript, growing, second } = yield* makeSaved;
-      yield* Effect.promise(() => NodeFSP.rm(transcript));
-      yield* Effect.promise(() => NodeFSP.rm(growing));
+      yield* Effect.promise(() =>
+        NodeFSP.writeFile(second, claudeLine(2, 7, "claude-fable-5", "session-2")),
+      );
+      assert.strictEqual(yield* readOnce(), 107);
+      const third = NodePath.join(NodePath.dirname(second), "sessions-3.jsonl");
+      yield* Effect.promise(async () => {
+        for (const file of [transcript, growing, second]) await NodeFSP.rm(file);
+        await NodeFSP.writeFile(third, claudeLine(3, 11, "claude-fable-5", "session-3"));
+      });
       const denied = yield* Effect.flip(real.readFile(NodePath.dirname(cachePath)));
+      let moved = 0;
       const scope = yield* Scope.make();
       const service = yield* start(
         FileSystem.FileSystem.of({
           ...real,
           readFile: (path) => (path === cachePath ? Effect.fail(denied) : real.readFile(path)),
+          rename: (from, to) =>
+            moved === 1
+              ? Effect.fail(denied)
+              : real.rename(from, to).pipe(Effect.tap(() => Effect.sync(() => void (moved += 1)))),
         }),
         scope,
       );
-      yield* Effect.promise(() =>
-        NodeFSP.writeFile(second, claudeLine(2, 7, "claude-fable-5", "session-2")),
-      );
-      const reading = yield* Effect.forkChild(service.readSummary(WINDOW));
-      yield* TestClock.withLive(Effect.sleep(50));
-      for (let retry = 0; retry < 4; retry += 1) {
-        yield* TestClock.adjust(Duration.millis(200));
-        yield* TestClock.withLive(Effect.sleep(20));
-      }
-      assert.strictEqual(totalOutputTokens(yield* Fiber.join(reading)), 7);
+      // Reading is retried in real time.
+      yield* TestClock.withLive(service.readSummary(WINDOW));
       yield* service.awaitPersisted;
       yield* Scope.close(scope, Exit.void);
-      assert.strictEqual(yield* readOnce(), 107);
+      assert.strictEqual(moved, 1);
+      assert.strictEqual(yield* readOnce(), 118);
+      assert.strictEqual(yield* readOnce(), 118);
     }),
+  );
+
+  it.effect(
+    "stops setting files aside when too many wait, and then leaves the saved one alone",
+    () =>
+      Effect.gen(function* () {
+        const { cachePath, real, start, readOnce, second } = yield* makeSaved;
+        const stateDir = NodePath.dirname(cachePath);
+        const waiting = Array.from({ length: 6 }, (_, index) =>
+          NodePath.join(stateDir, `usage-scan-cache-unreadable-${index}.json`),
+        );
+        const saved = yield* Effect.promise(() => NodeFSP.readFile(cachePath));
+        yield* Effect.promise(async () => {
+          // A directory cannot be read as a file.
+          for (const directory of waiting) await NodeFSP.mkdir(directory);
+          await NodeFSP.writeFile(second, claudeLine(2, 7, "claude-fable-5", "session-2"));
+        });
+        const denied = yield* Effect.flip(real.readFile(stateDir));
+        const scope = yield* Scope.make();
+        const service = yield* start(
+          FileSystem.FileSystem.of({
+            ...real,
+            readFile: (path) => (path === cachePath ? Effect.fail(denied) : real.readFile(path)),
+          }),
+          scope,
+        );
+        // Reading is retried in real time.
+        yield* TestClock.withLive(service.readSummary(WINDOW));
+        yield* service.awaitPersisted;
+        yield* Scope.close(scope, Exit.void);
+        assert.deepStrictEqual(yield* Effect.promise(() => NodeFSP.readFile(cachePath)), saved);
+        assert.strictEqual(yield* readOnce(), 107);
+      }),
   );
 
   it.effect("keeps an older version's saved history when it stops while loading it", () =>

@@ -82,7 +82,9 @@ import {
   parseScanCache,
   previousPath,
   readScanCache,
+  readSetAside,
   restoresFully,
+  setAside,
   writeVerified,
 } from "./scanCacheFiles.ts";
 import {
@@ -480,8 +482,12 @@ const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string
       ? `${source.provider}\0${source.dir}`
       : `${source.provider}\0${source.dir}\0${source.transcriptDirs.join("\0")}`;
   let cacheDirty = false;
-  // It exists but could not be read: answer from what is there, and never write over it.
-  let savedCacheUnreadable = false;
+  // They exist but could not be read, so they may hold the only copy of some usage. The next save
+  // moves them aside instead of writing over them, and a later load merges them.
+  const unreadablePaths = new Set<string>();
+  let setAsideFull = false;
+  // Caches set aside earlier and merged now; the next verified save holds their usage.
+  let mergedPaths: readonly string[] = [];
   // The files on disk known to hold the saved history: loaded from, or written and read back.
   const verifiedVersions = new Map<string, string>();
   const restorable = new WeakSet<CachedFile>();
@@ -987,10 +993,15 @@ const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string
       const readSnapshot = (filePath: string) =>
         readScanCache(filePath, transcriptFormats).pipe(
           Effect.provideService(FileSystem.FileSystem, fileSystem),
-          // It may be intact and hold the only copy of some usage, so nothing may replace it.
           Effect.catchCause(() =>
             Effect.sync(() => {
-              savedCacheUnreadable = true;
+              // Changes extend a snapshot only while it is in place, so they move aside before it.
+              const extensions = LEGACY_SCAN_CACHE_FILE_NAMES.some((name) =>
+                filePath.endsWith(path.sep + name),
+              )
+                ? [`${filePath}.changes`]
+                : [changesPath, previousPath(changesPath)];
+              for (const unreadable of [...extensions, filePath]) unreadablePaths.add(unreadable);
               return null;
             }),
           ),
@@ -1011,6 +1022,14 @@ const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string
         legacyPath = path.join(config.stateDir, fileName);
         snapshot = yield* readSnapshot(legacyPath);
         cacheDirty = snapshot !== null;
+      }
+      const setAsideCaches = yield* readSetAside(config.stateDir, transcriptFormats).pipe(
+        Effect.provideService(FileSystem.FileSystem, fileSystem),
+        Effect.provideService(Path.Path, path),
+      );
+      setAsideFull = setAsideCaches.full;
+      if (snapshot === null && setAsideCaches.read.size > 0) {
+        snapshot = { files: new Map(), document: {}, id: undefined, complete: false };
       }
       if (snapshot === null) {
         scanCacheLoaded = true;
@@ -1080,6 +1099,14 @@ const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string
           }
         }
       }
+      for (const files of setAsideCaches.read.values()) {
+        for (const [path, entry] of files) {
+          const loaded = decoded.get(path);
+          if (loaded === undefined || loaded.mtimeMs < entry.mtimeMs) decoded.set(path, entry);
+        }
+        cacheDirty = true;
+      }
+      mergedPaths = [...setAsideCaches.read.keys()];
       // Count keys in slices, then fill the cache in one step so no save can see part of it.
       let counted = 0;
       for (const entry of decoded.values()) {
@@ -1267,6 +1294,7 @@ const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string
         yield* fileSystem.remove(previousPath(filePath)).pipe(Effect.ignore);
       }
     }
+    for (const filePath of mergedPaths) yield* fileSystem.remove(filePath).pipe(Effect.ignore);
     // Atomic writes share the state dir with settings saves; the idle threshold spares live ones.
     const tempPrefixes = [
       ATOMIC_WRITE_TEMP_PREFIX,
@@ -1291,10 +1319,15 @@ const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string
   // Clear dirty before encoding to retain concurrent changes; restore it on failure for retry.
   const persistCaches = Effect.gen(function* () {
     // Before the saved files are loaded there is nothing to save, only a cache to overwrite.
-    if (cacheDirty && scanCacheLoaded && !savedCacheUnreadable) {
+    if (cacheDirty && scanCacheLoaded && (unreadablePaths.size === 0 || !setAsideFull)) {
       cacheDirty = false;
       const snapshotFileCacheVersion = fileCacheVersion;
       yield* Effect.gen(function* () {
+        for (const filePath of unreadablePaths) {
+          yield* setAside(filePath);
+          verifiedVersions.delete(filePath);
+          unreadablePaths.delete(filePath);
+        }
         const changes = base?.changes(fileCache);
         const snapshot =
           changes === undefined ? scanCacheBase(NodeCrypto.randomUUID(), fileCache) : base!;
@@ -2765,8 +2798,6 @@ const makeUsage = Effect.fnUntraced(function* (checkedUnlistedModels: Set<string
       savedBytes += (yield* statFingerprint(filePath)).size;
     }
     if (savedBytes < RELEASE_MIN_SAVED_BYTES) return false;
-    // Without a readable cache nothing is saved, so memory may hold the only copy.
-    if (savedCacheUnreadable) return false;
     yield* awaitPersisted;
     const unproven = [...fileCache.values()].filter((entry) => !restorable.has(entry));
     if (!(yield* restoresFully(unproven, transcriptFormats))) return false;
