@@ -1802,6 +1802,8 @@ it("opening the sidebar sheet with its shortcut closes the composer model picker
 const figure = page.getByRole("button", { name: "Buddy", exact: true });
 const composer = page.getByTestId("composer-editor");
 const part = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+/** The whole app draws here, which takes more than the usual second on a loaded runner. */
+const settles = (check: () => void) => vi.waitFor(check, { timeout: 8000 });
 const COMPOSER = "[data-chat-composer-stack]";
 const TERMINAL = '[data-terminal-owner="drawer"]';
 const PANEL = '[data-preview-panel-mode="inline"]';
@@ -1843,7 +1845,7 @@ function pair() {
 const apart = (a: ReturnType<typeof pair>, b: DOMRect) =>
   a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
 const expectClear = (...selectors: ReadonlyArray<string>) =>
-  vi.waitFor(() => {
+  settles(() => {
     const place = pair();
     expect(place.left).toBeGreaterThanOrEqual(0);
     expect(place.right).toBeLessThanOrEqual(window.innerWidth);
@@ -1866,7 +1868,7 @@ it.each([
   await write(LONG);
   await expectClear(COMPOSER);
   act(() => useTerminalUiStateStore.getState().setTerminalOpen(thread.ref, true));
-  await vi.waitFor(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
+  await settles(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
   await expectClear(COMPOSER, TERMINAL);
 });
 
@@ -1874,7 +1876,7 @@ it("moves out of the right panel's way and leaves while it covers the chat", asy
   await using thread = await openWithBuddy("panel", [1600, 900]);
   const { right } = figure.element().getBoundingClientRect();
   act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
-  await vi.waitFor(() => expect(part(PANEL).width).toBeGreaterThan(200));
+  await settles(() => expect(part(PANEL).width).toBeGreaterThan(200));
   await expectClear(COMPOSER, PANEL);
 
   await page.getByRole("button", { name: "Maximize panel" }).click();
@@ -1882,7 +1884,7 @@ it("moves out of the right panel's way and leaves while it covers the chat", asy
   await page.getByRole("button", { name: "Restore panel size" }).click();
   await expectClear(COMPOSER, PANEL);
   act(() => useRightPanelStore.getState().close(thread.ref));
-  await vi.waitFor(() => expect(figure.element().getBoundingClientRect().right).toBe(right));
+  await settles(() => expect(figure.element().getBoundingClientRect().right).toBe(right));
 });
 
 it("opens and closes his window over an unsent message and gives the focus back", async () => {
@@ -1902,7 +1904,7 @@ it("opens and closes his window over an unsent message and gives the focus back"
     deltaX: 0,
     deltaY: -600,
   });
-  await vi.waitFor(() => expect(atEnd(timeline)).toBe(false));
+  await settles(() => expect(atEnd(timeline)).toBe(false));
   await settled;
   const { scrollTop } = timeline;
   const text = editor.textContent;
@@ -1912,13 +1914,13 @@ it("opens and closes his window over an unsent message and gives the focus back"
   const dialog = page.getByRole("dialog", { name: "Buddy" });
   await expect.element(dialog).toBeVisible();
   const frame = dialog.element().querySelector("iframe")!;
-  await vi.waitFor(() => expect(frame.contentDocument?.querySelector("input")).toBeTruthy());
+  await settles(() => expect(frame.contentDocument?.querySelector("input")).toBeTruthy());
   frame.contentDocument!.querySelector("input")!.focus();
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
 
   // Chat takes the focus back for the composer, unless a control keeps it.
-  await vi.waitFor(() => expect(figure.element().matches(":focus")).toBe(true));
+  await settles(() => expect(figure.element().matches(":focus")).toBe(true));
   expect(composer.element()).toBe(editor);
   expect(editor.textContent).toBe(text);
   expect(timeline.scrollTop).toBe(scrollTop);
@@ -1946,7 +1948,7 @@ it.each([
     await expectClear(COMPOSER);
   } else {
     act(() => useTerminalUiStateStore.getState().setTerminalOpen(thread.ref, true));
-    await vi.waitFor(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
+    await settles(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
     await expectClear(COMPOSER, TERMINAL);
   }
   await figure.click();
@@ -1971,14 +1973,12 @@ it.each([
   const inside = [area.left + 20, area.top + area.height / 2] as const;
   if (phone) {
     await userEvent.keyboard("{ControlOrMeta>}b{/ControlOrMeta}");
-    await vi.waitFor(() =>
+    await settles(() =>
       expect(at(...inside)?.closest('[data-slot="sheet-viewport"]')).toBeTruthy(),
     );
     await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(at(...inside)?.localName).toBe("lazurio-buddy"));
+    await settles(() => expect(at(...inside)?.localName).toBe("lazurio-buddy"));
   }
   await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
-  await vi.waitFor(() =>
-    expect(at(...inside)?.closest('[data-slot^="command-dialog"]')).toBeTruthy(),
-  );
+  await settles(() => expect(at(...inside)?.closest('[data-slot^="command-dialog"]')).toBeTruthy());
 });

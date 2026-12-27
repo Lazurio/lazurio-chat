@@ -231,7 +231,9 @@ class Buddy extends ShellElement {
     if (open) this.#window.show();
     else this.#window.close();
     this.#figure.ariaExpanded = String(open);
-    this.dispatchEvent(new CustomEvent("lazurio-buddy", { detail: { open } }));
+    this.dispatchEvent(
+      new CustomEvent("lazurio-buddy", { detail: { open }, bubbles: true, composed: true }),
+    );
   }
   content() {
     this.#figure = this.#window = null;
