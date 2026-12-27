@@ -7,12 +7,15 @@ interface ShellState {
   readonly ready: boolean;
   /** The gateway's sign-out address, undefined where the shell has none. */
   readonly signOut: string | undefined;
+  /** Whether the signed-in account names the person's Buddy. */
+  readonly buddy: boolean;
   readonly tools: ReadonlyArray<readonly [label: string, href: string]>;
 }
 
 const initial: ShellState = {
   ready: true,
   signOut: "/fake-gateway/sign-out",
+  buddy: true,
   tools: [
     ["Apps", "/fake-shell/apps"],
     ["Files", "/fake-shell/files"],
@@ -47,6 +50,11 @@ export function subscribePanel(listener: (ready: boolean) => void) {
 export function defineScreen() {
   if (!customElements.get("lazurio-screen"))
     customElements.define("lazurio-screen", ScreenOfPlaces);
+}
+
+/** Adds Buddy to the page's shell for good. Without him the shell stands for a missing one. */
+export function defineBuddy() {
+  if (!customElements.get("lazurio-buddy")) customElements.define("lazurio-buddy", Buddy);
 }
 
 const css = `
@@ -207,6 +215,49 @@ class Profile extends ShellElement {
   showEnvironments() {
     this.#picker.showModal();
     return true;
+  }
+}
+
+/** The figure and the window over it, where the shell's interface version 1 lets a host move them. */
+class Buddy extends ShellElement {
+  content() {
+    if (!state.buddy) return [];
+    const style = make("style", {
+      textContent: `
+        :host { display: contents; }
+        :host([hidden]) { display: none; }
+        .figure, .window { position: fixed; z-index: 45; right: var(--lazurio-buddy-right, 22px); }
+        .figure { bottom: var(--lazurio-buddy-bottom, 22px); width: 58px; height: 58px; }
+        .window { bottom: calc(var(--lazurio-buddy-bottom, 22px) + 70px); inset-inline-start: auto;
+          width: 300px; height: 200px; margin: 0; padding: 0; }
+        iframe { width: 100%; height: 100%; border: 0; }`,
+    });
+    const frame = make("iframe", {
+      title: "Buddy's conversation",
+      srcdoc: "<input aria-label='Message for Buddy'>",
+    });
+    const window = make("dialog", { className: "window", ariaLabel: "Buddy", id: "window" }, frame);
+    const figure = make("button", { className: "figure", ariaLabel: "Buddy" });
+    figure.setAttribute("aria-controls", window.id);
+    figure.ariaExpanded = "false";
+    const close = () => {
+      window.close();
+      figure.ariaExpanded = "false";
+      figure.focus({ preventScroll: true });
+    };
+    figure.addEventListener("click", () => {
+      if (window.open) return close();
+      window.show();
+      figure.ariaExpanded = "true";
+      frame.focus({ preventScroll: true });
+    });
+    // His own page hears Escape and asks the shell to close the window.
+    frame.addEventListener("load", () =>
+      frame.contentDocument?.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") close();
+      }),
+    );
+    return [style, window, figure];
   }
 }
 
