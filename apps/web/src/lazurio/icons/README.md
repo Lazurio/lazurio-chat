@@ -21,10 +21,11 @@ The mobile and desktop projects have no new alias.
   `quote` is a price quotation. The checked shield represents `ShieldCheck`. A pending approval
   keeps its unmarked shield. Loading spinners and distinct closed, merged or draft states keep
   their own drawings.
-- `catalog.ts` exposes the same component identities to the lazy project icon picker in
-  [lucideIconByName.ts](../../lib/lucideIconByName.ts). Keep the modules free of side effects.
-  The local package marker lets the bundler skip the full catalog for named imports. Without
-  it the picker can move into the startup bundle.
+- Icons people pick for a project stay Lucide's own: [lucideIconByName.ts](../../lib/lucideIconByName.ts)
+  reads the package's ESM entry. One Lazurio drawing stands for several Lucide names, so two projects
+  told apart by `file` and `file-text` would look the same.
+- Keep the modules free of side effects. The local package marker lets the bundler skip the rest of
+  Lucide for named imports. Without it the picker can move into the startup bundle.
 
 ## Updating or removing the bridge
 
@@ -35,5 +36,5 @@ Verify the license asset in `dist/assets`, run `node apps/web/scripts/verify-eag
 and check that the full catalog stays in the lazy picker chunk.
 
 Remove the path in the web tsconfig, the unit project's Lucide external in the Vite config,
-and this directory together if the client returns to the
+the import in `lucideIconByName.ts` and this directory together if the client returns to the
 package defaults or upstream supplies the same artwork.

@@ -1,6 +1,5 @@
 // Explicit exports take precedence over the fallback, including Lucide’s older names.
 export * from "lucide-react/dist/esm/lucide-react.js";
-export { icons } from "./catalog";
 export {
   ArrowDown,
   ArrowDown as ArrowDownIcon,

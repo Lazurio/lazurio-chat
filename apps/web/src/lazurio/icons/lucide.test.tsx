@@ -1,11 +1,4 @@
-import {
-  ArrowDown,
-  ArrowDownIcon,
-  EllipsisIcon,
-  LoaderCircleIcon,
-  QuoteIcon,
-  ShieldIcon,
-} from "lucide-react";
+import { ArrowDown, ArrowDownIcon, LoaderCircleIcon, QuoteIcon, ShieldIcon } from "lucide-react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vite-plus/test";
 
@@ -20,11 +13,13 @@ it("draws the same Lazurio arrow with either import spelling", () => {
   }
 });
 
-it("resolves saved project icons and legacy aliases without losing the rest of the picker", async () => {
+it("keeps Lucide's own drawings for the icons people pick for projects", async () => {
+  const original = await import("lucide-react/dist/esm/lucide-react.js");
   const { lucideIconByName, lucideIconNames } = await import("~/lib/lucideIconByName");
-  expect(lucideIconByName("arrow-down")).toBe(ArrowDownIcon);
-  expect(lucideIconByName("more-horizontal")).toBe(EllipsisIcon);
-  expect(lucideIconByName("loader-circle")).toBe(LoaderCircleIcon);
+  expect(lucideIconByName("arrow-down")).toBe(original.ArrowDown);
+  // One Lazurio drawing stands for both.
+  expect(lucideIconByName("file")).not.toBe(lucideIconByName("file-text"));
+  expect(lucideIconByName("more-horizontal")).toBe(original.Ellipsis);
   expect(lucideIconByName("create-lucide-icon")).toBeUndefined();
   expect(lucideIconNames.filter((name) => !lucideIconByName(name))).toEqual([]);
 });

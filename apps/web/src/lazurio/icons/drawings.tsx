@@ -97,6 +97,8 @@ export const Settings = draw("settings", "gear");
 export const Settings2 = draw("settings-2", "settings");
 export const ShieldCheck = draw("shield-check", "shield");
 export const SlidersHorizontal = draw("sliders-horizontal", "settings");
+/** No name of Lucide's: its sparkles stand for other things. */
+export const Sparks = draw("sparks", "sparks");
 export const SquareArrowOutUpRight = draw("square-arrow-out-up-right", "external");
 export const SquareMenu = draw("square-menu", "details");
 export const SquarePen = draw("square-pen", "new");
