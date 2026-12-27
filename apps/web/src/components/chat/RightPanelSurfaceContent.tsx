@@ -18,6 +18,7 @@ import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
 import type { ShortcutMatchContext } from "../../keybindings";
+import { PanelScreen } from "../../lazurio/PanelScreen";
 import { trackRequiredChunkLoad } from "../../lib/chunkReloadGuard";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import {
@@ -295,6 +296,8 @@ export function RightPanelSurfaceContent(props: {
           onClose={() => onCloseSurface(surface)}
         />
       );
+    case "lazurio":
+      return <PanelScreen key={surface.id} threadRef={threadRef} surface={surface} />;
     case "device":
       return (
         <Suspense fallback={null}>
