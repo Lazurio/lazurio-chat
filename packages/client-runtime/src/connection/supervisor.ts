@@ -54,6 +54,10 @@ const RETRY_BASE_DELAY_MS = 1_000;
 const LEARNED_ROUTE_SAVE_RETRY_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 300_000;
 const SESSION_LOSS_RETRY_DELAY_MS = 250;
+// A restarting server is back within seconds. For this long after a stable session drops, attempts
+// that find nobody answering repeat at a steady pace instead of outlasting the restart.
+const RESTART_RETRY_DELAY_MS = 1_000;
+const RESTART_RETRY_WINDOW_NANOS = Duration.toNanosUnsafe("2 minutes");
 // Someone is approving this device on the host; check back soon rather than climbing the ladder.
 const APPROVAL_PENDING_RETRY_DELAY_MS = 4_000;
 // A request lives 10 minutes; past that nobody is approving, so a forgotten device backs off.
@@ -237,6 +241,13 @@ export interface EnvironmentSupervisorOptions {
 function retryDelayMs(failureCount: number, random: number): number {
   const ceiling = Math.min(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS * 2 ** (failureCount + 1));
   return Math.round(ceiling / 2 + (ceiling / 2) * random);
+}
+
+/** Nobody answered, a proxy answered for a server that is down, or the server is still starting (503). */
+function serverMayBeRestarting(error: ConnectionAttemptError): boolean {
+  return error.httpStatus === undefined
+    ? error.reason === "network" || error.reason === "timeout"
+    : error.httpStatus >= 502 && error.httpStatus <= 504;
 }
 
 interface SilentRoute {
@@ -1762,8 +1773,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
 
   const run = Effect.fnUntraced(function* () {
     let failureCount = 0;
-    // Approval waits count as attempts but not toward backoff, so a later outage starts low.
+    // Approval and restart waits count as attempts but not toward backoff, so an outage starts low.
     let backoffFailures = 0;
+    let stableSessionLostAt: bigint | undefined;
     let retryAfterWake = false;
     let approvalWaits = 0;
     let latestFailure: ConnectionAttemptError | null = null;
@@ -1787,6 +1799,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       if (!currentIntent.desired) {
         resetRetryLadder();
         latestFailure = null;
+        stableSessionLostAt = undefined;
         yield* clearLease;
         yield* setState(availableState(currentIntent, generation));
         yield* waitForSignal;
@@ -1839,6 +1852,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         // reports no failure until it fails itself.
         latestFailure = null;
         if (outcome.stable) {
+          stableSessionLostAt = yield* Clock.monotonicTimeNanos;
           resetRetryLadder();
         }
       }
@@ -1888,7 +1902,13 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
       if (error.reason === "approval-pending") approvalWaits += 1;
       const awaitingApproval =
         error.reason === "approval-pending" && approvalWaits <= APPROVAL_PENDING_FAST_RETRIES;
-      if (!awaitingApproval) backoffFailures += 1;
+      // Only the primary environment: a phone or a relay pays for each attempt in battery or requests.
+      const awaitingRestart =
+        target._tag === "PrimaryConnectionTarget" &&
+        stableSessionLostAt !== undefined &&
+        (yield* Clock.monotonicTimeNanos) - stableSessionLostAt < RESTART_RETRY_WINDOW_NANOS &&
+        serverMayBeRestarting(error);
+      if (!awaitingApproval && !awaitingRestart) backoffFailures += 1;
       // Use the first jittered delay once without resetting the ladder. Even a wake during
       // every failed attempt must leave a full backoff between accelerated retries.
       retryAfterWake =
@@ -1902,12 +1922,14 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         ? APPROVAL_PENDING_RETRY_DELAY_MS
         : firstLoss
           ? Math.round(SESSION_LOSS_RETRY_DELAY_MS * (0.5 + (yield* Random.next) / 2))
-          : error.reason === "approval-pending"
-            ? Math.max(
-                APPROVAL_PENDING_RETRY_DELAY_MS,
-                retryDelayMs(backoffFailures - 1, yield* Random.next),
-              )
-            : retryDelayMs(retryAfterWake ? 0 : backoffFailures - 1, yield* Random.next);
+          : awaitingRestart
+            ? Math.round(RESTART_RETRY_DELAY_MS * (0.5 + (yield* Random.next) / 2))
+            : error.reason === "approval-pending"
+              ? Math.max(
+                  APPROVAL_PENDING_RETRY_DELAY_MS,
+                  retryDelayMs(backoffFailures - 1, yield* Random.next),
+                )
+              : retryDelayMs(retryAfterWake ? 0 : backoffFailures - 1, yield* Random.next);
       pendingRetry = Option.map(attemptSpan, (previousAttempt) => ({
         previousAttempt,
         failureCount,

@@ -373,6 +373,9 @@ export function mapRemoteEnvironmentError(
         ...detailFromError(error),
         hop: "server",
         via,
+        ...(error._tag === "RemoteEnvironmentAuthUndeclaredStatusError"
+          ? { httpStatus: error.status }
+          : {}),
       });
   }
 }

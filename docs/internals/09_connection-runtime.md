@@ -10,6 +10,11 @@ consume the runtime. Keeping retry and session ownership here prevents competing
   transport retries. Endpoint resolution and opening an RPC session are single attempts. Transient
   failures use jittered, capped exponential backoff that resets only after a connection stays up;
   offline and auth failures wait for an explicit wakeup.
+- For two minutes after the primary environment drops a stable session, attempts that nobody answers
+  (or that get a 502, 503 or 504: a proxy without its server, or a server still starting) repeat
+  every 0.5–1 second without climbing the ladder, so a server restart does not leave the client
+  waiting longer than the restart took. Refusals such as 429 keep the ladder, and so do saved remote environments and T3 Connect, where each attempt costs
+  battery or relay requests.
 - Foregrounding, network changes, explicit retries, offline reports, and a request the socket
   leaves unanswered probe the established session rather than blindly reconnecting (OS offline
   reports are often wrong, especially for loopback). Only a failed probe replaces the socket, with
