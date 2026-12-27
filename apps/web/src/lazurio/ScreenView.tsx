@@ -15,6 +15,7 @@ import {
 import { Spinner } from "~/components/ui/spinner";
 import { toastManager } from "~/components/ui/toast";
 import { useDelayedStatus } from "~/hooks/useDelayedStatus";
+import { dispatchSnapShotComposerFocus } from "~/lib/desktopSnapShot";
 import { openMessage } from "./compose";
 import { shellDrawsScreens } from "./screens";
 import { ShellElement, ShellTools, type ShellScreenEvent } from "./shellPanel";
@@ -42,8 +43,13 @@ export function ScreenView({
   const compose = async (text: string, element: EventTarget | null) => {
     if (!(await openMessage(router, text)))
       toastManager.add({ type: "error", title: gt`T3 Code could not open a new thread.` });
-    // A sheet or a dialog around the screen would cover the message.
-    else if (element instanceof HTMLElement && element.isConnected) closeDialogAround(element);
+    else if (element instanceof HTMLElement && element.isConnected) {
+      // The message went to the empty thread beside the screen. A sheet would cover it, and the
+      // focus is still in the frame. A phone would open its keyboard over the message.
+      closeDialogAround(element);
+      if (!window.matchMedia("(pointer: coarse)").matches)
+        window.requestAnimationFrame(dispatchSnapShotComposerFocus);
+    }
   };
   if (use(ShellPanel) === null) return <WaitForShell />;
   if (screen === undefined || !shellDrawsScreens()) return <Unavailable tools />;
