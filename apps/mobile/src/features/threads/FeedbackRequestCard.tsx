@@ -119,7 +119,11 @@ function PendingFeedbackRequest(props: {
           <T>Send this report to the T3 team?</T>
         </Text>
         <Text className="font-sans text-xs text-foreground-muted">
-          <T>This is everything that leaves your machine. Nothing is sent unless you tap Send.</T>
+          <T>
+            Nothing is sent unless you tap Send. That sends the report below, plus the provider and
+            model, the app version and release channel, your telemetry level, the time, and a random
+            ID.
+          </T>
         </Text>
       </View>
       {props.item.conversationTrace !== undefined ? (

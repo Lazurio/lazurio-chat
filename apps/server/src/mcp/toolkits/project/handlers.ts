@@ -1,3 +1,4 @@
+import { allowedWorkspace, folders } from "../../../lazurio/folder.ts";
 import {
   CommandId,
   GitRefName,
@@ -878,8 +879,26 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         });
         const imports = yield* ThreadImportService.ThreadImportService;
         const bundle = input.bundle;
-        const workspace =
-          bundle === undefined
+        // A bundle lands in a new worktree, which the managed Folder never works in.
+        const outsideFolder =
+          folders !== undefined &&
+          (bundle !== undefined ||
+            !(yield* allowedWorkspace(
+              yield* FileSystem.FileSystem,
+              folders.root,
+              project,
+              worktreePath ?? null,
+            )));
+        const workspace = outsideFolder
+          ? // Runs only when no earlier import is found, so the sender keeps its thread.
+            () =>
+              Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "invalid_request",
+                  message: "Only the managed Folder itself can continue a moved thread.",
+                }),
+              )
+          : bundle === undefined
             ? scratch
             : () =>
                 handoffs.applyBundle({

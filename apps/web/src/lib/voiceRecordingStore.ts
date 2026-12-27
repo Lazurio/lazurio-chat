@@ -1,3 +1,5 @@
+import { create } from "zustand";
+
 import { readStoredComposerDrafts, useComposerDraftStore } from "../composerDraftStore";
 import { usePromptStashStore } from "../promptStashStore";
 
@@ -84,14 +86,17 @@ async function pruneRecordings(now: number): Promise<void> {
   });
 }
 
+/** Names of the recordings this browser refused to keep, which a reload of this tab can lose. */
+export const useUnkeptRecordings = create<ReadonlySet<string>>(() => new Set<string>());
+
 /** Recording names are unique (`recording-<ms>.wav`), so the name keys the bytes. */
 export function saveVoiceRecording(file: File): void {
-  if (typeof indexedDB === "undefined") return;
   const now = Date.now();
   const entry: StoredRecording = { file, savedAt: now };
-  void withStore("readwrite", (store) => store.put(entry, file.name))
-    .then(() => pruneRecordings(now))
-    .catch(() => undefined);
+  void withStore("readwrite", (store) => store.put(entry, file.name)).then(
+    () => pruneRecordings(now).catch(() => undefined),
+    () => useUnkeptRecordings.setState((names) => new Set([...names, file.name]), true),
+  );
 }
 
 export async function readVoiceRecording(file: {

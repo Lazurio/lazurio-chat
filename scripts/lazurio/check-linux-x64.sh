@@ -9,7 +9,8 @@ exec bwrap --die-with-parent --unshare-all --new-session --clearenv \
   --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
   --ro-bind /etc/passwd /etc/passwd --ro-bind /etc/group /etc/group \
   --ro-bind "$PWD/release-cli/$asset" /archive.tar.gz --ro-bind "$PWD/LICENSE" /license \
-  --ro-bind "$PWD/apps/web/public" /icons --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
+  --ro-bind "$PWD/apps/web/public" /icons --ro-bind "$(realpath "$(command -v node)")" /node \
+  --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
   --setenv HOME /tmp/test --setenv PATH /tmp/test/bin:/usr/bin --chdir /tmp \
   /bin/bash -eu -o pipefail -s "$version" <<'TEST'
 version=$1
@@ -55,5 +56,51 @@ grep -Fx "Environment=T3CODE_HOME=$base" "$unit"
 grep -Fx "ExecStart=$exe __service-launcher" "$unit"
 grep -Fx -- '--user restart t3code.service' calls
 grep -Fq "\"activeVersion\": \"$version\"" "$base/runtime/service-state.json"
+
+# Run the service with the machine policy and the address its deployment provides.
+mkdir -p /etc/t3code
+cp policy.json /etc/t3code/
+# Only a source build reads its policy from here.
+export T3CODE_DEV_MANAGED_POLICY_PATH="$HOME/missing.json"
+if "$exe" update --base-dir "$base" > refused 2>&1; then exit 1; fi
+grep -Fq 'Example manages T3 Code updates.' refused
+# Behind an external origin, the service's own settings file cannot open the network.
+echo T3CODE_HOST=0.0.0.0 >> "$base/service.env"
+T3CODE_HOME=$base T3CODE_HOST=127.0.0.1 T3CODE_PORT=3773 T3CODE_EXTERNAL_ORIGIN=https://chat.example \
+  "$exe" __service-launcher > service.log 2>&1 &
+cat > client.mjs <<'CLIENT'
+const origin = "http://127.0.0.1:3773";
+const [token] = process.argv.slice(2);
+if (token === undefined) {
+  while (!(await fetch(origin).then((page) => page.ok, () => false)))
+    await new Promise((resolve) => setTimeout(resolve, 200));
+} else {
+  const socket = new WebSocket(`${origin.replace("http", "ws")}/ws?orchestrationProtocol=2`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  socket.onopen = () =>
+    socket.send(
+      JSON.stringify({
+        _tag: "Request",
+        id: "1",
+        tag: "server.updateServer",
+        payload: { targetVersion: "9.9.9" },
+        headers: [],
+      }),
+    );
+  socket.onmessage = ({ data }) => {
+    console.log(data);
+    if (data.includes('"Exit"')) process.exit();
+  };
+}
+CLIENT
+timeout 60 /node client.mjs || { cat service.log; exit 1; }
+ss -Hltn | tr -s ' ' | cut -d ' ' -f 4 > listening
+grep -Fxq 127.0.0.1:3773 listening
+if grep -v '^127\.0\.0\.1:' listening; then exit 1; fi
+timeout 60 /node client.mjs "$("$exe" auth session issue --base-dir "$base" --token-only)" > refused
+grep -Fq 'Example manages T3 Code updates.' refused
+kill %1
+wait %1 || true
 test ! -e "$HOME/.t3"
 TEST

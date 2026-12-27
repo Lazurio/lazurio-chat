@@ -569,7 +569,7 @@ function readSavedDrafts(storage: ReturnType<typeof createMemoryStorage>) {
     state.draftsByThreadKey,
   )) {
     for (const attachment of draft.attachments) {
-      attachment.dataUrl = storage.getItem(attachment.dataUrl as string);
+      attachment.dataUrl = storage.getItem(attachment.dataUrl as string) ?? attachment.dataUrl;
     }
   }
   return state.draftsByThreadKey;
@@ -845,14 +845,15 @@ describe("composerDraftStore context persistence", () => {
         write.mock.calls.filter(([, value]) => value.includes(image.dataUrl));
       const editor = (await openStore()).getState();
 
-      // A full storage refuses the picture's own entry: the older save must stay whole.
+      // A full storage refuses the picture's own entry: it stays in the save, which takes the edit.
       write.mockImplementation((name, value) => {
         if (value === image.dataUrl) throw new Error("QuotaExceededError");
         save(name, value);
       });
       editor.setPrompt(otherRef, "a");
       await vi.advanceTimersByTimeAsync(300);
-      expect(sharedStorage.getItem(COMPOSER_DRAFT_STORAGE_KEY)).toBe(older);
+      expect(savedDraft()).toMatchObject({ prompt: "older", attachments: [image] });
+      expect(readSavedDrafts(sharedStorage)[scopedThreadKey(otherRef)]?.prompt).toBe("a");
 
       write.mockClear();
       write.mockImplementation(save);
@@ -867,8 +868,26 @@ describe("composerDraftStore context persistence", () => {
       const reloaded = (await openStore()).getState();
       expect(reloaded.getComposerDraft(threadRef)?.persistedAttachments).toEqual([image]);
       reloaded.clearComposerContent(threadRef);
-      await vi.advanceTimersByTimeAsync(300);
+      // It stays a moment longer for a tab that had just read the older drafts.
+      await vi.advanceTimersByTimeAsync(300 + 5_000);
       expect(sharedStorage.getItem(pictureKey)).toBeNull();
+    });
+
+    it("saves an image again that the other tab removed while this tab still shows it", async () => {
+      const uploader = (await openStore()).getState();
+      await saveFirstImage(uploader);
+      const editor = (await openStore()).getState();
+      uploader.removeImage(threadRef, image.id);
+      await vi.advanceTimersByTimeAsync(300 + 5_000);
+      expect(savedDraft()).toMatchObject({ prompt: "uploader draft", attachments: [] });
+
+      const second = { ...image, id: "second", dataUrl: "data:image/png;base64,AQ==" };
+      editor.addImages(threadRef, hydrateImagesFromPersisted([second]));
+      await editor.syncPersistedAttachments(threadRef, [image, second]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(savedDraft()).toMatchObject({ attachments: [image, second] });
+      const reloaded = (await openStore()).getState().getComposerDraft(threadRef);
+      expect(reloaded?.persistedAttachments).toEqual([image, second]);
     });
 
     it("leaves the other tab's draft alone after a send with no follow-up", async () => {
