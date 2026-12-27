@@ -8910,6 +8910,7 @@
   "134a7d9754fc2217": "Complete sign-in in the terminal below.",
   "effd613ec02d2f4c": "Enter your credentials below.",
   "7ce2be46cd87362b": "Choose how to save your sign-in below.",
+  "fd9788699c46c234": "Sign out before signing in with another account.",
   "0739a81c1e02a6b3": "Signed in.",
   "3a94f973b9a860e6": ["Turn on ", ["provider"], " to sign in."],
   "887fc319c9b3e00a": ["Checking ", ["provider"], "…"],

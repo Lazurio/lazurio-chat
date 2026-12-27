@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import { makeCodexCliAuth } from "./CodexCliAuth.ts";
 
@@ -119,6 +120,7 @@ it.live.each([
   ([callbackMode, interaction]) =>
     Effect.gen(function* () {
       const h = yield* makeHarness("hang");
+      const before = Date.now();
       const started = yield* h.controller.start(
         "owner",
         undefined,
@@ -126,6 +128,9 @@ it.live.each([
         undefined,
         callbackMode,
       );
+      const duration = (callbackMode === "server" ? 5 : 15) * 60_000;
+      assert.isAtLeast(Date.parse(started.expiresAt!), before + duration);
+      assert.isAtMost(Date.parse(started.expiresAt!), Date.now() + duration);
       const waiting = yield* h.phase("waiting");
       assert.deepEqual(waiting.interaction, interaction);
       const pid = yield* h.pid;
@@ -141,6 +146,22 @@ it.live.each([
     }).pipe(Effect.scoped, provide),
 );
 
+it.effect("expires a Codex device code at fifteen minutes and accepts a fresh attempt", () =>
+  Effect.gen(function* () {
+    const h = yield* makeHarness("hang");
+    const start = h.controller.start("owner", undefined, "chatgpt", undefined, "client");
+    const first = yield* start;
+    yield* h.phase("waiting");
+    yield* TestClock.adjust("14 minutes");
+    assert.equal((yield* start).flowId, first.flowId);
+    yield* TestClock.adjust("1 minute");
+    assert.equal((yield* h.phase("failed")).message, "Sign-in expired. Start again.");
+    const retry = yield* start;
+    assert.notEqual(retry.flowId, first.flowId);
+    yield* h.controller.cancel("owner", retry.flowId!);
+  }).pipe(Effect.scoped, provide),
+);
+
 it.live("explains how to enable device code sign-in when ChatGPT refuses it", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness("deviceCodeDisabled");
@@ -154,7 +175,10 @@ it.live("signs in with an API key without exposing it on failure", () =>
   Effect.gen(function* () {
     for (const scenario of ["complete", "rejectApiKey"] as const) {
       const h = yield* makeHarness(scenario);
+      const before = Date.now();
       const started = yield* h.controller.start("owner", undefined, "apiKey");
+      assert.isAtLeast(Date.parse(started.expiresAt!), before + 300_000);
+      assert.isAtMost(Date.parse(started.expiresAt!), Date.now() + 300_000);
       const waiting = yield* h.phase("waiting");
       assert.deepEqual(waiting.interaction, {
         type: "credentials",

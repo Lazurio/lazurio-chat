@@ -37,6 +37,8 @@ import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useFinishedToast } from "../../hooks/useFinishedToast";
 import { isWebUrl } from "@t3tools/shared/url";
 import { ensureLocalApi } from "../../localApi";
+import { requiresProviderSignOut } from "@t3tools/contracts/managedPolicy";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { textDirection } from "../../textDirection";
@@ -118,6 +120,7 @@ export function ProviderAuthenticationSection({
   const auth = query.data;
   const interaction = auth?.interaction;
   const active = isProviderSignInActive(auth);
+  const signOutFirst = requiresProviderSignOut(useManagedPolicy(environmentId), provider.driver);
   const signedIn = isProviderSignedIn(provider, auth);
   const isDiscovering = !query.error && isDiscoveringSignInMethods(provider, auth);
   const needsExternalSetup = signsInOutsideApp(provider, auth);
@@ -198,9 +201,12 @@ export function ProviderAuthenticationSection({
       else if (!isAtomCommandInterrupted(result)) {
         const failure = squashAtomCommandFailure(result);
         setError(
-          failure instanceof Error
-            ? (thrownErrorMessage(failure, m) ?? failure.message)
-            : gt`Provider sign-in failed. Try again.`,
+          failure instanceof Error &&
+            failure.message === "Sign out before signing in with another account."
+            ? gt`Sign out before signing in with another account.`
+            : failure instanceof Error
+              ? (thrownErrorMessage(failure, m) ?? failure.message)
+              : gt`Provider sign-in failed. Try again.`,
         );
       }
     } catch {
@@ -363,7 +369,7 @@ export function ProviderAuthenticationSection({
             {signedIn ? (
               <ProviderAccountMenu
                 switchLabel={
-                  provider.setup?.canAuthenticate !== false && canStart
+                  !signOutFirst && provider.setup?.canAuthenticate !== false && canStart
                     ? usesCredentials
                       ? gt`Reconnect`
                       : gt`Switch account`
