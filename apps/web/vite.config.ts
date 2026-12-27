@@ -8,6 +8,8 @@ import { defineProject, type TestProjectInlineConfiguration } from "vite-plus/te
 import "vite-plus/test/config";
 import { defineConfig, type Connect, type Plugin } from "vite-plus";
 import * as Hash from "effect/Hash";
+import cs from "./src/i18n/translations/cs.json" with { type: "json" };
+import en from "./src/i18n/translations/en.json" with { type: "json" };
 import pkg from "./package.json" with { type: "json" };
 import pdfjsPkg from "pdfjs-dist/package.json" with { type: "json" };
 
@@ -442,6 +444,15 @@ export default defineConfig(({ command, mode }) => {
     },
     assetsInclude: ["**/*.wasm"],
     plugins: [
+      {
+        name: "lazurio:product-name",
+        apply: "build",
+        enforce: "pre",
+        resolveId(id, importer) {
+          const wrapper = `${import.meta.dirname}/src/lazurio/productName.tsx`;
+          if (id === "gt-react" && importer !== wrapper) return wrapper;
+        },
+      },
       bootstrapTitlePlugin(),
       devCompressionPlugin(),
       desktopFrontendPlugin(),
@@ -484,6 +495,14 @@ export default defineConfig(({ command, mode }) => {
       ],
     },
     define: {
+      // Only send the factual keys and their English literals (plain msg has no key).
+      __UPSTREAM_REFERENCES__: JSON.stringify(
+        Object.entries(cs)
+          .filter(([, text]) => JSON.stringify(text).includes("T3 Code"))
+          .flatMap(([key]) => [key, (en as Record<string, unknown>)[key]])
+          .flat()
+          .filter((part) => typeof part === "string"),
+      ),
       "import.meta.env.VITE_WS_URL": JSON.stringify(configuredWsUrl ?? ""),
       // Override .env URLs with empty values in single-origin dev so clients use window.location.origin.
       "import.meta.env.VITE_HTTP_URL": JSON.stringify(configuredHttpUrl ?? ""),
