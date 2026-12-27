@@ -116,7 +116,7 @@ Ask your agent to report a T3 Code bug or missing capability to the T3 team. Cho
 - **Off** disables feedback tools and `t3 feedback`.
 - **Automatic** also lets agents report T3 Code problems on their own. These reports can include the problem kind, tool or command name, error code, provider, and model. They exclude report and conversation text. This mode enables `t3 feedback` CLI reporting (up to 10 reports per hour).
 
-A report you approve contains what the agent expected, what happened, and any workaround (up to 300 characters each), plus an outline of recent turns without their text. If you select **Include the conversation**, it also contains up to 16 KB of conversation text. A report sent without a card contains only the problem kind, the tool or command name, the error code when known, and the provider and model.
+A report you approve contains what the agent expected, what happened, and any workaround (up to 300 characters each), plus an outline of recent turns without their text. If you select **Include the conversation**, it also contains up to 16 KB of conversation text. Sending adds the provider and model, the app version and release channel, your telemetry level, the time, and a random ID. A report sent without a card contains only the problem kind, the tool or command name, the error code when known, and the provider and model.
 
 Before saving a report, T3 Code tries to remove your home folder, username, hostname, workspace paths, branch, project title, Git remotes, and secret-like strings. This is best effort, so read the preview. Reports are sent without your install ID or host details.
 

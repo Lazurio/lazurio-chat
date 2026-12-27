@@ -14,6 +14,11 @@ test ! -e apps/server/dist/resource-monitor
 node scripts/update-release-package-versions.ts "$version"
 # Keep the server registry aligned with the runtime staged by stage.py.
 export LAZURIO_LINUX_X64=1
+# An unset channel marks a source build, whose environment may replace the machine policy.
+case $version in
+  *-preview.*) export T3CODE_TELEMETRY_CHANNEL=preview ;;
+  *) export T3CODE_TELEMETRY_CHANNEL=stable ;;
+esac
 vp run --filter t3 build
 node apps/server/scripts/cli.ts build-exe
 cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml

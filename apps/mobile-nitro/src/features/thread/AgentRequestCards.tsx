@@ -512,7 +512,7 @@ function PendingFeedbackRequest(props: {
         <RequestNote>
           {m(
             msg(
-              "This is everything that leaves your machine. Nothing is sent unless you tap Send.",
+              "Nothing is sent unless you tap Send. That sends the report below, plus the provider and model, the app version and release channel, your telemetry level, the time, and a random ID.",
             ),
           )}
         </RequestNote>

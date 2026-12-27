@@ -129,7 +129,11 @@ function PendingFeedbackRequest(props: {
       </div>
       <div className="flex min-w-0 flex-col gap-2.5 rounded-lg border border-border bg-background px-2.5 pt-2 pb-2.5">
         <p className="min-w-0 px-1 text-xs text-muted-foreground">
-          <T>This is everything that leaves your machine. Nothing is sent unless you press Send.</T>
+          <T>
+            Nothing is sent unless you press Send. That sends the report below, plus the provider
+            and model, the app version and release channel, your telemetry level, the time, and a
+            random ID.
+          </T>
         </p>
         {props.item.conversationTrace !== undefined ? (
           <label className="flex min-w-0 items-center justify-between gap-3 px-1">
