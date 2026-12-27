@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { useRouter } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { UnplugIcon } from "lucide-react";
 import { use, type Ref } from "react";
@@ -12,7 +14,10 @@ import {
   EmptyTitle,
 } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
+import { toastManager } from "~/components/ui/toast";
 import { useDelayedStatus } from "~/hooks/useDelayedStatus";
+import { dispatchSnapShotComposerFocus } from "~/lib/desktopSnapShot";
+import { folderProjectAtom, openMessage } from "./compose";
 import { shellDrawsScreens } from "./screens";
 import { ShellElement, ShellTools, type ShellScreenEvent } from "./shellPanel";
 import { ShellPanel } from "./shellPanelState";
@@ -34,6 +39,21 @@ export function ScreenView({
   /** The screen asks to go to another place, empty for where it starts. */
   readonly onNavigate: (at: string) => void;
 }) {
+  const gt = useGT();
+  const router = useRouter();
+  const folder = useAtomValue(folderProjectAtom);
+  const compose = async (text: string, element: EventTarget | null) => {
+    const opened = folder && (await openMessage(router, folder, text));
+    if (opened === false)
+      toastManager.add({ type: "error", title: gt`T3 Code could not open a new thread.` });
+    else if (opened && element instanceof HTMLElement && element.isConnected) {
+      // The message went to the empty thread beside the screen. A sheet would cover it, and the
+      // focus is still in the frame. A phone would open its keyboard over the message.
+      closeDialogAround(element);
+      if (!window.matchMedia("(pointer: coarse)").matches)
+        window.requestAnimationFrame(dispatchSnapShotComposerFocus);
+    }
+  };
   if (use(ShellPanel) === null) return <WaitForShell />;
   if (screen === undefined || !shellDrawsScreens()) return <Unavailable tools />;
   return (
@@ -41,10 +61,12 @@ export function ScreenView({
       name="lazurio-screen"
       screen={screen}
       at={at}
+      compose={folder !== null}
       {...(ref ? { ref } : {})}
       className="block min-h-0 flex-1 outline-none"
       onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {
         if (detail.kind === "navigate") onNavigate(detail.at);
+        else if (detail.kind === "compose") void compose(detail.text, currentTarget);
         else if (currentTarget instanceof HTMLElement) closeDialogAround(currentTarget);
       }}
     />
