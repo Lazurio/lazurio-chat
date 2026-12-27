@@ -246,6 +246,16 @@ describe("Spec: Pull Requests Routing, Mutations, Optimistic State, Persistence,
             calls: ["localOrigin:read"],
           }),
 
+          // An account the caller chose itself is not replaced by the one signed in now.
+          PullRequests.resetTraces(),
+          PullRequests.route(LOCAL_ORIGIN_HOST, "runAction", {
+            ...ROUTING_MERGE,
+            expectedAccountId: "chosen",
+          }),
+          PullRequests.expectTrace({
+            mutations: [{ environment: "localOrigin", expectedAccountId: "chosen" }],
+          }),
+
           // Local origin stays ahead of another local environment for writes.
           PullRequests.resetTraces(),
           PullRequests.route(LOCAL_ORIGIN_HOST, "runAction", ROUTING_MERGE),
