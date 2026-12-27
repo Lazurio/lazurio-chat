@@ -163,9 +163,13 @@ export async function reopenClosedView(
     case "linked-thread":
       panels.openLinkedThread(ref, surface);
       break;
-    case "lazurio":
-      panels.openScreen(ref, surface.screen, surface.at);
+    case "lazurio": {
+      // A tab opened since stays where it is.
+      const { surfaces } = selectThreadRightPanelState(panels.byThreadKey, rightPanelHostRef(ref));
+      const open = surfaces.some(({ id }) => id === surface.id);
+      panels.openScreen(ref, surface.screen, open ? undefined : surface.at);
       break;
+    }
     case "workflow-run":
       return false;
     default:

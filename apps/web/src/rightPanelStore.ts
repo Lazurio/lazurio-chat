@@ -146,7 +146,9 @@ export function decodeThreadSurface(surface: object): ThreadSurface | null {
 }
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
-const RIGHT_PANEL_STORAGE_VERSION = 18;
+// Between two of T3's versions, for the Platform's screens: a Chat that does not know them reads
+// the state anew and leaves them out, and T3's own next version is still a new one.
+const RIGHT_PANEL_STORAGE_VERSION = 17.1;
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),

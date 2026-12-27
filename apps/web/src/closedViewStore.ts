@@ -172,7 +172,8 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
           return createMemoryStorage();
         }
       }),
-      version: 3,
+      // T3's 3 and the Platform's screens; see `RIGHT_PANEL_STORAGE_VERSION`.
+      version: 3.1,
       migrate: (persisted) => {
         const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
           ?.entries;
