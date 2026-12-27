@@ -22,7 +22,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -325,14 +325,15 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
     ).pipe(
       Layer.provide(
         Layer.mergeAll(
-          ManagedPolicy.layerTest(
+          ServerSettingsService.layerTest(
+            {},
             input.lockedDriver
               ? {
-                  schemaVersion: 1,
+                  lockedSettings: [],
                   organization: "Example",
                   limits: {
                     providers: {
-                      instances: { [input.lockedDriver]: { locked: true, binaryPath: "/opt/cli" } },
+                      lockedInstanceFields: { [input.lockedDriver]: ["config.binaryPath"] },
                     },
                   },
                 }
@@ -411,7 +412,7 @@ const makeSubscriptionHarness = Effect.fn("ProviderAuthService.test.makeSubscrip
               }),
             ),
             makeProjectionStoreLayer(),
-            ManagedPolicy.layerTest(),
+            ServerSettingsService.layerTest(),
           ),
         ),
       ),
