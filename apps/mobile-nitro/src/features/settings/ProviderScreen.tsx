@@ -302,7 +302,7 @@ function ProviderDetail(props: {
   const savedName = savedProviderText(instance, "displayName");
   const canRemove = !row.isDefault || row.explicitInstance !== undefined;
 
-  const status = providerPageStatus(provider, enablement, instance.config, m, description.locks);
+  const status = providerPageStatus(provider, enablement, instance.config, m);
   const restartNotice =
     provider && enablement.enabled && !isProviderUpdateActive(provider)
       ? getProviderRestartNotice(provider)
@@ -381,7 +381,7 @@ function ProviderDetail(props: {
         locked={locked}
       />
     ) : null,
-    !locked && !status.managedInstall && provider && canManageProviderAccount(provider) ? (
+    !locked && provider && canManageProviderAccount(provider) ? (
       <ProviderAccount
         key="account"
         environmentId={environmentId}

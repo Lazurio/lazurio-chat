@@ -2,7 +2,6 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import { type M, mSource, msg } from "gt-i18n";
 
 import {
-  type ManagedInstanceLocks,
   missingProviderProgram,
   type ProviderInstanceEnablement,
 } from "./providerInstanceSettings.ts";
@@ -33,7 +32,6 @@ export interface ProviderPageStatus {
   readonly line: string | null;
   /** All the environment says about it. */
   readonly full: string | null;
-  readonly managedInstall?: boolean;
 }
 
 /** How a provider is doing, in the words the list has for it. */
@@ -42,7 +40,6 @@ export function providerPageStatus(
   enablement: ProviderInstanceEnablement,
   config: unknown,
   resolve: M = mSource,
-  locks?: ManagedInstanceLocks,
 ): ProviderPageStatus {
   const state = providerCellState(provider, enablement);
   const said = provider?.message?.trim() || provider?.unavailableReason?.trim() || null;
@@ -50,19 +47,18 @@ export function providerPageStatus(
   const summary = getProviderInstanceSummary(provider, enabled, resolve);
   const text = summary.account ?? summary.headline;
   const dot = providerStatusTone(provider, enabled);
-  const missing = missingProviderProgram(provider, config, resolve, locks);
   // The Account section offers the sign-in, and the install where T3 Code can do it.
   if (
     state.kind !== "failed" ||
     provider === undefined ||
-    (!provider.installed && provider.setup?.canInstall === true && !missing?.managed) ||
+    (!provider.installed && provider.setup?.canInstall === true) ||
     providerVersionState(provider, { enabled: true, dispatching: false }).advisory?.emphasis ===
       "strong"
   ) {
     return { dot, text, line: null, full: null };
   }
+  const missing = missingProviderProgram(provider, config, resolve);
   return {
-    managedInstall: missing?.managed === true,
     dot,
     text,
     line: provider.installed && said !== null ? firstSentence(said) : null,

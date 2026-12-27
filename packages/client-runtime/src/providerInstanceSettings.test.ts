@@ -14,7 +14,6 @@ import {
   resolveProviderInstanceEnablement,
   resolveRemoteOperateAccess,
 } from "./providerInstanceSettings.ts";
-import { providerPageStatus } from "./providerPageText.ts";
 
 describe("buildProviderInstanceOverridePatch", () => {
   const projectId = ProjectId.make("project-a");
@@ -187,14 +186,6 @@ it.each(["codex", "claudeAgent", "pi"])(
       slashCommands: [],
       skills: [],
     };
-    const enabled = {
-      enabled: true,
-      deviceEnabled: true,
-      mixed: false,
-      projectScoped: false,
-      overridden: false,
-      projectDenial: undefined,
-    };
     const locks = managedInstanceLocks(
       {
         ...policy,
@@ -215,10 +206,6 @@ it.each(["codex", "claudeAgent", "pi"])(
       if (kind === "pi" && settings !== config)
         expect(own?.installCommand).toContain("npm install");
     }
-    expect(providerPageStatus(provider, enabled, config).full).toContain("Change the command");
-    const managedPage = providerPageStatus(provider, enabled, config, undefined, locks);
-    expect(managedPage.full).toBe("Can't start /missing/tool. " + advice);
-    expect(managedPage.managedInstall).toBe(true);
     const otherLock = managedInstanceLocks(
       {
         ...policy,
@@ -228,11 +215,6 @@ it.each(["codex", "claudeAgent", "pi"])(
     );
     expect(missingProviderProgram(provider, config, undefined, otherLock)).toEqual(
       missingProviderProgram(provider, config),
-    );
-    const installable = { ...provider, setup: { canInstall: true, canAuthenticate: true } };
-    expect(providerPageStatus(installable, enabled, {}).full).toBeNull();
-    expect(providerPageStatus(installable, enabled, {}, undefined, locks).managedInstall).toBe(
-      true,
     );
   },
 );
