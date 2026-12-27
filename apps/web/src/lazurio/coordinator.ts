@@ -66,7 +66,7 @@ export function useCoordinator() {
 export type CoordinatorSign = "working" | "waiting" | "failed" | "answered";
 
 /** What the figure says about the thread. Null while it has nothing to say. */
-export function coordinatorSign(
+function coordinatorSign(
   thread: EnvironmentThreadShell,
   lastVisitedAt: string | undefined,
   open: boolean,

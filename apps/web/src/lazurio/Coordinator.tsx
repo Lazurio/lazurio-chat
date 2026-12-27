@@ -15,7 +15,6 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
-import { ESCAPE_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
 import { Button } from "~/components/ui/button";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useViewportSize } from "~/hooks/useViewportSize";
@@ -373,21 +372,13 @@ function useWindowEvents(props: {
     } else if (props.full) props.setLarge(false);
     else props.close();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window key listener that runs after the chat's own Escape handlers
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window key listener, which menus and dialogs dismissed by Escape do not let the key reach
   useEffect(() => {
     if (!open) return;
     const inside = (node: EventTarget | null) =>
       node instanceof Node && root.current?.contains(node) === true;
-    // Read before the layer closes, as its own handler runs first.
-    let layered = false;
-    const before = (event: KeyboardEvent) => {
-      if (event.key === "Escape")
-        layered = [...document.querySelectorAll(ESCAPE_LAYER_SELECTOR)].some(
-          (layer) => layer.parentElement !== root.current,
-        );
-    };
-    const after = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || layered || event.defaultPrevented) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.isComposing || event.keyCode === 229 || event.repeat) return;
       const elsewhere = event.target !== document.body && !inside(event.target);
       // Beside a small window, Escape belongs to the chat.
@@ -395,11 +386,7 @@ function useWindowEvents(props: {
       event.preventDefault();
       onEscape();
     };
-    window.addEventListener("keydown", before, true);
-    window.addEventListener("keydown", after);
-    return () => {
-      window.removeEventListener("keydown", before, true);
-      window.removeEventListener("keydown", after);
-    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, props.phone, root]);
 }

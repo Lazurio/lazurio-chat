@@ -2210,6 +2210,14 @@ it("leaves Escape to what is open in the window and to the chat beside it", asyn
   await userEvent.keyboard("{Escape}");
   await settles(() => expect(menu()).toBeNull());
   await expect.element(coordinatorWindow).toBeVisible();
+  const picker = coordinatorWindow
+    .element()
+    .querySelector<HTMLElement>("[data-chat-provider-model-picker]")!;
+  await userEvent.click(picker);
+  await settles(() => expect(picker.getAttribute("aria-expanded")).toBe("true"));
+  await userEvent.keyboard("{Escape}");
+  await settles(() => expect(picker.getAttribute("aria-expanded")).toBe("false"));
+  await expect.element(coordinatorWindow).toBeVisible();
   chat().focus();
   await userEvent.keyboard("{Escape}");
   await expect.element(coordinatorWindow).toBeVisible();
