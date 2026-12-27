@@ -4,7 +4,6 @@ import type {
   UsageRecord,
   UsageSpeed,
 } from "@t3tools/provider-core/server/usage";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { CLAUDE_SYNTHETIC_MODEL } from "../provider/Drivers/claudeUsage.ts";
@@ -163,32 +162,8 @@ function serializeFile(entry: CachedFile, tables: InternTables): SerializedFile 
   };
 }
 
-const FILES_START = '{"files":{';
-const PARSE_YIELD_FILES = 32;
-const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
-const decodeJsonObject = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
-);
-
-/**
- * Parses a saved cache. The writer puts each file on its own line, which lets a long history parse
- * in slices while the server keeps answering. Caches saved without those lines parse whole.
- */
-export const parseScanCache = Effect.fnUntraced(function* (raw: string) {
-  const lines = raw.split("\n");
-  const tail = lines.pop();
-  if (lines.shift() !== FILES_START || tail?.startsWith("},") !== true) {
-    return yield* decodeJson(raw);
-  }
-  const files: Array<[string, unknown]> = [];
-  for (const [index, line] of lines.entries()) {
-    if (index % PARSE_YIELD_FILES === 0) yield* Effect.yieldNow;
-    const entry = yield* decodeJsonObject(`{${line.startsWith(",") ? line.slice(1) : line}}`);
-    files.push(...Object.entries(entry));
-  }
-  yield* Effect.yieldNow;
-  return { ...(yield* decodeJsonObject(`{${tail.slice(2)}`)), files: Object.fromEntries(files) };
-});
+/** Each transcript follows on its own line, so a reader can load a long history in slices. */
+export const SCAN_CACHE_FILES_START = '{"files":{';
 
 /** Yields the document in pieces so large caches never become one string; growing intern tables preserve indexes, retaining unused strings until restart. */
 export function makeScanCacheWriter(): (
@@ -197,7 +172,7 @@ export function makeScanCacheWriter(): (
 ) => Iterable<string> {
   const tables = makeInternTables();
   function* encode(entries: readonly (readonly [string, CachedFile])[], extra: object) {
-    yield FILES_START;
+    yield SCAN_CACHE_FILES_START;
     for (const [index, [path, entry]] of entries.entries()) {
       yield `\n${index === 0 ? "" : ","}${JSON.stringify(path)}:${JSON.stringify(serializeFile(entry, tables))}`;
     }
@@ -253,9 +228,9 @@ function isRecordArray(value: unknown): value is readonly unknown[] {
 export function decodeScanCache(
   document: unknown,
   formats: ReadonlyMap<UsageProviderKind, TranscriptUsageFormat<unknown>>,
+  isValidState = makeStateValidators(formats),
 ): ScanCache {
   const cache: ScanCache = new Map();
-  const isValidState = makeStateValidators(formats);
   if (typeof document !== "object" || document === null) return cache;
 
   const root = document as Partial<SerializedCache>;
@@ -474,7 +449,7 @@ export function decodeScanCache(
   return cache;
 }
 
-function makeStateValidators(
+export function makeStateValidators(
   formats: ReadonlyMap<UsageProviderKind, TranscriptUsageFormat<unknown>>,
 ): ReadonlyMap<UsageProviderKind, (value: unknown) => boolean> {
   return new Map(

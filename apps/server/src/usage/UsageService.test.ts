@@ -1,6 +1,7 @@
 import * as CodexSampleUsage from "./CodexSampleUsage.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- the suite seeds and grows real
 // transcript trees on disk, outside the service's Effect FileSystem.
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -23,6 +24,7 @@ import {
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts";
+import * as ByteSize from "effect/ByteSize";
 import * as Duration from "effect/Duration";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -37,6 +39,7 @@ import * as Option from "effect/Option";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -2764,7 +2767,10 @@ describe("UsageService", () => {
   );
 
   // A server-shaped service whose disk the test can watch, stall and break.
-  const makeReleasable = Effect.fnUntraced(function* (options?: { readonly model?: string }) {
+  const makeReleasable = Effect.fnUntraced(function* (options?: {
+    readonly model?: string;
+    readonly small?: boolean;
+  }) {
     const { settings: claudeAndCodex, home, transcript } = yield* setup;
     const settings = withDefaultInstances(claudeAndCodex, "antigravity");
     yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5, options?.model)));
@@ -2773,6 +2779,9 @@ describe("UsageService", () => {
       antigravityCacheReads: 0,
       ratesFetches: 0,
       failWrites: false,
+      /** Reads back something else than was written. */
+      misread: false,
+      readBacks: 0,
       stall: undefined as Deferred.Deferred<void> | undefined,
     };
     const stalled = yield* Deferred.make<void>();
@@ -2786,14 +2795,36 @@ describe("UsageService", () => {
         ratesDocument: COPY_RATES,
       }),
     );
+    const { stateDir } = Context.get(context, ServerConfig.ServerConfig);
     const real = Context.get(context, FileSystem.FileSystem);
     const fileSystem = FileSystem.FileSystem.of({
       ...real,
-      readFileString: (path, encoding) => {
+      // Stands in for a history large enough to be worth releasing.
+      stat: (path) =>
+        real
+          .stat(path)
+          .pipe(
+            Effect.map((info) =>
+              NodePath.basename(path) === SCAN_CACHE_FILE_NAME && options?.small !== true
+                ? { ...info, size: ByteSize.bytes(20_000_000) }
+                : info,
+            ),
+          ),
+      readFile: (path) => {
         if (NodePath.basename(path) === SCAN_CACHE_FILE_NAME) disk.cacheReads += 1;
+        return real.readFile(path);
+      },
+      readFileString: (path, encoding) => {
         if (NodePath.basename(path) === ANTIGRAVITY_CACHE_FILE_NAME)
           disk.antigravityCacheReads += 1;
         return real.readFileString(path, encoding);
+      },
+      stream: (path, request) => {
+        if (NodePath.basename(path) !== SCAN_CACHE_FILE_NAME) return real.stream(path, request);
+        disk.readBacks += 1;
+        return disk.misread
+          ? Stream.make(new TextEncoder().encode("{}"))
+          : real.stream(path, request);
       },
       exists: (path) => {
         const stall = disk.stall;
@@ -2823,7 +2854,8 @@ describe("UsageService", () => {
       Effect.map(Context.get(UsageService.UsageService)),
       Effect.provideContext(Context.add(context, FileSystem.FileSystem, fileSystem)),
     );
-    return { service, disk, stalled, saved, transcript };
+    const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
+    return { service, disk, stalled, saved, transcript, cachePath };
   });
 
   // Saves run on real file I/O, so give them real time between steps of the test clock.
@@ -2832,24 +2864,24 @@ describe("UsageService", () => {
       Array.from({ length: minutes }),
       () =>
         TestClock.adjust(Duration.minutes(1)).pipe(
-          Effect.andThen(TestClock.withLive(Effect.sleep(20))),
+          Effect.andThen(TestClock.withLive(Effect.sleep(10))),
         ),
       { discard: true },
     );
 
-  it.effect("drops parsed history after ten idle minutes and loads it back from disk", () =>
+  it.effect("drops a long parsed history after thirty idle minutes and loads it back", () =>
     Effect.gen(function* () {
       const { service, disk, transcript } = yield* makeReleasable({ model: "claude-unlisted" });
       assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
-      yield* passMinutes(8);
+      yield* passMinutes(25);
       yield* service.readSummary(WINDOW);
-      yield* passMinutes(8);
+      yield* passMinutes(25);
       yield* service.readSummary(WINDOW);
       assert.strictEqual(disk.cacheReads, 1);
       assert.strictEqual(disk.antigravityCacheReads, 1);
       const ratesFetches = disk.ratesFetches;
 
-      yield* passMinutes(20);
+      yield* passMinutes(40);
       yield* Effect.promise(() => NodeFSP.rm(transcript));
       // The transcript is gone, so this answer can only come from the saved history.
       const reads = yield* Effect.forEach(
@@ -2865,6 +2897,16 @@ describe("UsageService", () => {
     }),
   );
 
+  it.effect("keeps a short history loaded", () =>
+    Effect.gen(function* () {
+      const { service, disk } = yield* makeReleasable({ small: true });
+      yield* service.readSummary(WINDOW);
+      yield* passMinutes(60);
+      yield* service.readSummary(WINDOW);
+      assert.strictEqual(disk.cacheReads, 1);
+    }),
+  );
+
   it.effect("keeps history while a scan runs whose caller has disconnected", () =>
     Effect.gen(function* () {
       const { service, disk, stalled } = yield* makeReleasable();
@@ -2873,7 +2915,7 @@ describe("UsageService", () => {
       const caller = yield* Effect.forkChild(service.readSummary(WINDOW));
       yield* Deferred.await(stalled);
       yield* Fiber.interrupt(caller);
-      yield* passMinutes(30);
+      yield* passMinutes(50);
 
       const second = yield* Effect.forkChild(service.readSummary(WINDOW));
       disk.stall = undefined;
@@ -2889,16 +2931,229 @@ describe("UsageService", () => {
       disk.failWrites = true;
       yield* service.readSummary(WINDOW);
       yield* Effect.promise(() => NodeFSP.rm(transcript));
-      yield* passMinutes(30);
+      yield* passMinutes(50);
       assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
       assert.strictEqual(disk.cacheReads, 1);
 
       disk.failWrites = false;
-      yield* TestClock.adjust(Duration.minutes(1));
+      yield* passMinutes(50);
       yield* Deferred.await(saved);
-      yield* passMinutes(40);
       assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
       assert.strictEqual(disk.cacheReads, 2);
+    }),
+  );
+
+  it.effect("keeps history whose saved file did not read back the same", () =>
+    Effect.gen(function* () {
+      const { service, disk, transcript } = yield* makeReleasable();
+      disk.misread = true;
+      yield* service.readSummary(WINDOW);
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
+      yield* passMinutes(50);
+      assert.isAbove(disk.readBacks, 1);
+      assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
+      assert.strictEqual(disk.cacheReads, 1);
+
+      disk.misread = false;
+      yield* passMinutes(50);
+      assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
+      assert.strictEqual(disk.cacheReads, 2);
+    }),
+  );
+
+  it.effect("keeps history while the saved file is not the one it verified", () =>
+    Effect.gen(function* () {
+      const { service, disk, transcript, cachePath } = yield* makeReleasable();
+      yield* service.readSummary(WINDOW);
+      yield* passMinutes(5);
+      yield* Effect.promise(async () => {
+        await NodeFSP.rm(transcript);
+        await NodeFSP.writeFile(cachePath, "damaged");
+      });
+      yield* passMinutes(60);
+      assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
+      assert.strictEqual(disk.cacheReads, 1);
+    }),
+  );
+
+  /** A saved history of 100 output tokens and a way to restart the service on top of it. */
+  const makeSaved = Effect.gen(function* () {
+    const { settings, home, transcript } = yield* setup;
+    const second = NodePath.join(NodePath.dirname(transcript), "sessions-2.jsonl");
+    const context = yield* Layer.build(layerService({ prefix: "usage-saves", home, settings }));
+    const { stateDir } = Context.get(context, ServerConfig.ServerConfig);
+    const real = Context.get(context, FileSystem.FileSystem);
+    const start = (fileSystem: FileSystem.FileSystem, scope: Scope.Scope) =>
+      UsageService.make.pipe(
+        Scope.provide(scope),
+        Effect.provideContext(Context.add(context, FileSystem.FileSystem, fileSystem)),
+      );
+    const readOnce = Effect.fnUntraced(function* () {
+      const scope = yield* Scope.make();
+      const service = yield* start(real, scope);
+      const summary = yield* service.readSummary(WINDOW);
+      yield* service.awaitPersisted;
+      yield* Scope.close(scope, Exit.void);
+      return totalOutputTokens(summary);
+    });
+    // Long, so a later transcript is saved as changes to it.
+    const lines = Array.from({ length: 19 }, (_, index) => claudeLine(100 + index, 5));
+    const growing = NodePath.join(NodePath.dirname(transcript), "sessions-1.jsonl");
+    yield* Effect.promise(() => NodeFSP.writeFile(transcript, lines.join("")));
+    yield* Effect.promise(() =>
+      NodeFSP.writeFile(growing, claudeLine(1, 5, "claude-fable-5", "session-1b")),
+    );
+    assert.strictEqual(yield* readOnce(), 100);
+    const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
+    return { cachePath, real, start, readOnce, transcript, growing, second };
+  });
+
+  it.effect.each([
+    ["snapshot", "kept previous"],
+    ["snapshot", "written"],
+    ["snapshot", "synced"],
+    ["snapshot", "renamed"],
+    ["snapshot", "previous changes"],
+    ["changes", "kept previous"],
+    ["changes", "written"],
+    ["changes", "synced"],
+    ["changes", "renamed"],
+  ] as const)("keeps deleted transcripts' usage after a crash with the %s %s", ([target, step]) =>
+    Effect.gen(function* () {
+      const { cachePath, real, start, readOnce, transcript, growing, second } = yield* makeSaved;
+      const changesPath = `${cachePath}.changes`;
+      const filePath = target === "snapshot" ? cachePath : changesPath;
+      yield* Effect.promise(() =>
+        NodeFSP.writeFile(second, claudeLine(2, 7, "claude-fable-5", "session-2")),
+      );
+      assert.strictEqual(yield* readOnce(), 107);
+      assert.isTrue(NodeFS.existsSync(changesPath));
+      yield* Effect.promise(async () => {
+        await NodeFSP.rm(second);
+        if (target === "changes") {
+          await NodeFSP.appendFile(growing, claudeLine(3, 11, "claude-fable-5", "session-1b"));
+          return;
+        }
+        // A new transcript goes before deleted ones, which rewrites the whole snapshot.
+        await NodeFSP.rm(transcript);
+        const third = NodePath.join(NodePath.dirname(second), "sessions-3.jsonl");
+        await NodeFSP.writeFile(third, claudeLine(3, 11, "claude-fable-5", "session-3"));
+      });
+
+      // From the chosen step on nothing else reaches the disk, as after a kill.
+      const crashed = yield* Deferred.make<void>();
+      const crash = Deferred.succeed(crashed, undefined).pipe(Effect.andThen(Effect.never));
+      let dead = false;
+      const die = Effect.suspend(() => {
+        dead = true;
+        return crash;
+      });
+      const unlessDead = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.suspend(() => (dead ? Effect.never : effect));
+      let lastTemp: string | undefined;
+      const crashing = FileSystem.FileSystem.of({
+        ...real,
+        remove: (path, options) =>
+          // Closing the test's scope is not part of the crash.
+          dead ? Effect.void : real.remove(path, options),
+        link: (from, to) => unlessDead(real.link(from, to)),
+        writeFile: (path, data, options) => unlessDead(real.writeFile(path, data, options)),
+        open: (path, options) =>
+          unlessDead(real.open(path, options)).pipe(
+            Effect.map((file) =>
+              NodePath.basename(path) === "contents.tmp"
+                ? new Proxy(file, {
+                    get: (opened, key) => {
+                      if (key === "sync") {
+                        lastTemp = path;
+                        if (step === "written") return isTarget() ? die : opened.sync;
+                        if (step === "synced")
+                          return isTarget() ? Effect.andThen(opened.sync, die) : opened.sync;
+                      }
+                      const value: unknown = Reflect.get(opened, key, opened);
+                      return typeof value === "function" ? value.bind(opened) : value;
+                    },
+                  })
+                : file,
+            ),
+          ),
+        rename: (from, to) =>
+          unlessDead(real.rename(from, to)).pipe(
+            Effect.andThen(
+              (step === "renamed" && to === filePath) ||
+                (step === "kept previous" && to === `${filePath}.previous`) ||
+                (step === "previous changes" && to === `${changesPath}.previous`)
+                ? die
+                : Effect.void,
+            ),
+          ),
+      });
+      // Only the snapshot holds the long transcript.
+      const isTarget = () => {
+        const raw = lastTemp === undefined ? "" : NodeFS.readFileSync(lastTemp, "utf8");
+        const isSnapshot = raw.includes(NodePath.basename(transcript));
+        return raw.startsWith('{"files":{\n') && isSnapshot === (target === "snapshot");
+      };
+
+      const scope = yield* Scope.make();
+      const service = yield* start(crashing, scope);
+      assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 118);
+      const saving = yield* Effect.forkChild(service.awaitPersisted);
+      yield* Deferred.await(crashed);
+      yield* Fiber.interrupt(saving);
+
+      // The deleted transcripts live only in the saved files.
+      assert.strictEqual(yield* readOnce(), 118);
+      assert.strictEqual(yield* readOnce(), 118);
+    }),
+  );
+
+  it.effect.each(["missing", "empty", "cut off"] as const)(
+    "falls back to the previous saved history when the current one is %s",
+    (damage) =>
+      Effect.gen(function* () {
+        const { cachePath, readOnce, transcript, growing } = yield* makeSaved;
+        yield* Effect.promise(async () => {
+          await NodeFSP.rm(transcript);
+          await NodeFSP.rm(growing);
+          await NodeFSP.copyFile(cachePath, `${cachePath}.previous`);
+          if (damage === "missing") await NodeFSP.rm(cachePath);
+          else await NodeFSP.truncate(cachePath, damage === "empty" ? 0 : 200);
+        });
+        assert.strictEqual(yield* readOnce(), 100);
+        // Saved again, and the damaged file did not replace the good previous one.
+        yield* Effect.promise(() => NodeFSP.rm(`${cachePath}.previous`, { force: true }));
+        assert.strictEqual(yield* readOnce(), 100);
+      }),
+  );
+
+  it.effect("never writes over a saved history that it could not read", () =>
+    Effect.gen(function* () {
+      const { cachePath, real, start, readOnce, transcript, growing, second } = yield* makeSaved;
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
+      yield* Effect.promise(() => NodeFSP.rm(growing));
+      const denied = yield* Effect.flip(real.readFile(NodePath.dirname(cachePath)));
+      const scope = yield* Scope.make();
+      const service = yield* start(
+        FileSystem.FileSystem.of({
+          ...real,
+          readFile: (path) => (path === cachePath ? Effect.fail(denied) : real.readFile(path)),
+        }),
+        scope,
+      );
+      yield* Effect.promise(() =>
+        NodeFSP.writeFile(second, claudeLine(2, 7, "claude-fable-5", "session-2")),
+      );
+      const reading = yield* Effect.forkChild(service.readSummary(WINDOW));
+      yield* TestClock.withLive(Effect.sleep(50));
+      for (let retry = 0; retry < 4; retry += 1) {
+        yield* TestClock.adjust(Duration.millis(200));
+        yield* TestClock.withLive(Effect.sleep(20));
+      }
+      assert.strictEqual(totalOutputTokens(yield* Fiber.join(reading)), 7);
+      yield* service.awaitPersisted;
+      yield* Scope.close(scope, Exit.void);
+      assert.strictEqual(yield* readOnce(), 107);
     }),
   );
 
@@ -2933,10 +3188,10 @@ describe("UsageService", () => {
       const stopped = yield* start(
         FileSystem.FileSystem.of({
           ...real,
-          readFileString: (path, encoding) =>
+          readFile: (path) =>
             path === `${older}.changes`
               ? Deferred.succeed(loading, undefined).pipe(Effect.andThen(Effect.never))
-              : real.readFileString(path, encoding),
+              : real.readFile(path),
         }),
         scope,
       );
