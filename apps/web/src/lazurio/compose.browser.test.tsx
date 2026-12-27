@@ -24,7 +24,13 @@ import { folderProjectAtom } from "./compose";
 import { ScreenView } from "./ScreenView";
 import { ShellPanelHost } from "./ShellPanelHost";
 
-const FOLDER = scopeProjectRef(EnvironmentId.make("environment"), ProjectId.make("folder"));
+const PROJECT = {
+  id: ProjectId.make("folder"),
+  environmentId: EnvironmentId.make("environment"),
+  title: "Folder",
+  workspaceRoot: "/folder",
+};
+const FOLDER = scopeProjectRef(PROJECT.environmentId, PROJECT.id);
 const PLACE = "/screen?at=new%2Fexample%2Fdescribe";
 const loadFakeShell = async (): Promise<unknown> => ({ subscribePanel: fakeShell.subscribePanel });
 
@@ -39,8 +45,7 @@ async function openScreen({
   const get = appAtomRegistry.get.bind(appAtomRegistry);
   const registry = vi.spyOn(appAtomRegistry, "get").mockImplementation(((atom: never) => {
     if (atom === folderProjectAtom) return folder;
-    if (atom === environmentProjects.projectsAtom)
-      return [{ id: FOLDER.projectId, environmentId: FOLDER.environmentId, title: "Folder" }];
+    if (atom === environmentProjects.projectsAtom) return [PROJECT];
     return get(atom);
   }) as never);
   useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
