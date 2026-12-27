@@ -1,8 +1,8 @@
 import { msg } from "gt-react";
 import {
   BoxIcon,
+  LanguagesIcon,
   LockIcon,
-  MessagesSquareIcon,
   MonitorIcon,
   PaletteIcon,
   UserRoundIcon,
@@ -35,9 +35,10 @@ const SECTIONS: ReadonlyArray<{
     searchTerms: msg("setup first steps onboarding"),
   },
   {
+    // Not the two bubbles of T3's own "Threads" beside it: a phone shows only the icons.
     at: "agents",
     label: msg("Agent communication"),
-    Icon: MessagesSquareIcon,
+    Icon: LanguagesIcon,
     searchTerms: msg("language tone detail coordination own instructions"),
   },
   {
