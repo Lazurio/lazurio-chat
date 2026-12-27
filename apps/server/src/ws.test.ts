@@ -10,7 +10,7 @@ import {
 import { makeManualOnlyProviderMaintenanceCapabilities } from "@t3tools/provider-core/server/maintenanceResolver";
 import { fromRunner } from "@t3tools/provider-core/server/textGenerationOperations";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
-import { assert, it } from "@effect/vitest";
+import { assert, it, vi } from "@effect/vitest";
 import {
   AuthAccessReadScope,
   AuthEnvironmentScope,
@@ -23,6 +23,7 @@ import {
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
+  CommandId,
   NodeId,
   EnvironmentId,
   EventId,
@@ -68,6 +69,7 @@ import {
   ServerConfigStreamEvent,
   applyServerProviderDeltas,
   expandCompactServerConfig,
+  ServerConfig as ServerConfigSchema,
   expandProviderModelCapabilities,
   serverConfigSnapshotDigest,
   type ServerProvider,
@@ -89,6 +91,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -135,6 +138,7 @@ import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as SessionStore from "./auth/SessionStore.ts";
 import * as UsageLimitSources from "./usage/UsageLimitSources.ts";
 import * as Keybindings from "./keybindings.ts";
+import * as Hosting from "./lazurio/folder.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as RpcInstrumentation from "./observability/RpcInstrumentation.ts";
 import * as HostResources from "./resourceTelemetry/HostResources.ts";
@@ -1647,6 +1651,107 @@ it.effect("shell enrichment loads only projects at refreshed workspace roots", (
     assert.deepEqual(refresh.resolvedRepositoryIdentityRoots, [workspaceRoot]);
     assert.deepEqual(rowsRead, [64, 2], "startup and refresh project rows read");
   }).pipe(Effect.scoped, Effect.provide(ReplayTestLayer)),
+);
+
+const encodeServerConfig = Schema.encodeEffect(ServerConfigSchema);
+const decodeServerConfig = Schema.decodeEffect(ServerConfigSchema);
+
+it.effect("tells the client the Coordinator's thread only while the Coordinator runs", () =>
+  Effect.gen(function* () {
+    const read = (folders: typeof Hosting.folders) =>
+      Effect.gen(function* () {
+        const spy = vi.spyOn(Hosting, "folders", "get").mockReturnValue(folders);
+        yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
+        const responses = yield* Queue.unbounded<ServerConfigStreamEvent>();
+        const server = yield* RpcServer.makeNoSerialization(
+          RpcGroup.make(WsSubscribeServerConfigRpc),
+          {
+            ...WS_RPC_SERVER_OPTIONS,
+            onFromServer: (response) =>
+              response._tag === "Chunk"
+                ? Effect.forEach(
+                    response.values,
+                    (value) => Queue.offer(responses, value as ServerConfigStreamEvent),
+                    { discard: true },
+                  )
+                : Effect.void,
+          },
+        ).pipe(
+          Effect.provide(
+            makeServerConfigRpcLayer("coordinator-config").pipe(
+              Layer.provide(layerServerConfigRpcServices("coordinator-config")),
+            ),
+          ),
+        );
+        yield* server.write(0, {
+          _tag: "Request",
+          id: RpcMessage.RequestId("config"),
+          tag: WS_METHODS.subscribeServerConfig,
+          payload: {},
+          headers: Headers.empty,
+        });
+        const event = yield* Queue.take(responses);
+        if (event.type !== "snapshot") return yield* Effect.die("Missing initial snapshot");
+        const { config } = event;
+        // The field survives the wire.
+        const sent = yield* encodeServerConfig(config).pipe(Effect.flatMap(decodeServerConfig));
+        return Object.fromEntries(
+          Object.entries(sent).filter(([key]) => key.startsWith("lazurio")),
+        );
+      }).pipe(Effect.scoped);
+    const managed = { root: "/lazurio", buddy: "/buddy" };
+    assert.deepEqual(yield* read(undefined), {});
+    assert.deepEqual(yield* read(managed), { lazurioManagedFolder: "/lazurio" });
+    // Startup leaves an undefined folder behind when the Coordinator could not start.
+    assert.deepEqual(yield* read({ ...managed, coordinator: undefined }), {
+      lazurioManagedFolder: "/lazurio",
+    });
+    assert.deepEqual(yield* read({ ...managed, coordinator: "/coordinator" }), {
+      lazurioManagedFolder: "/lazurio",
+      lazurioCoordinatorThreadId: "lazurio-coordinator",
+    });
+  }).pipe(Effect.scoped, Effect.provide(Layer.fresh(layerConfigSources))),
+);
+
+it.effect("keeps the Coordinator's project out of a resumed project list", () =>
+  Effect.gen(function* () {
+    const projects = yield* ProjectService.ProjectService;
+    const fs = yield* FileSystem.FileSystem;
+    const create = Effect.fnUntraced(function* (name: string) {
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: `t3-ws-${name}-` });
+      yield* projects.create({
+        commandId: CommandId.make(`create:${name}`),
+        projectId: ProjectId.make(name),
+        title: name,
+        workspaceRoot,
+      });
+      return workspaceRoot;
+    });
+    const spy = vi.spyOn(Hosting, "folders", "get").mockReturnValue({
+      root: yield* create("root"),
+      buddy: undefined,
+      coordinator: yield* create("coordinator"),
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
+    const stream = yield* subscribeOrchestrationV2Shell({
+      afterSequence: 0,
+      requestCompletionMarker: true,
+    });
+    const items = yield* stream.pipe(
+      Stream.takeUntil((item) => item.kind === "synchronized"),
+      Stream.runCollect,
+    );
+    assert.deepEqual(
+      items.flatMap((item) =>
+        item.kind === "project.updated"
+          ? [`${item.kind} ${item.project.id}`]
+          : item.kind === "project.removed"
+            ? [`${item.kind} ${item.projectId}`]
+            : [],
+      ),
+      ["project.updated root", "project.removed coordinator"],
+    );
+  }).pipe(Effect.scoped, Effect.provide(Layer.fresh(ReplayTestLayer))),
 );
 
 it.live.each([

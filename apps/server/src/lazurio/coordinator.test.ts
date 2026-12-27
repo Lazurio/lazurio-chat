@@ -1,0 +1,555 @@
+import * as Hosting from "./folder.ts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it, vi } from "@effect/vitest";
+import {
+  CommandId,
+  EnvironmentId,
+  MessageId,
+  ProjectId,
+  ProviderTurnId,
+  ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
+
+import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
+import * as GitManager from "../git/GitManager.ts";
+import type { McpInvocationScope } from "../mcp/McpInvocationContext.ts";
+import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
+import * as McpToolAccess from "../mcp/McpToolAccess.ts";
+import * as OrchestratorMcpService from "../mcp/OrchestratorMcpService.ts";
+import * as ProjectHandlers from "../mcp/toolkits/project/handlers.ts";
+import { ProjectToolkit } from "../mcp/toolkits/project/tools.ts";
+import { ClaudeProviderCapabilities } from "../orchestration-v2/Adapters/ClaudeAdapter.ts";
+import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
+import * as EventSink from "../orchestration-v2/EventSink.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
+import * as PendingSettleScripts from "../orchestration-v2/PendingSettleScripts.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadSettlementService from "../orchestration-v2/ThreadSettlementService.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as DocumentText from "../provider/DocumentText.ts";
+import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
+import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
+import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.ts";
+import * as PullRequestProviderRegistry from "../pullRequest/PullRequestProviderRegistry.ts";
+import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
+import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as VcsProvisioningService from "../vcs/VcsProvisioningService.ts";
+import { startCoordinator } from "./coordinator.ts";
+
+const driver = ProviderDriverKind.make("claudeAgent");
+const instanceId = ProviderInstanceId.make("claudeAgent");
+const modelSelection = { instanceId, model: "claude-test" };
+const provider: ServerProvider = {
+  instanceId,
+  driver,
+  enabled: true,
+  installed: true,
+  version: "test",
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-06-17T00:00:00.000Z",
+  models: [
+    { slug: modelSelection.model, name: modelSelection.model, isCustom: false, capabilities: null },
+  ],
+  slashCommands: [],
+  skills: [],
+};
+const layerSettlement = Layer.mergeAll(GitManager.layer, PendingSettleScripts.layer).pipe(
+  Layer.provide(FetchHttpClient.layer),
+  Layer.provideMerge(
+    PullRequestService.layer.pipe(
+      Layer.provide(PullRequestProviderRegistry.layer),
+      Layer.provide(PullRequestFilesViewed.layer),
+      Layer.provide(PullRequestReadCache.layer),
+      Layer.provide(SourceControlRateLimit.layer),
+      Layer.provide(FetchHttpClient.layer),
+    ),
+  ),
+);
+const environmentId = EnvironmentId.make("environment:coordinator");
+const id = Hosting.COORDINATOR_THREAD_ID;
+
+/** The server's own services with its three managed folders, started as startup starts them. */
+const startedServer = Effect.fn("test.startedServer")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-lazurio-" });
+  const buddy = yield* fs.makeTempDirectoryScoped({ prefix: "t3-buddy-" });
+  const coordinator = yield* fs.makeTempDirectoryScoped({ prefix: "t3-coordinator-" });
+  yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      vi.spyOn(Hosting, "folders", "get").mockReturnValue({ root, buddy, coordinator }),
+    ),
+    (spy) => Effect.sync(() => spy.mockRestore()),
+  );
+  const turns: Array<McpToolkitSupport.ScriptedStartedTurn> = [];
+  const adapter = McpToolkitSupport.makeScriptedProviderAdapter({
+    instanceId,
+    driver,
+    model: modelSelection.model,
+    cwd: coordinator,
+    capabilities: ClaudeProviderCapabilities,
+    turns,
+  });
+  const scope: McpInvocationScope = {
+    environmentId,
+    requestNamespace: "provider-session:coordinator",
+    thread: {
+      threadId: id,
+      providerSessionId: "provider-session:coordinator",
+      providerInstanceId: instanceId,
+    },
+    client: undefined,
+    capabilities: new Set(["orchestration"]),
+    issuedAt: 1,
+  };
+  const layerProviders = ProviderRegistryMock.layer([provider]);
+  const services = yield* Layer.build(
+    Layer.mergeAll(
+      OrchestratorMcpService.layer,
+      McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer),
+      VcsProvisioningService.layer,
+    ).pipe(
+      Layer.provideMerge(DocumentText.layer),
+      Layer.provideMerge(Layer.succeed(McpInvocationContext.McpInvocationContext, scope)),
+      Layer.provideMerge(
+        McpToolkitSupport.makeMcpTestBaseLayer({
+          prefix: "t3-coordinator-",
+          name: "coordinator",
+          adapterRegistry: ProviderAdapterRegistry.layerSingle(adapter),
+          providerRegistry: layerProviders,
+          settings: { defaultModelSelection: modelSelection },
+        }),
+      ),
+    ),
+  );
+  return yield* Effect.gen(function* () {
+    const projects = yield* ProjectService.ProjectService;
+    yield* startCoordinator(modelSelection);
+    const { project } = yield* projects.bootstrap({
+      commandId: CommandId.make("root"),
+      projectId: ProjectId.make("project:root"),
+      workspaceRoot: root,
+      title: "Lazurio",
+    });
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const { thread } = yield* orchestrator.getThreadProjection(id);
+    let commands = 0;
+    const commandId = () => CommandId.make(`command:${++commands}`);
+    const createThread = (threadId: ThreadId, projectId: ProjectId) =>
+      orchestrator.dispatch({
+        type: "thread.create",
+        commandId: commandId(),
+        threadId,
+        projectId,
+        title: threadId,
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "user",
+        creationSource: "web",
+      });
+    const send = (threadId: ThreadId) =>
+      orchestrator
+        .dispatch({
+          type: "message.dispatch",
+          commandId: commandId(),
+          threadId,
+          messageId: MessageId.make(`message:${commands}`),
+          text: "Start work",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        })
+        .pipe(
+          Effect.andThen(
+            Effect.flatMap(EffectWorker.OrchestrationEffectWorkerV2, (w) => w.drain()),
+          ),
+        );
+    return {
+      buddy,
+      coordinator,
+      services,
+      scope,
+      turns,
+      rootProject: project.id,
+      hiddenProject: thread.projectId,
+      commandId,
+      createThread,
+      send,
+    };
+  }).pipe(Effect.provide(services));
+});
+
+/** Ends a started turn as its provider would and answers the finished run. */
+const finishTurn = Effect.fn("test.finishTurn")(function* ({
+  turn,
+  events,
+}: McpToolkitSupport.ScriptedStartedTurn) {
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const eventSink = yield* EventSink.EventSinkV2;
+  const afterSequence = yield* eventSink.latestSequence();
+  yield* Queue.offer(events, {
+    type: "turn.terminal",
+    driver,
+    providerThreadId: turn.providerThread.id,
+    providerTurnId: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
+    runOrdinal: turn.runOrdinal,
+    status: "completed",
+    failure: null,
+    threadDisposition: "reusable",
+  });
+  yield* eventSink.stream({ afterSequence }).pipe(
+    Stream.filter(
+      ({ event }) => event.type === "run.updated" && event.payload.status === "completed",
+    ),
+    Stream.take(1),
+    Stream.runDrain,
+  );
+  return (yield* orchestrator.getThreadProjection(turn.threadId)).runs[0]!;
+});
+
+const refusal = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.exit(effect).pipe(
+    Effect.map((exit) => (Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "accepted")),
+  );
+
+it.effect("works in the Coordinator's folder only through its one thread", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { commandId, createThread, hiddenProject, rootProject, send, turns } = server;
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      yield* send(id);
+      assert.deepEqual(
+        turns.map(({ turn }) => turn.threadId),
+        [id],
+      );
+
+      const second = ThreadId.make("second");
+      const only = "The Coordinator's folder holds only its own thread.";
+      assert.include(yield* refusal(createThread(second, hiddenProject)), only);
+      const launch = (threadId: ThreadId | undefined, projectId: ProjectId) =>
+        launches.launch({
+          commandId: commandId(),
+          ...(threadId === undefined ? {} : { threadId }),
+          projectId,
+          title: "Second",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          workspaceStrategy: { type: "root" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      assert.include(yield* refusal(launch(second, hiddenProject)), only);
+      assert.include(yield* refusal(launch(undefined, hiddenProject)), only);
+      const run = yield* finishTurn(turns[0]!);
+      assert.include(
+        yield* refusal(
+          orchestrator.dispatch({
+            type: "thread.fork",
+            commandId: commandId(),
+            sourceThreadId: id,
+            targetThreadId: second,
+            sourcePoint: { type: "run", runId: run.id },
+            createdBy: "user",
+            creationSource: "web",
+          }),
+        ),
+        only,
+      );
+      assert.isNull(yield* projections.findThread(second));
+
+      // The rest of the server works as before.
+      yield* createThread(second, rootProject);
+      yield* send(second);
+      assert.equal(turns.at(-1)?.turn.threadId, second);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("starts the Coordinator's threads and tasks in the root project", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { hiddenProject, rootProject, scope, send } = server;
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      yield* send(id);
+      const projectOf = (threadId: ThreadId) =>
+        orchestrator
+          .getThreadProjection(threadId)
+          .pipe(Effect.map(({ thread }) => thread.projectId));
+
+      const task = yield* service.delegateTask(scope, { task: "Review the change." });
+      yield* worker.drain();
+      assert.equal(yield* projectOf(task.childThreadId!), rootProject);
+      assert.include(
+        server.turns.map(({ turn }) => turn.threadId),
+        task.childThreadId,
+      );
+
+      const created = yield* service.createThreads(scope, {
+        threads: [{ prompt: "Start work." }],
+      });
+      assert.equal(yield* projectOf(created.threads[0]!.threadId), rootProject);
+      const parent = yield* orchestrator.getThreadProjection(id);
+      assert.include(
+        parent.turnItems.flatMap((item) =>
+          item.type === "thread_created" ? [item.targetThreadId] : [],
+        ),
+        created.threads[0]!.threadId,
+      );
+
+      const toolkit = yield* ProjectToolkit;
+      const launched = yield* toolkit
+        .handle("t3_thread_launch", { title: "Launched", message: "Start work." })
+        .pipe(Stream.unwrap, Stream.runCollect);
+      const result = launched.at(-1)!.result;
+      assert.nestedPropertyVal(result, "projectId", rootProject);
+
+      // Naming the hidden project itself is refused in words the agent can act on.
+      const named = yield* toolkit
+        .handle("t3_thread_launch", {
+          title: "Second",
+          message: "Start work.",
+          projectId: hiddenProject,
+        })
+        .pipe(Stream.unwrap, Stream.runCollect);
+      assert.nestedPropertyVal(
+        named.at(-1)!.result,
+        "message",
+        "The Coordinator's folder holds only its own thread.",
+      );
+
+      const unbound = yield* service.scheduleTask(scope, {
+        title: "Unbound",
+        prompt: "Report.",
+        schedule: { type: "interval", everyMs: 3_600_000 },
+        bindToCurrentThread: false,
+      });
+      assert.equal(unbound.projectId, rootProject);
+      const bound = yield* service.scheduleTask(scope, {
+        title: "Bound",
+        prompt: "Look around.",
+        schedule: { type: "interval", everyMs: 3_600_000 },
+      });
+      assert.equal(bound.projectId, hiddenProject);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("takes no moved thread into the Coordinator's folder", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { buddy, commandId, createThread, hiddenProject, rootProject } = server;
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projects = yield* ProjectService.ProjectService;
+      const only = "The Coordinator's folder holds only its own thread.";
+      const managed = Hosting.folders;
+      const buddyProject = ProjectId.make("project:buddy");
+      const fromRoot = ThreadId.make("from-root");
+      const fromBuddy = ThreadId.make("from-buddy");
+      // Both threads date from before the host managed the folders.
+      vi.spyOn(Hosting, "folders", "get").mockReturnValue(undefined);
+      yield* projects.create({
+        commandId: commandId(),
+        projectId: buddyProject,
+        title: "Buddy",
+        workspaceRoot: buddy,
+      });
+      yield* createThread(fromRoot, rootProject);
+      yield* createThread(fromBuddy, buddyProject);
+      vi.spyOn(Hosting, "folders", "get").mockReturnValue(managed);
+
+      const threads = orchestrator
+        .getShellSnapshot()
+        .pipe(Effect.map((shell) => shell.threads.map(({ id, projectId }) => [id, projectId])));
+      const before = yield* threads;
+      for (const [threadId, expectedProjectId] of [
+        [fromRoot, rootProject],
+        [fromBuddy, buddyProject],
+      ] as const) {
+        assert.include(
+          yield* refusal(
+            orchestrator.dispatch({
+              type: "thread.workspace.move",
+              commandId: commandId(),
+              threadId,
+              projectId: hiddenProject,
+              worktreePath: null,
+              expectedProjectId,
+              expectedWorktreePath: null,
+            }),
+          ),
+          only,
+        );
+      }
+
+      // Another environment moves its thread here, as a linked client.
+      const toolkit = yield* ProjectToolkit;
+      const imported = yield* toolkit
+        .handle("t3_thread_import", {
+          source: {
+            environmentId: EnvironmentId.make("environment:other"),
+            threadId: ThreadId.make("there"),
+            handoffId: "move-in",
+          },
+          projectId: hiddenProject,
+          title: "Moved",
+          modelSelection,
+          messages: [],
+        })
+        .pipe(
+          Stream.unwrap,
+          Stream.runCollect,
+          Effect.provideService(McpInvocationContext.McpInvocationContext, {
+            environmentId,
+            requestNamespace: "client:linked",
+            thread: undefined,
+            client: {
+              sessionId: "linked",
+              label: "Other",
+              access: "full-access",
+              linked: true,
+              hostedAppUrl: undefined,
+            },
+            capabilities: new Set(["orchestration" as const]),
+            issuedAt: 1,
+          }),
+        );
+      const result = imported.at(-1)!.result;
+      // The sender takes this code as proof that no thread landed, and keeps its own.
+      assert.nestedPropertyVal(result, "code", "thread_not_found");
+      assert.nestedPropertyVal(result, "message", only);
+      assert.deepEqual(yield* threads, before);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("never archives, deletes, moves, or settles the Coordinator's thread", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { commandId, coordinator, createThread, hiddenProject, rootProject } = server;
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projects = yield* ProjectService.ProjectService;
+      const thread = orchestrator.getThreadProjection(id).pipe(Effect.map(({ thread }) => thread));
+      const before = yield* thread;
+      const idle = ThreadId.make("idle");
+      yield* createThread(idle, rootProject);
+      for (const type of ["thread.archive", "thread.delete"] as const) {
+        assert.include(
+          yield* refusal(orchestrator.dispatch({ type, commandId: commandId(), threadId: id })),
+          "The Coordinator's thread is permanent.",
+        );
+      }
+      assert.include(
+        yield* refusal(
+          orchestrator.dispatch({
+            type: "thread.handoff.update",
+            commandId: commandId(),
+            threadId: id,
+            expected: null,
+            handoff: {
+              state: "pending",
+              handoffId: "move",
+              environmentId: EnvironmentId.make("environment:other"),
+              label: "Other",
+            },
+          }),
+        ),
+        "The Coordinator's thread is permanent.",
+      );
+      for (const [threadId, projectId, reason] of [
+        [id, rootProject, "The Coordinator's thread works only in its own folder."],
+        [idle, hiddenProject, "The Coordinator's folder holds only its own thread."],
+      ] as const) {
+        assert.include(
+          yield* refusal(
+            orchestrator.dispatch({
+              type: "thread.workspace.move",
+              commandId: commandId(),
+              threadId,
+              projectId,
+              worktreePath: null,
+              expectedProjectId: threadId === id ? hiddenProject : rootProject,
+              expectedWorktreePath: null,
+            }),
+          ),
+          reason,
+        );
+      }
+      for (const change of [{ archived: true }, { delete: true }]) {
+        assert.notEqual(
+          yield* refusal(
+            "delete" in change
+              ? projects.delete({ projectId: hiddenProject, commandId: commandId(), force: true })
+              : projects.update({ projectId: hiddenProject, commandId: commandId(), ...change }),
+          ),
+          "accepted",
+        );
+      }
+      assert.deepEqual(yield* thread, before);
+      assert.notEqual(
+        yield* refusal(
+          Effect.flatMap(VcsProvisioningService.VcsProvisioningService, (vcs) =>
+            vcs.initRepository({ cwd: coordinator }),
+          ),
+        ),
+        "accepted",
+      );
+
+      yield* orchestrator.dispatch({
+        type: "thread.metadata.update",
+        commandId: commandId(),
+        threadId: id,
+        title: "Ada",
+      });
+      assert.equal((yield* thread).title, "Ada");
+
+      // Only the sweep sees the later date; moving the shared clock would run every other timer.
+      const clock = yield* Clock.Clock;
+      const later = 60 * 24 * 60 * 60 * 1_000;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const afterSequence = yield* eventSink.latestSequence();
+      const settlement = yield* ThreadSettlementService.make.pipe(
+        Effect.tap((service) => service.start()),
+        Effect.provideService(Clock.Clock, {
+          ...clock,
+          sleep: (duration) => clock.sleep(duration),
+          currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe() + later,
+          currentTimeMillis: Effect.map(clock.currentTimeMillis, (now) => now + later),
+        }),
+      );
+      // The sweep settles an ordinary idle thread and leaves the Coordinator's.
+      yield* eventSink.stream({ afterSequence }).pipe(
+        Stream.filter(({ event }) => event.type === "thread.settled" && event.threadId === idle),
+        Stream.take(1),
+        Stream.runDrain,
+      );
+      yield* settlement.drain;
+      assert.isNull((yield* thread).settledOverride);
+    }).pipe(Effect.provide(layerSettlement), Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

@@ -1,4 +1,4 @@
-import { allowedWorkspace, folders } from "../../../lazurio/folder.ts";
+import { allowedWorkspace, folders, workspaceRefusal } from "../../../lazurio/folder.ts";
 import {
   CommandId,
   GitRefName,
@@ -735,6 +735,14 @@ const launchesThread = McpToolAccess.startsThreads(
               message: error.cause.message,
             });
           }
+          // With a Coordinator, say why the server refused; its own reasons are plain text.
+          if (
+            folders?.coordinator !== undefined &&
+            error._tag === "ThreadLaunchError" &&
+            typeof error.cause === "string"
+          ) {
+            return new OrchestratorMcpFailure({ code: "invalid_request", message: error.cause });
+          }
           return unavailable();
         }),
       );
@@ -895,7 +903,12 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
               Effect.fail(
                 new OrchestratorMcpFailure({
                   code: "invalid_request",
-                  message: "Only the managed Folder itself can continue a moved thread.",
+                  message: workspaceRefusal(
+                    folders,
+                    undefined,
+                    project.workspaceRoot,
+                    "Only the managed Folder itself can continue a moved thread.",
+                  ),
                 }),
               )
           : bundle === undefined

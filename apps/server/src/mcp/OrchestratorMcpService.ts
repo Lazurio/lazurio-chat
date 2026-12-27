@@ -182,6 +182,7 @@ import {
   withoutAgentModePicks,
 } from "./delegatedTaskModes.ts";
 import {
+  newWorkProject,
   assertSendableThread,
   DEFAULT_WAIT_TIMEOUT_MS,
   MAX_WAIT_TIMEOUT_MS,
@@ -1880,13 +1881,28 @@ const make = Effect.gen(function* () {
     } as const;
   });
 
+  /** The caller as the parent of work it starts, which can belong to another project than its own. */
+  const asWorkParent = Effect.fn("OrchestratorMcpService.asWorkParent")(function* <
+    P extends Pick<OrchestrationV2ThreadProjection, "thread">,
+  >(parent: P) {
+    const projectId = yield* newWorkProject(parent.thread).pipe(
+      Effect.provideService(ProjectService.ProjectService, projects),
+      Effect.mapError((error) => failure("orchestration_error", error.message)),
+    );
+    return projectId === parent.thread.projectId
+      ? parent
+      : { ...parent, thread: { ...parent.thread, projectId, branch: null } };
+  });
+
   const loadThreadCaller = Effect.fn("OrchestratorMcpService.loadThreadCaller")(function* (
     scope: McpInvocationScope,
     operation: string,
   ) {
     yield* requireCapability(scope);
     const threadScope = yield* requireThreadScope(scope, operation);
-    const parent = yield* loadCallerRecords(threadScope.thread.threadId, ["runs"]);
+    const parent = yield* asWorkParent(
+      yield* loadCallerRecords(threadScope.thread.threadId, ["runs"]),
+    );
     return { scope: threadScope, parent } as const;
   });
 
@@ -2973,7 +2989,13 @@ const make = Effect.gen(function* () {
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-      const projectId = yield* resolveProjectTarget(scope, parent, input.projectId);
+      const projectId = yield* resolveProjectTarget(
+        scope,
+        input.bindToCurrentThread === false && parent !== undefined
+          ? yield* asWorkParent(parent)
+          : parent,
+        input.projectId,
+      );
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
       const project = yield* requireProject(projectId);
       const bindToCurrentThread =
@@ -3110,10 +3132,14 @@ const make = Effect.gen(function* () {
               ? parent.thread.id
               : null;
         // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
+        const projectId =
+          threadId === null && parent?.thread.projectId === existing.projectId
+            ? (yield* asWorkParent(parent)).thread.projectId
+            : existing.projectId;
         const workspaceStrategy =
           (threadId === null) === (existing.threadId === null)
             ? existing.workspaceStrategy
-            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId);
+            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, projectId);
         const upsertInput: ScheduledTaskUpsertInput = {
           id: existing.id,
           requireExisting: true,
@@ -3121,7 +3147,7 @@ const make = Effect.gen(function* () {
           prompt: input.prompt ?? existing.prompt,
           enabled: input.enabled ?? existing.enabled,
           schedule: input.schedule ?? existing.schedule,
-          projectId: existing.projectId,
+          projectId,
           threadId,
           threadMode:
             input.freshSession === undefined && input.bindToCurrentThread === undefined
