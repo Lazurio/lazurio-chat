@@ -73,7 +73,7 @@ export function ShellElement(props: {
   readonly "onlazurio-screen"?: (event: ShellScreenEvent) => void;
   readonly className?: string;
   readonly children?: ReactNode;
-  readonly ref?: Ref<ShellProfileElement>;
+  readonly ref?: Ref<ShellProfileElement> | undefined;
 }) {
   const { name, ...attributes } = props;
   const lang = useLocale();

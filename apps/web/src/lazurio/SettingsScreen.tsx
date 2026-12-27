@@ -3,7 +3,7 @@ import { T, useGT } from "gt-react";
 
 import { SettingsRow, SettingsSection } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
-import { ScreenContent } from "./ScreenPage";
+import { ScreenView } from "./ScreenView";
 import { useLazurioSettings } from "./settings";
 
 /**
@@ -13,7 +13,7 @@ import { useLazurioSettings } from "./settings";
 export function SettingsScreen({ section }: { readonly section: string }) {
   const navigate = useNavigate();
   return (
-    <ScreenContent
+    <ScreenView
       screen="settings"
       at={section}
       onNavigate={(at) =>
@@ -23,13 +23,6 @@ export function SettingsScreen({ section }: { readonly section: string }) {
           params: { section: at || "start" },
           replace: true,
         })
-      }
-      // The frame keeps its keys, so the shell passes on an Escape that nothing in it used. Given
-      // to the dialog as a key, it closes the way it always does and returns the focus.
-      onClose={(element) =>
-        element.dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
-        )
       }
     />
   );

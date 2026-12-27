@@ -92,6 +92,23 @@ describe("reopenClosedView", () => {
     },
   );
 
+  it("restores a screen of the Platform at the place it was closed", async () => {
+    const panels = useRightPanelStore.getState();
+    panels.openScreen(threadRef, "files", "Reports/2026");
+    panels.closeSurface(threadRef, "lazurio:files");
+    const [entry] = useClosedViewStore.getState().entries;
+    await reopenClosedView(entry!, { openPreview: vi.fn(), workspaceAvailable: false });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+    ).toEqual([{ id: "lazurio:files", kind: "lazurio", screen: "files", at: "Reports/2026" }]);
+    // One opened since keeps its place.
+    panels.openScreen(threadRef, "files", "Contracts");
+    await reopenClosedView(entry!, { openPreview: vi.fn(), workspaceAvailable: false });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+    ).toEqual([{ id: "lazurio:files", kind: "lazurio", screen: "files", at: "Contracts" }]);
+  });
+
   it("recreates a server browser tab with its saved URL, viewport, profile, zoom and appearance, then selects its new ID", async () => {
     using _runtime = vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
     const openPreview = vi.fn(async () => AsyncResult.success({ ...snapshot, tabId: "new-tab" }));

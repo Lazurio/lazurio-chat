@@ -42,6 +42,47 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("keeps one tab per screen of the Platform, at its place in each thread, across a reload", async () => {
+    const store = useRightPanelStore.getState();
+    const screens = (ref: typeof refA) =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).surfaces;
+    const files = { id: "lazurio:files", kind: "lazurio", screen: "files" };
+    store.openScreen(refA, "files", "Reports");
+    store.openScreen(refB, "files");
+    store.openScreen(refA, "apps");
+    // "+" again goes back to the tab, not to the start of the screen.
+    store.openScreen(refA, "files");
+    const apps = { id: "lazurio:apps", kind: "lazurio", screen: "apps" };
+    expect(screens(refA)).toEqual([{ ...files, at: "Reports" }, apps]);
+    expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.id).toBe(
+      "lazurio:files",
+    );
+    await reloadRightPanelStore();
+    expect(screens(refA)).toEqual([{ ...files, at: "Reports" }, apps]);
+    expect(screens(refB)).toEqual([files]);
+    // The screen went to its start.
+    store.openScreen(refA, "files", "");
+    expect(screens(refA)[0]).toEqual(files);
+  });
+
+  it("drops a saved screen tab without a screen and a place that is no text", () => {
+    const { byThreadKey } = migratePersistedRightPanelState({
+      byThreadKey: {
+        "env-1:thread-A": {
+          isOpen: true,
+          activeSurfaceId: "lazurio:apps",
+          surfaces: [
+            { id: "lazurio:", kind: "lazurio" },
+            { id: "lazurio:apps", kind: "lazurio", screen: "apps", at: 7 },
+          ],
+        },
+      },
+    });
+    expect(selectThreadRightPanelState(byThreadKey, refA).surfaces).toEqual([
+      { id: "lazurio:apps", kind: "lazurio", screen: "apps" },
+    ]);
+  });
+
   it("opens a hosted side chat's panel actions in its parent's panel until unhosted", () => {
     const store = useRightPanelStore.getState();
     const unhost = hostRightPanel(refB, refA);

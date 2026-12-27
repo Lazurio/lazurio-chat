@@ -1,36 +1,17 @@
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
-import { ArrowLeftIcon, UnplugIcon } from "lucide-react";
-import { use, useRef, type Ref } from "react";
+import { T } from "gt-react";
+import { ArrowLeftIcon } from "lucide-react";
+import { useRef } from "react";
 
 import { useNavigateToMainApp } from "~/components/sidebar/mainAppLocation";
 import { Button } from "~/components/ui/button";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "~/components/ui/empty";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { Spinner } from "~/components/ui/spinner";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
-import { useDelayedStatus } from "~/hooks/useDelayedStatus";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
-import { isScreen, shellDrawsScreens } from "./screens";
-import {
-  ShellElement,
-  ShellPhoneHeader,
-  ShellTools,
-  useShellPhoneHeader,
-  type ShellScreenEvent,
-} from "./shellPanel";
-import { ShellPanel } from "./shellPanelState";
-
-/** How long the shell may take to answer before the page says that it did not. */
-const SHELL_WAIT_MS = 4_000;
+import { isScreen } from "./screens";
+import { ScreenView } from "./ScreenView";
+import { ShellPhoneHeader, useShellPhoneHeader } from "./shellPanel";
 
 // Runs once per screen: moving inside one keeps the element and leaves the focus to it.
 const focusContent = (element: HTMLElement | null) => {
@@ -60,11 +41,10 @@ export function ScreenPage({
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
         <ScreenHeader />
-        <ScreenContent
+        <ScreenView
           screen={isScreen(screen) ? screen : undefined}
           at={at}
           ref={focusContent}
-          // "close" is for a dialog around the screen. Escape leaves no page of Chat.
           onNavigate={(place) =>
             void navigate({
               to: "/lazurio/$screen",
@@ -75,38 +55,6 @@ export function ScreenPage({
         />
       </div>
     </SidebarInset>
-  );
-}
-
-/** The shell's element of a screen, or what to do when the shell cannot draw it. */
-export function ScreenContent({
-  screen,
-  at,
-  ref,
-  onNavigate,
-  onClose,
-}: {
-  readonly screen: string | undefined;
-  readonly at: string | undefined;
-  readonly ref?: Ref<HTMLElement>;
-  readonly onNavigate: (at: string) => void;
-  readonly onClose?: (element: HTMLElement) => void;
-}) {
-  const ready = use(ShellPanel) !== null;
-  if (!ready) return <WaitForShell />;
-  if (screen === undefined || !shellDrawsScreens()) return <Unavailable tools />;
-  return (
-    <ShellElement
-      name="lazurio-screen"
-      screen={screen}
-      at={at}
-      {...(ref ? { ref } : {})}
-      className="block min-h-0 flex-1 outline-none"
-      onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {
-        if (detail.kind === "navigate") onNavigate(detail.at);
-        else if (currentTarget instanceof HTMLElement) onClose?.(currentTarget);
-      }}
-    />
   );
 }
 
@@ -130,48 +78,5 @@ function ScreenHeader() {
         </Button>
       )}
     </WorkspacePageHeader>
-  );
-}
-
-function WaitForShell() {
-  const late = useDelayedStatus("shell", true, SHELL_WAIT_MS);
-  if (late) return <Unavailable tools={false} />;
-  return (
-    <div className="grid min-h-0 flex-1 place-items-center">
-      <Spinner size="lg" tone="muted" />
-    </div>
-  );
-}
-
-/** Says that Chat cannot show the screen, with the shell's own links where the shell offers them. */
-function Unavailable({ tools }: { readonly tools: boolean }) {
-  const gt = useGT();
-  return (
-    <div role="alert" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <Empty>
-        <EmptyMedia variant="icon">
-          <UnplugIcon />
-        </EmptyMedia>
-        <EmptyHeader>
-          <EmptyTitle>
-            <T>This page cannot open here</T>
-          </EmptyTitle>
-          <EmptyDescription>
-            {tools
-              ? gt`Chat cannot show it yet. Open it in Lazurio instead.`
-              : gt`Lazurio did not offer it. Your access may have changed, or Lazurio is not responding.`}
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent>
-          {tools ? (
-            <ShellTools layout="rows" className="w-full text-start" />
-          ) : (
-            <Button variant="outline" onClick={() => window.location.reload()}>
-              <T>Try again</T>
-            </Button>
-          )}
-        </EmptyContent>
-      </Empty>
-    </div>
   );
 }

@@ -187,7 +187,7 @@ it("removes the screen with the access and says so", async () => {
 it("opens the other screens it knows, and Settings only as a dialog", async () => {
   await using app = await openApp(THREAD);
   await link("Apps").click();
-  await expect.element(folder("root")).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "App: root" })).toBeVisible();
   expect(app.place()).toBe("/lazurio/apps");
   expect(screenElement()!.getAttribute("screen")).toBe("apps");
   await act(() => app.router.navigate({ href: "/lazurio/connections" } as never));
