@@ -221,7 +221,8 @@ const stageRuntimeExternals = Effect.fn("stageRuntimeExternals")(function* (inpu
   );
 
   yield* pruneOnnxBindings(input.stageDir, input.platform, input.arch);
-  yield* pruneCursorSdkBuilds(input.stageDir);
+  // The locked distribution does not contain the Cursor SDK.
+  if (!input.lockedLinuxX64) yield* pruneCursorSdkBuilds(input.stageDir);
   const platformKey = cliArchivePlatformKey(input.platform, input.arch);
   const prebuildsDir = path.join(input.stageDir, "node_modules/node-pty/prebuilds");
   const foreignPrebuilds = (yield* fs
@@ -725,8 +726,9 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
     "Build the resource monitor or pass --resource-monitor-dir.",
   );
 
+  // The locked distribution keeps the versioned directory its installer requires.
   const stem =
-    input.platform === "linux"
+    input.platform === "linux" && !input.lockedLinuxX64
       ? wslRuntimeArchiveStem(input.arch)
       : cliArchiveStem(input.version, input.platform, input.arch);
   const stageRoot = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-archive-" });

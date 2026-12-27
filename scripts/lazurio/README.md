@@ -8,9 +8,18 @@ bash scripts/lazurio/linux-x64.sh 0.1.18-preview.20261227.1
 bash scripts/lazurio/check-linux-x64.sh 0.1.18-preview.20261227.1
 ```
 
-Both stable (`X.Y.Z-lazurio.N`) and preview (`X.Y.Z-preview.YYYYMMDD.N`) versions are accepted. `X.Y.Z` is the version of the upstream release the source is based on. Its tag and commit are pinned once, in the first step of the release workflow. The output under `release-cli/` is unsigned. The inner directory and executable retain the installer protocol. The check runs the packaged CLI with a temporary home, isolated network and recording substitutes for systemd. It does not test a real restart. Keep managed updates off and use only the selected distribution's data root. A sensitive policy with `limits.sessionApprovals` currently fails validation.
+Both stable (`X.Y.Z-lazurio.N`) and preview (`X.Y.Z-preview.YYYYMMDD.N`) versions are accepted. `X.Y.Z` is the version of the upstream release the source is based on. Its tag and commit are pinned once, in the first step of the release workflow. The output under `release-cli/` is unsigned. The inner directory and executable retain the installer protocol. The check runs the packaged CLI and service with a temporary home, isolated network and recording substitutes for systemd. It does not test a real restart. Use only the selected distribution's data root. A sensitive policy with `limits.sessionApprovals` currently fails validation.
 
 The optional archive flag uses the installed Linux dependencies from the lockfile instead of resolving ranges again. It rejects conflicting versions when flattening. Revisit this adapter when upstream supports locked staging. This package omits the Cursor SDK and its exclusive dependencies pending redistribution clearance. It does not offer Grok Build. Saved instances remain unavailable for existing threads. Keep the license notices and review redistribution rights before distribution.
+
+## Deployment prerequisites
+
+The package does not enforce these itself. Every deployment must provide:
+
+- A machine policy at `/etc/t3code/policy.json` with `limits.updates.mode` set to `off`. Without it, the built-in updater stays available. It expects upstream tags and archive names, which these releases do not use, and `T3CODE_RELEASE_BASE_URL` can point it to another source.
+- `T3CODE_HOST=127.0.0.1` and `T3CODE_EXTERNAL_ORIGIN`, set by the service manager. Without a host, the service can listen on private network addresses. With both, its own `service.env` cannot change the address.
+
+The check starts the packaged service this way. It verifies that `t3 update` and an update requested by a signed-in client are both refused, that the service listens only on loopback, and that `T3CODE_DEV_MANAGED_POLICY_PATH`, which replaces the policy in a source build, has no effect.
 
 ## Release workflow
 

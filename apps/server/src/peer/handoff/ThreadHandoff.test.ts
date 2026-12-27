@@ -19,7 +19,7 @@ import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import type { Project } from "@t3tools/contracts/project";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { TaskFolder } from "@t3tools/contracts/workspaceFolders";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Context from "effect/Context";
@@ -39,6 +39,7 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ServerHttp from "../../http.ts";
+import * as Hosting from "../../lazurio/folder.ts";
 import * as McpHttpServer from "../../mcp/McpHttpServer.ts";
 import * as CommandReceiptStore from "../../orchestration-v2/CommandReceiptStore.ts";
 import * as EventSink from "../../orchestration-v2/EventSink.ts";
@@ -1206,6 +1207,49 @@ it.live("a move refused because the branch diverged releases the source thread",
       ).toEqual([]);
     }),
   ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live.each([{ target: "its Folder" }, { target: "another project" }])(
+  "a managed environment refuses Git work moved into $target, and the thread stays here",
+  ({ target }) =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, laptopRepo, boxRepo } = yield* makeRepos;
+        const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+        const a = yield* makeLaptop(laptopRepo, turns);
+        yield* linkTo(a.links, b, "full-access");
+        yield* seedThread(a, laptopRepo);
+        yield* git(laptopRepo, ["checkout", "--quiet", "-b", "fix/login"]);
+        yield* fileSystem.writeFileString(path.join(laptopRepo, "app.ts"), "export const v = 2;\n");
+
+        // Only the box is managed, but both run in this process.
+        const { allowedWorkspace } = Hosting;
+        vi.spyOn(Hosting, "allowedWorkspace").mockImplementation(
+          (files, folder, project, worktree) =>
+            worktree === laptopRepo
+              ? Effect.succeed(true)
+              : allowedWorkspace(files, folder, project, worktree),
+        );
+        vi.spyOn(Hosting, "folders", "get").mockReturnValue({
+          root: target === "its Folder" ? boxRepo : path.join(root, "folder"),
+          buddy: undefined,
+        });
+        const failed = yield* a.handoff
+          .start({ threadId, environmentId: box.environmentId })
+          .pipe(Effect.flip, Effect.ensuring(Effect.sync(() => vi.restoreAllMocks())));
+
+        expect(failed.message).toContain("Only the managed Folder itself can continue");
+        const here = yield* a.orchestrator.getThreadProjection(threadId);
+        expect(here.thread.handoff).toMatchObject({ state: "failed" });
+        // The box has no thread, and no checkout or branch for one.
+        expect((yield* b.orchestrator.getShellSnapshot()).threads).toEqual([]);
+        expect((yield* git(boxRepo, ["worktree", "list"])).trim().split("\n")).toHaveLength(1);
+        expect((yield* git(boxRepo, ["branch", "--list", "fix/login"])).trim()).toBe("");
+      }),
+    ).pipe(Effect.provide(layerTestHost)),
 );
 
 it.live("a refused retry of a move whose import reply was lost releases the source thread", () =>
