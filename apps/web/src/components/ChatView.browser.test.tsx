@@ -2297,6 +2297,15 @@ it("shows a page opened from the full window, and its own address opens the wind
   await settles(() => expect(opened.router.state.location.pathname).toBe(there));
 });
 
+it("opens the window for his address in a new tab", async () => {
+  await import("~/index.css");
+  await using _page = await openPage([1280, 800]);
+  using _environment = installFakeEnvironment([coordinator()], { serverConfig: NAMED });
+  await using opened = await openApp(`/${ENVIRONMENT_ID}/${COORDINATOR_ID}`);
+  await expect.element(coordinatorWindow).toBeVisible();
+  expect(opened.router.state.location.pathname).not.toContain(COORDINATOR_ID);
+});
+
 it("says that the window has no side panel", async () => {
   await using _chat = await openChat("panel");
   await openWindow();

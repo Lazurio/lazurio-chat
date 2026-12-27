@@ -301,6 +301,11 @@ function CoordinatorWindow({
   );
 }
 
+interface Location {
+  readonly href: string;
+  readonly pathname: string;
+}
+
 /** What closes or shrinks the window from the page around it. */
 function useWindowEvents(props: {
   readonly root: React.RefObject<HTMLElement | null>;
@@ -314,6 +319,7 @@ function useWindowEvents(props: {
 }) {
   const router = useRouter();
   const { root, open, full } = props;
+  const [firstPath] = useState(() => router.state.location.pathname);
 
   // Buddy's window opened, so this one leaves without taking the focus from him.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- listens to the shell's element, which React does not own
@@ -327,19 +333,21 @@ function useWindowEvents(props: {
 
   // A page opened from the conversation must be seen: a phone closes the window, a full one shrinks.
   // The thread has no page of its own, so its address leads back to where the person was.
-  const onLoad = useEffectEvent((from: string | undefined, pathname: string) => {
+  const onLoad = useEffectEvent((from: Location | undefined, to: Location) => {
     const { environmentId, threadId } = props.threadRef;
-    if (pathname === `/${environmentId}/${threadId}`) {
-      void router.navigate({ href: from ?? "/", replace: true });
+    const own = `/${environmentId}/${threadId}`;
+    if (to.pathname === own) void router.navigate({ href: from?.href ?? "/", replace: true });
+    // A page loaded at his address leaves it by itself, before the router has resolved it.
+    if (to.pathname === own || (from?.pathname ?? firstPath) === own)
       openCoordinator({ focus: !props.phone });
-    } else if (props.phone) closeCoordinator();
+    else if (props.phone) closeCoordinator();
     else if (props.full) props.setLarge(false);
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- router listener, as the window lives beside the routes
   useEffect(
     () =>
       router.subscribe("onBeforeLoad", ({ fromLocation, toLocation, pathChanged }) => {
-        if (pathChanged) onLoad(fromLocation?.href, toLocation.pathname);
+        if (pathChanged) onLoad(fromLocation, toLocation);
       }),
     [router],
   );

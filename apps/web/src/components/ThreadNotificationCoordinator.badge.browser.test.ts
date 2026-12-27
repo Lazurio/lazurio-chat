@@ -102,6 +102,7 @@ vi.mock(import("../threadNotifications"), async (original) => ({
   setNotificationBadge: state.badge,
 }));
 
+import { coordinatorThreadIdAtom } from "../lazurio/coordinatorThread";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useUiStateStore } from "../uiStateStore";
 import { startThreadNotifications } from "./ThreadNotificationCoordinator";
@@ -223,11 +224,15 @@ function shell(overrides: Partial<typeof thread> = {}, ...others: Partial<typeof
 }
 // The mocked modules read `state` and the focus flags, so every test resets them before
 // starting the service.
-function setup() {
+function setup({ coordinator }: { readonly coordinator?: string } = {}) {
   vi.clearAllMocks();
   const stack = new AsyncDisposableStack();
-  registry = AtomRegistry.make();
+  const windowThread = coordinatorThreadIdAtom(EnvironmentId.make("one"));
+  registry = AtomRegistry.make({
+    initialValues: coordinator ? [[windowThread, ThreadId.make(coordinator)]] : [],
+  });
   const testRegistry = registry;
+  registry.mount(windowThread);
   stack.defer(() => testRegistry.dispose());
   state.mode = "notifications";
   state.inApp = false;
@@ -291,6 +296,20 @@ it("notifies for a request added while a cursor-only snapshot keeps the thread l
   registry.set(noRequestsAtom, new Map([["thread", "approval"]]));
   await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
   expect(TestNotification.sent[0]?.title).toBe("Approval needed");
+});
+
+it("says nothing about the thread that Lazurio keeps in the Coordinator's window", async () => {
+  await using app = setup({ coordinator: "coordinator" });
+  app.start();
+  state.shells.set("one", shell({ id: "coordinator" }, {}));
+  state.shells.set(
+    "one",
+    shell({ id: "coordinator", hasPendingApprovals: true }, { hasPendingApprovals: true }),
+  );
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(1));
+  TestNotification.sent[0]!.dispatchEvent(new Event("click"));
+  expect(state.navigate.mock.lastCall?.[0].params.threadId).toBe("thread");
+  expect(state.badge.mock.calls.flat()).not.toContain(2);
 });
 
 it.each(["hasPendingApprovals"] as const)(

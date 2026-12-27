@@ -55,6 +55,7 @@ import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScope,
 } from "../sidebarProjectGrouping";
+import { coordinatorThreadIdAtom } from "../lazurio/coordinatorThread";
 import { useUiStateStore } from "../uiStateStore";
 import { environmentProjects } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -386,8 +387,11 @@ export function startThreadNotifications(
       environmentThreadShells.pendingSubagentRequestsAtom(environmentId),
     );
     const delegatedUnderParent = registry.get(environmentThreadShells.delegatedUnderParentAtom);
+    const windowThreadId = registry.get(coordinatorThreadIdAtom(environmentId));
     const changed: Array<[NotificationState | undefined, NotificationState]> = [];
     for (const rawThread of threads) {
+      // Lazurio's Coordinator says it on his own figure.
+      if (rawThread.id === windowThreadId) continue;
       const sideChat = rawThread.lineage.sideChat === true;
       if (
         !sideChat &&
