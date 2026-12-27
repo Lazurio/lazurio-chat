@@ -42,7 +42,7 @@ import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut
 import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { AppsLanguage } from "../lazurio/AppsLanguage";
 import { AppsTheme } from "../lazurio/AppsTheme";
-import { Buddy } from "../lazurio/Buddy";
+import { Buddy, FigureLayer } from "../lazurio/Buddy";
 import { ShellPanelHost } from "../lazurio/ShellPanelHost";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
@@ -247,7 +247,9 @@ function RootRouteBranch() {
     primaryEnvironmentAuthenticated && !isElectron ? (
       <ShellPanelHost>
         {appLayout}
-        <Buddy />
+        <FigureLayer>
+          <Buddy />
+        </FigureLayer>
       </ShellPanelHost>
     ) : (
       appLayout

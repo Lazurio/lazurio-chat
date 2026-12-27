@@ -220,7 +220,21 @@ class Profile extends ShellElement {
 
 /** The figure and the window over it, where the shell's interface version 1 lets a host move them. */
 class Buddy extends ShellElement {
+  #figure: HTMLButtonElement | null = null;
+  #window: HTMLDialogElement | null = null;
+  /** Whether the window shows. Closing it from outside leaves the focus where it is. */
+  get open() {
+    return this.#window?.open === true;
+  }
+  set open(open: boolean) {
+    if (!this.#window || !this.#figure || open === this.open) return;
+    if (open) this.#window.show();
+    else this.#window.close();
+    this.#figure.ariaExpanded = String(open);
+    this.dispatchEvent(new CustomEvent("lazurio-buddy", { detail: { open } }));
+  }
   content() {
+    this.#figure = this.#window = null;
     if (!state.buddy) return [];
     const style = make("style", {
       textContent: `
@@ -229,7 +243,8 @@ class Buddy extends ShellElement {
         .figure, .window { position: fixed; z-index: 45; right: var(--lazurio-buddy-right, 22px); }
         .figure { bottom: var(--lazurio-buddy-bottom, 22px); width: 58px; height: 58px; }
         .window { bottom: calc(var(--lazurio-buddy-bottom, 22px) + 70px); inset-inline-start: auto;
-          width: 300px; height: 200px; margin: 0; padding: 0; }
+          box-sizing: border-box; width: min(400px, 100vw - 44px); margin: 0; padding: 0;
+          height: min(600px, 100dvh - var(--lazurio-buddy-bottom, 22px) - 86px); }
         iframe { width: 100%; height: 100%; border: 0; }`,
     });
     const frame = make("iframe", {
@@ -240,15 +255,15 @@ class Buddy extends ShellElement {
     const figure = make("button", { className: "figure", ariaLabel: "Buddy" });
     figure.setAttribute("aria-controls", window.id);
     figure.ariaExpanded = "false";
+    this.#figure = figure;
+    this.#window = window;
     const close = () => {
-      window.close();
-      figure.ariaExpanded = "false";
+      this.open = false;
       figure.focus({ preventScroll: true });
     };
     figure.addEventListener("click", () => {
-      if (window.open) return close();
-      window.show();
-      figure.ariaExpanded = "true";
+      if (this.open) return close();
+      this.open = true;
       frame.focus({ preventScroll: true });
     });
     // His own page hears Escape and asks the shell to close the window.

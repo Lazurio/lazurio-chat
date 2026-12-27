@@ -320,9 +320,9 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
               className="w-16"
               aria-label={label}
               aria-current={current ? "page" : undefined}
-              onClick={(event) => {
-                // Buddy's window would cover the page. Closed, it gives the focus to his figure.
-                if (closeBuddyWindow()) event.currentTarget.focus({ preventScroll: true });
+              onClick={() => {
+                // Buddy's window would cover the page.
+                closeBuddyWindow();
                 open();
               }}
             >

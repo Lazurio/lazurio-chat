@@ -1933,3 +1933,52 @@ it("opens and closes his window over an unsent message and gives the focus back"
   // No chat, so he is back in the corner.
   expect(figure.element().getBoundingClientRect().bottom).toBe(window.innerHeight - 22);
 });
+
+it.each([
+  ["phone", [390, 844]],
+  ["laptop with the terminal", [1280, 800]],
+] as const)("shows his window over the header and under what opens on a %s", async (name, size) => {
+  await using thread = await openWithBuddy(`layer-${size[0]}`, size);
+  const phone = name === "phone";
+  if (phone) {
+    // His window reaches the header once the draft lifts the figure.
+    await write(LONG);
+    await expectClear(COMPOSER);
+  } else {
+    act(() => useTerminalUiStateStore.getState().setTerminalOpen(thread.ref, true));
+    await vi.waitFor(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
+    await expectClear(COMPOSER, TERMINAL);
+  }
+  await figure.click();
+  const dialog = page.getByRole("dialog", { name: "Buddy" });
+  await expect.element(dialog).toBeVisible();
+  // The shortcuts below belong to the page, not to his frame.
+  (document.activeElement as HTMLElement).blur();
+  const area = dialog.element().getBoundingClientRect();
+  const at = (x: number, y: number) => document.elementFromPoint(x, y);
+  // The header's buttons that his window reaches.
+  const covered = [
+    ...document.querySelectorAll(
+      "[data-workspace-titlebar-controls] button, [data-sidebar-control] button",
+    ),
+  ]
+    .map((button) => button.getBoundingClientRect())
+    .map(({ left, right, top, bottom }) => [(left + right) / 2, (top + bottom) / 2] as const)
+    .filter(([x, y]) => x > area.left && x < area.right && y > area.top && y < area.bottom);
+  expect(covered.length).toBeGreaterThan(0);
+  for (const [x, y] of covered) expect(at(x, y)?.localName).toBe("lazurio-buddy");
+
+  const inside = [area.left + 20, area.top + area.height / 2] as const;
+  if (phone) {
+    await userEvent.keyboard("{ControlOrMeta>}b{/ControlOrMeta}");
+    await vi.waitFor(() =>
+      expect(at(...inside)?.closest('[data-slot="sheet-viewport"]')).toBeTruthy(),
+    );
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(at(...inside)?.localName).toBe("lazurio-buddy"));
+  }
+  await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
+  await vi.waitFor(() =>
+    expect(at(...inside)?.closest('[data-slot^="command-dialog"]')).toBeTruthy(),
+  );
+});
