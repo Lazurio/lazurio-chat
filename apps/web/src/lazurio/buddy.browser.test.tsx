@@ -7,6 +7,7 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 // The route loads ChatView lazily, and its first transform would count into the test's timeout.
 import "~/components/ChatView";
+import { shouldRefocusComposerOnWindowFocus } from "~/components/ChatView.logic";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import {
@@ -182,8 +183,9 @@ it("opens and closes his window over an unsent message and gives the focus back"
   await userEvent.keyboard("{Escape}");
   await expect.element(dialog).not.toBeInTheDocument();
 
-  // Chat takes the focus back for the composer, unless a control keeps it.
   await settles(() => expect(figure.element().matches(":focus")).toBe(true));
+  // The page has the focus again, and Chat leaves it on the figure instead of the composer.
+  expect(shouldRefocusComposerOnWindowFocus(document.activeElement, null)).toBe(false);
   expect(composer.element()).toBe(editor);
   expect(editor.textContent).toBe(text);
   expect(timeline.scrollTop).toBe(scrollTop);
