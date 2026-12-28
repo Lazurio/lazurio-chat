@@ -15,7 +15,8 @@ test(
     await branchTrigger.waitFor();
     await expect(branchTrigger).toBeEnabled();
 
-    await screen.getByRole("button", /^Permissions: /).click();
+    // Any menu of the composer will do; Lazurio Chat hides the one with permissions.
+    await screen.getByRole("button", "Attach files or a secret").click();
     const menuPopup = browser.locator('[data-slot="menu-popup"]');
     await menuPopup.waitFor();
 

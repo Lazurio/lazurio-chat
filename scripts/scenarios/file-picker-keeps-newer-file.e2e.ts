@@ -138,9 +138,11 @@ test(
       return null;
     });
     await app.screenshot("active-file-after-citation-search");
+    // A tab's name comes before the button that closes it.
     const activeFile = await browser.evaluate(
       () =>
-        document.querySelector('[data-active-tab="true"] button:last-of-type')?.textContent ?? null,
+        document.querySelector('[data-active-tab="true"] button:first-of-type')?.textContent ??
+        null,
     );
     expect(activeFile).toBe(PICKED);
   },
