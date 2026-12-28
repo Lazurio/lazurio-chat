@@ -172,7 +172,8 @@ export interface SettingsSectionList {
 
 /**
  * Sorts T3's sections and the Platform's. A section that T3 adds later lands in Advanced, so none
- * gets lost. Without the Platform, T3's environments stand where its Environment would.
+ * gets lost. Without the Platform the list is the same but for its sections, and T3's environments
+ * stand where its Environment would.
  */
 export function listSettingsSections(t3Groups: NavGroups, withPlatform: boolean) {
   const t3Paths = t3Groups.flatMap(({ paths }) => paths);
