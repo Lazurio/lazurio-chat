@@ -12,7 +12,11 @@ import type {
   OrchestrationV2ProviderSession,
 } from "@t3tools/contracts/orchestrationV2";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import { ProviderSetupError, type ProviderAuthState } from "@t3tools/contracts/providerSetup";
+import {
+  ProviderSetupError,
+  type ChatGptTransferredProfile,
+  type ProviderAuthState,
+} from "@t3tools/contracts/providerSetup";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -109,6 +113,7 @@ function makeInstance({
 }
 
 const nowUtc = DateTime.makeUnsafe(now);
+const profile = {} as ChatGptTransferredProfile;
 
 const makeProjectionStoreLayer = () =>
   ProjectionStore.layer.pipe(
@@ -230,6 +235,13 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
       state = idle;
       flowOwner = undefined;
       return state;
+    }),
+    importProfile: Effect.fn(function* (_profile, stopSessions) {
+      gateClosed = true;
+      actions.push("close-gate");
+      yield* stopSessions;
+      actions.push("import-profile");
+      return { ...idle, phase: "succeeded" };
     }),
     subscribe: (ownerSessionId) =>
       Stream.fromEffect(Effect.sync(() => (ownerSessionId === flowOwner ? state : idle))),
@@ -461,15 +473,20 @@ describe("ProviderAuthService", () => {
           ...sessionThreads([makeSession("running")]),
         });
         const start = service.start({ instanceId }, owner);
+        const importProfile = service.importProfile({ instanceId, profile });
         assert.include((yield* start.pipe(Effect.flip)).detail, "Sign out before");
+        assert.include((yield* importProfile.pipe(Effect.flip)).detail, "Sign out before");
         assert.deepStrictEqual(actions, []);
         yield* service.logout({ instanceId });
         assert.include(actions, "native-logout");
         yield* SubscriptionRef.set(provider, snapshot("unauthenticated"));
+        assert.equal((yield* importProfile).phase, "succeeded");
         const waiting = yield* start;
         yield* SubscriptionRef.set(provider, snapshot("authenticated"));
         const before = [...actions];
         assert.deepStrictEqual(yield* start, waiting);
+        // Only a sign-in rejoins the running flow.
+        assert.include((yield* importProfile.pipe(Effect.flip)).detail, "Sign out before");
         assert.deepStrictEqual(actions, before);
         yield* service.start({ instanceId }, otherOwner).pipe(Effect.flip);
         yield* service.cancel({ instanceId, flowId }, owner);
@@ -495,10 +512,11 @@ describe("ProviderAuthService", () => {
           refreshed: { ...makeProvider("authenticated"), driver },
           ...sessionThreads([makeSession("running")]),
         });
-        assert.include(
-          (yield* service.start({ instanceId }, owner).pipe(Effect.flip)).detail,
-          "Sign out before",
-        );
+        for (const signIn of [
+          service.start({ instanceId }, owner),
+          service.importProfile({ instanceId, profile }),
+        ])
+          assert.include((yield* signIn.pipe(Effect.flip)).detail, "Sign out before");
         assert.deepStrictEqual(actions, []);
       }
     }),
@@ -514,6 +532,7 @@ describe("ProviderAuthService", () => {
           ...(kind === "antigravity" && { lockedDriver: driver }),
         });
         assert.equal((yield* service.start({ instanceId }, owner)).phase, "waiting");
+        assert.equal((yield* service.importProfile({ instanceId, profile })).phase, "succeeded");
       }
     }),
   );
