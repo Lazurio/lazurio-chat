@@ -55,27 +55,30 @@ it.each([
     .toBe(example.asks ? 1 : 0);
 });
 
-it("starting without a project moves focus to the newly mounted No project trigger", async () => {
+it.each([
+  { others: 0, action: "Start without a project" },
+  { others: 1, action: "or start without a project" },
+])("$action moves focus to the newly mounted No project trigger", async ({ others, action }) => {
   const scratchProjectId = ProjectId.make("project-scratch");
   using _environment = installFakeEnvironment([], {
     extraProjects: [
       { id: scratchProjectId, title: "scratch" },
       { id: ProjectId.make("project-other"), title: "other" },
-    ],
+    ].slice(0, 1 + others),
     scratchWorkspaceRoot: "/workspace/scratch",
   });
   using _scratchRpc = answerRpc(WS_METHODS.projectsEnsureScratch, () =>
     Effect.succeed({ projectId: scratchProjectId }),
   );
 
-  const emptyDraft = DraftId.make("draft-scratch-focus-empty");
+  const emptyDraft = DraftId.make(`draft-scratch-focus-empty-${others}`);
   useComposerDraftStore
     .getState()
     .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), emptyDraft);
 
   await using _app = await openApp(`/draft/${emptyDraft}`);
 
-  const startScratchButton = page.getByRole("button", { name: "or start without a project" });
+  const startScratchButton = page.getByRole("button", { name: action, exact: true });
   await expect.element(startScratchButton).toBeVisible();
   startScratchButton.element().focus();
   await userEvent.keyboard("{Enter}");
