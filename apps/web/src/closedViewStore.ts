@@ -1,14 +1,13 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import {
-  ChatFileAttachment,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  PreviewSessionSnapshot,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
+import { ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
+import { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { decodeScreenSurface } from "./lazurio/screenSurface";
 import { decodeLinkedThreadSurface } from "./linkedThreadSurface";
 import { createMemoryStorage, resolveStorage } from "./lib/storage";
 import { randomUUID } from "./lib/utils";
@@ -93,6 +92,8 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
         (surface.title === null || typeof surface.title === "string") &&
         decodeLinkedThreadSurface(surface)?.id === surface.id
       );
+    case "lazurio":
+      return decodeScreenSurface(surface)?.id === surface.id;
     case "pull-request":
       return (
         typeof surface.projectId === "string" &&
@@ -169,7 +170,8 @@ export const useClosedViewStore = create<ClosedViewStoreState>()(
           return createMemoryStorage();
         }
       }),
-      version: 3,
+      // T3's 3 and the Platform's screens; see `RIGHT_PANEL_STORAGE_VERSION`.
+      version: 3.1,
       migrate: (persisted) => {
         const entries = (persisted as Partial<Pick<ClosedViewStoreState, "entries">> | null)
           ?.entries;

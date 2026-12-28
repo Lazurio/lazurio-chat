@@ -1,9 +1,7 @@
-import {
-  DEFAULT_CLIENT_SETTINGS,
-  type PreviewSessionSnapshot,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
+import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import * as previewRuntime from "./browser/previewRuntime";
@@ -13,6 +11,7 @@ import { readThreadPreviewState, resetPreviewStateForTests } from "./previewStat
 import { planNextReopen, type ReopenOwnerState, reopenClosedView } from "./reopenClosedView";
 import {
   selectThreadRightPanelState,
+  showPanelOnPage,
   type ThreadRightPanelState,
   useRightPanelStore,
 } from "./rightPanelStore";
@@ -91,6 +90,41 @@ describe("reopenClosedView", () => {
       expect(openPreview).not.toHaveBeenCalled();
     },
   );
+
+  it("restores a screen of the Platform at the place it was closed", async () => {
+    const panels = useRightPanelStore.getState();
+    panels.openScreen(threadRef, "files", "Reports/2026");
+    panels.closeSurface(threadRef, "lazurio:files");
+    const [entry] = useClosedViewStore.getState().entries;
+    await reopenClosedView(entry!, { openPreview: vi.fn(), workspaceAvailable: false });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+    ).toEqual([{ id: "lazurio:files", kind: "lazurio", screen: "files", at: "Reports/2026" }]);
+    // One opened since keeps its place.
+    panels.openScreen(threadRef, "files", "Contracts");
+    await reopenClosedView(entry!, { openPreview: vi.fn(), workspaceAvailable: false });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+    ).toEqual([{ id: "lazurio:files", kind: "lazurio", screen: "files", at: "Contracts" }]);
+  });
+
+  it("leaves going to the reopened view's thread to its caller, also from a workflow run", async () => {
+    let shown = 0;
+    using _page = {
+      [Symbol.dispose]: showPanelOnPage(threadRef, () => (shown += 1)),
+    };
+    const reopen = (view: Parameters<typeof reopenClosedView>[0]) =>
+      reopenClosedView(view, {
+        openPreview: vi.fn(async () => AsyncResult.success({ ...snapshot, tabId: "new-tab" })),
+        workspaceAvailable: true,
+      });
+    await reopen({ kind: "panel-tab", threadRef, surface: { id: "diff", kind: "diff" } });
+    await reopen({ kind: "browser", threadRef, snapshot });
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, threadRef).surfaces,
+    ).toHaveLength(2);
+    expect(shown).toBe(0);
+  });
 
   it("recreates a server browser tab with its saved URL, viewport, profile, zoom and appearance, then selects its new ID", async () => {
     using _runtime = vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
