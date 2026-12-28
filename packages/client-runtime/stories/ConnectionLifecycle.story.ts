@@ -1127,6 +1127,23 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
       ),
     );
 
+    it.effect("a brief reconnection keeps the original deadline for fast retries", () =>
+      Story.make({ name: "brief-reconnection", hosts: [primary] })(
+        ...connectStable,
+        ...drop(503),
+        ...elapse(60),
+        outage("ok"),
+        ...elapse(2),
+        Story.Client.expectConnected(primary, { generation: 2 }),
+        ...drop(502),
+        // The short session did not cancel the original window.
+        ...expectAttempts(20, 14, 42),
+        ...elapse(40),
+        // 122 s since the stable session ended, only 60 s since the brief one ended.
+        ...expectAttempts(30, 1, 4),
+      ),
+    );
+
     it.effect("falls back to the ladder after two minutes, from its lowest step", () =>
       Story.make({ name: "long-outage", hosts: [primary] })(
         ...connectStable,

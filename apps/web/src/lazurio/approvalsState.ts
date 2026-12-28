@@ -1,10 +1,152 @@
-import { createEnvironmentRpcQueryAtomFamily } from "@t3tools/client-runtime/state/runtime";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  createEnvironmentRpcCommand,
+  createEnvironmentRpcQueryAtomFamily,
+} from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import * as Atom from "effect/reactivity/Atom";
 
 import { connectionAtomRuntime } from "~/connection/runtime";
+import { useLiveRefresh } from "~/hooks/useLiveRefresh";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { usePrimaryEnvironmentId } from "~/state/environments";
+import { queryUpdatedAt, useEnvironmentQuery } from "~/state/query";
+import {
+  approvalKey,
+  approvalRows,
+  EMPTY_DRAFT,
+  ownKey,
+  type ApprovalDraft,
+  type ApprovalRecord,
+  type ApprovalRecords,
+} from "./approvals.logic";
 
-export const approvalsQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+const MIN_INTERVAL_MS = 60_000;
+
+const approvalsQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
   label: "environment-data:approvals",
   tag: WS_METHODS.approvalsList,
-  staleTimeMs: 30_000,
+  staleTimeMs: MIN_INTERVAL_MS,
 });
+
+const listedAtAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.map(approvalsQuery({ environmentId, input: {} }), queryUpdatedAt),
+);
+
+export const approvalRequestQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:approvals:request",
+  tag: WS_METHODS.approvalsRequest,
+  staleTimeMs: 15_000,
+  // Read again with the list, which may say that the open request is back with the person.
+  refreshTrigger: ({ environmentId }) => listedAtAtom(environmentId),
+});
+
+export const approvalColleaguesQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+  label: "environment-data:approvals:colleagues",
+  tag: WS_METHODS.approvalsColleagues,
+  staleTimeMs: MIN_INTERVAL_MS,
+});
+
+export const reassignApproval = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:reassign",
+  tag: WS_METHODS.approvalsReassign,
+});
+
+/** A request read once, to see what an earlier attempt got through. */
+export const readApprovalRequest = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:request-now",
+  tag: WS_METHODS.approvalsRequest,
+});
+
+/** Finished work read once, to compare it right before a decision about it is written. */
+export const readApprovalWork = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:work",
+  tag: WS_METHODS.pullRequestsDetail,
+});
+
+/** What was written about finished work, to find what an earlier attempt got through. */
+export const readApprovalComments = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:comments",
+  tag: WS_METHODS.pullRequestsActivity,
+});
+
+const approvalDraftsAtom = Atom.make<ReadonlyMap<string, ApprovalDraft>>(new Map()).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("lazurio:approval-drafts"),
+);
+
+/** By `ownKey`. They outlive the page, so leaving it loses no text and sends nothing twice. */
+export const useApprovalDrafts = () => useAtomValue(approvalDraftsAtom);
+
+export function changeApprovalDraft(key: string, change: Partial<ApprovalDraft>) {
+  const drafts = appAtomRegistry.get(approvalDraftsAtom);
+  const draft = { ...(drafts.get(key) ?? EMPTY_DRAFT), ...change };
+  appAtomRegistry.set(approvalDraftsAtom, new Map(drafts).set(key, draft));
+}
+
+const approvalRecordsAtom = Atom.make<ApprovalRecords>(new Map()).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("lazurio:approval-records"),
+);
+
+export const useApprovalRecords = () => useAtomValue(approvalRecordsAtom);
+
+export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
+  const next = new Map(appAtomRegistry.get(approvalRecordsAtom));
+  next.set(ownKey(record.account, approvalKey(record.kind, record.item)), {
+    ...record,
+    at: Date.now(),
+    left: false,
+  });
+  appAtomRegistry.set(approvalRecordsAtom, next);
+}
+
+/** After every attempt to write, since GitHub alone knows what became of it. */
+export const readApprovalsAgain = (environmentId: EnvironmentId) =>
+  appAtomRegistry.refresh(approvalsQuery({ environmentId, input: {} }));
+
+/**
+ * Decided rows stay only while the person can see them. What they wrote stays, but not why the last
+ * attempt failed, which may be long over when they return.
+ */
+export function leaveApprovals() {
+  const records = appAtomRegistry.get(approvalRecordsAtom);
+  const drafts = appAtomRegistry.get(approvalDraftsAtom);
+  appAtomRegistry.set(
+    approvalDraftsAtom,
+    new Map([...drafts].map(([key, draft]) => [key, { ...draft, problem: null }])),
+  );
+  appAtomRegistry.set(
+    approvalRecordsAtom,
+    new Map([...records].map(([key, record]) => [key, { ...record, left: true }])),
+  );
+}
+
+/**
+ * The one reading of the list, shared by the page and the count at its entry. It repeats every few
+ * minutes and when the person returns to the window, and not at all while nobody uses it.
+ */
+export function useApprovals() {
+  const environmentId = usePrimaryEnvironmentId();
+  const query = useEnvironmentQuery(
+    environmentId === null ? null : approvalsQuery({ environmentId, input: {} }),
+  );
+  useLiveRefresh(query.refresh, {
+    enabled: environmentId !== null,
+    key: `approvals:${environmentId}`,
+    minIntervalMs: MIN_INTERVAL_MS,
+  });
+  return { environmentId, query };
+}
+
+/** How many items wait, as text, or null when that is not known or nothing does. */
+export function useApprovalsCount(): string | null {
+  const { query } = useApprovals();
+  const records = useApprovalRecords();
+  if (query.data === null || !query.isSuccess) return null;
+  const rows = approvalRows(query.data, query.dataUpdatedAt, records);
+  const count = rows.filter(({ outcome }) => outcome === null).length;
+  const more = query.data.pullRequests.hasMore || query.data.issues.hasMore;
+  return count === 0 ? null : more ? `${count}+` : String(count);
+}

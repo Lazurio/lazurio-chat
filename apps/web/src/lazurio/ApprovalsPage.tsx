@@ -1,26 +1,18 @@
-import {
-  ApprovalsError,
-  type ApprovalItem,
-  type ApprovalList,
-  type ApprovalsResult,
-} from "@t3tools/contracts/lazurioApprovals";
-import { type EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import * as Schema from "effect/Schema";
+import type { ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { ExternalLinkIcon, ListChecksIcon } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { CheckIcon, ExternalLinkIcon, ListChecksIcon } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { IssueGlyph } from "~/components/issue/issuePresentation";
 import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
-import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import {
   PULL_REQUEST_PAGE_ROW_CLASS,
   PULL_REQUEST_ROW_CLASS,
-  PULL_REQUEST_ROW_NUMBER_CLASS,
-  PullRequestRowAuthor,
   PullRequestRowLines,
 } from "~/components/pullRequest/PullRequestListRow";
+import { PullRequestActorAvatar } from "~/components/pullRequest/pullRequestPresentation";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
+import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import {
   Empty,
@@ -29,258 +21,414 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "~/components/ui/empty";
+import { Input } from "~/components/ui/input";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Separator } from "~/components/ui/separator";
 import { SidebarInset } from "~/components/ui/sidebar";
+import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
 import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
-import { useLiveRefresh } from "~/hooks/useLiveRefresh";
-import { useClientSettings } from "~/hooks/useSettings";
+import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
-import { usePrimaryEnvironmentId } from "~/state/environments";
-import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
-import { formatShortTimestamp } from "~/timestampFormat";
-import { approvalsQuery } from "./approvalsState";
+import { ApprovalDetail } from "./ApprovalDetail";
+import {
+  approvalRows,
+  EMPTY_DRAFT,
+  inFilter,
+  matchesApproval,
+  ownKey,
+  personName,
+  type ApprovalFilter,
+  type ApprovalOutcome,
+  type ApprovalRow,
+} from "./approvals.logic";
+import {
+  changeApprovalDraft,
+  leaveApprovals,
+  useApprovalDrafts,
+  useApprovalRecords,
+  useApprovals,
+} from "./approvalsState";
+import { useApprovalTime } from "./approvalTime";
+import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecisions";
 
-const isApprovalsError = Schema.is(ApprovalsError);
-
-type ApprovalsQuery = Pick<
-  EnvironmentQueryView<ApprovalsResult>,
-  "data" | "error" | "failure" | "isPending" | "refresh"
->;
-
-/** The server names the reason; other failures, such as a lost connection, name themselves. */
-function useApprovalsErrorText({ error, failure }: ApprovalsQuery) {
+function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
   const gt = useGT();
-  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  if (!isApprovalsError(failure)) return error;
-  switch (failure.reason) {
-    case "signed-out":
-      return gt`This environment has no GitHub account to read with. Sign in to the GitHub CLI or save a token, then try again.`;
-    case "rate-limited":
-      return failure.retryAt === undefined
-        ? gt`GitHub is limiting requests. Try again later.`
-        : gt`GitHub is limiting requests until ${{ time: formatShortTimestamp(new Date(failure.retryAt).toISOString(), timestampFormat) }}. Try again then.`;
-    case "failed":
-      return gt`GitHub could not be read. Try again.`;
-  }
-}
-
-function ApprovalRow({ item, glyph }: { item: ApprovalItem; glyph: ReactNode }) {
-  return (
-    <div className="flex items-center rounded-md [content-visibility:auto] [contain-intrinsic-block-size:56.5px] hover:bg-accent/60">
-      <a
-        href={item.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`${PULL_REQUEST_ROW_CLASS} ${PULL_REQUEST_PAGE_ROW_CLASS}`}
-      >
-        {glyph}
-        <PullRequestRowLines
-          number={<span className={PULL_REQUEST_ROW_NUMBER_CLASS}>#{item.number}</span>}
-          title={item.title}
-          status={<ExternalLinkIcon aria-hidden className="size-3 text-muted-foreground" />}
-          meta={
-            <>
-              <PullRequestRowAuthor actor={item.author} />
-              <span className="truncate">{item.repository}</span>
-            </>
-          }
-          updatedAt={item.createdAt}
-          layout="page"
-        />
-      </a>
-    </div>
-  );
-}
-
-function ApprovalSection({
-  heading,
-  glyph,
-  list,
-  emptyText,
-}: {
-  heading: string;
-  glyph: ReactNode;
-  list: ApprovalList;
-  emptyText: string;
-}) {
-  return (
-    <section className="flex flex-col gap-1">
-      <h2 className="px-3 text-xs font-medium text-muted-foreground">{heading}</h2>
-      {list.items.length === 0 && !list.hasMore ? (
-        <p className="px-3 text-sm text-muted-foreground">{emptyText}</p>
-      ) : null}
-      {list.items.map((item, index) => (
-        <Fragment key={item.url}>
-          {index > 0 ? <Separator /> : null}
-          <ApprovalRow item={item} glyph={glyph} />
-        </Fragment>
-      ))}
-      {list.hasMore ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
-          <span>
-            <T>GitHub has more than this list shows.</T>
-          </span>
-          <Button
-            size="xs"
-            variant="outline"
-            render={<a href={list.url} target="_blank" rel="noopener noreferrer" />}
-          >
-            <ExternalLinkIcon aria-hidden />
-            <T>Show all on GitHub</T>
-          </Button>
-        </div>
-      ) : null}
-    </section>
-  );
-}
-
-function ApprovalsScrollArea({ children }: { children: ReactNode }) {
-  return (
-    <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
-      <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
-        {children}
-      </WorkspacePageContainer>
-    </div>
-  );
-}
-
-function ApprovalsContent({
-  query,
-  environmentId,
-}: {
-  query: ApprovalsQuery;
-  environmentId: EnvironmentId | null;
-}) {
-  const gt = useGT();
-  const { data, failure, isPending, refresh } = query;
-  const error = useApprovalsErrorText(query);
-  if (data === null) {
-    if (error === null) {
-      return (
-        <ApprovalsScrollArea>
-          <PullRequestListGhost caption={gt`Asking GitHub what is waiting for you`} />
-        </ApprovalsScrollArea>
-      );
+  const label = (() => {
+    switch (outcome.kind) {
+      case "approved":
+        return gt({ context: "the person approved finished work" })`Approved`;
+      case "returned":
+        return gt`Sent back for changes`;
+      case "passed":
+        return gt`Handed over to ${{ name: personName(outcome.to) }}`;
     }
+  })();
+  return (
+    <Badge variant="secondary" size="sm">
+      <CheckIcon aria-hidden />
+      {label}
+    </Badge>
+  );
+}
+
+function Row({
+  row,
+  filter,
+  selected,
+}: {
+  row: ApprovalRow;
+  filter: ApprovalFilter | undefined;
+  selected: boolean;
+}) {
+  const gt = useGT();
+  const time = useApprovalTime();
+  const { item, kind, outcome } = row;
+  return (
+    <Link
+      to="/approvals"
+      search={{ filter, item: row.key }}
+      aria-current={selected ? "true" : undefined}
+      data-approval-row={row.key}
+      className={cn(
+        PULL_REQUEST_ROW_CLASS,
+        PULL_REQUEST_PAGE_ROW_CLASS,
+        "gap-3 hover:bg-accent/60",
+        selected && "bg-accent",
+      )}
+    >
+      <PullRequestActorAvatar actor={item.author} className="size-8 text-xs" />
+      <PullRequestRowLines
+        number={null}
+        title={item.title}
+        meta={
+          <span className="truncate">
+            {kind === "request"
+              ? gt({ context: "one item in a list" })`Request`
+              : gt({ context: "finished work that waits for a check" })`To check`}
+            {" · "}
+            {personName(item.author)}
+            {" · "}
+            {time(item.createdAt)}
+          </span>
+        }
+        metaStatus={outcome === null ? null : <OutcomeTag outcome={outcome} />}
+        layout="page"
+      />
+    </Link>
+  );
+}
+
+function MoreOnGitHub({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
+      <span>{children}</span>
+      <Button
+        size="xs"
+        variant="outline"
+        render={<a href={url} target="_blank" rel="noopener noreferrer" />}
+      >
+        <ExternalLinkIcon aria-hidden />
+        <T>Show all on GitHub</T>
+      </Button>
+    </div>
+  );
+}
+
+function AllDone() {
+  return (
+    <Empty>
+      <EmptyMedia variant="icon">
+        <ListChecksIcon />
+      </EmptyMedia>
+      <EmptyHeader>
+        <EmptyTitle>
+          <T>You are all done</T>
+        </EmptyTitle>
+        <EmptyDescription>
+          <T>Nothing is waiting for you right now.</T>
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+function ApprovalList({
+  data,
+  upToDate,
+  rows,
+  filter,
+  selectedKey,
+}: {
+  data: ApprovalsResult;
+  /** False when the last read failed, so an empty list does not prove that nothing waits. */
+  upToDate: boolean;
+  rows: ReadonlyArray<ApprovalRow>;
+  filter: ApprovalFilter | undefined;
+  selectedKey: string | undefined;
+}) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState("");
+  const area = useRef<HTMLDivElement>(null);
+  const filtered = rows.filter(({ kind }) => inFilter(kind, filter));
+  const found =
+    query.trim() === "" ? filtered : filtered.filter((row) => matchesApproval(row, query));
+  const moreRequests = data.issues.hasMore && inFilter("request", filter);
+  const moreReviews = data.pullRequests.hasMore && inFilter("review", filter);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const from = event.target;
+    if (!(from instanceof HTMLElement)) return;
+    const stops = [
+      ...(area.current?.querySelectorAll<HTMLElement>("[type=search], [data-approval-row]") ?? []),
+    ];
+    const next = stops[stops.indexOf(from) + (event.key === "ArrowDown" ? 1 : -1)];
+    if (!stops.includes(from) || next === undefined) return;
+    event.preventDefault();
+    next.focus();
+  };
+
+  return (
+    <div ref={area} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          type="search"
+          className="min-w-48 flex-1"
+          aria-label={gt`Search requests and colleagues`}
+          placeholder={gt`Search requests and colleagues`}
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+        <ToggleGroup
+          aria-label={gt`Show`}
+          value={[filter ?? "all"]}
+          onValueChange={([next]) => {
+            if (next === undefined) return;
+            const wanted = next === "requests" || next === "reviews" ? next : undefined;
+            const open = rows.find(({ key }) => key === selectedKey);
+            void navigate({
+              to: "/approvals",
+              search: {
+                filter: wanted,
+                item: open !== undefined && inFilter(open.kind, wanted) ? open.key : undefined,
+              },
+            });
+          }}
+        >
+          <Toggle value="all">{gt({ context: "filter that shows every approval" })`All`}</Toggle>
+          <Toggle value="requests">{gt({ context: "filter of approvals" })`Requests`}</Toggle>
+          <Toggle value="reviews">
+            {gt({ context: "finished work that waits for a check" })`To check`}
+          </Toggle>
+        </ToggleGroup>
+      </div>
+      {found.length > 0 ? (
+        <ul className="flex flex-col">
+          {found.map((row, index) => (
+            <Fragment key={row.key}>
+              {index > 0 ? <Separator render={<li aria-hidden />} /> : null}
+              <li className="flex">
+                <Row row={row} filter={filter} selected={row.key === selectedKey} />
+              </li>
+            </Fragment>
+          ))}
+        </ul>
+      ) : filtered.length > 0 ? (
+        <p role="status" className="px-3 text-sm text-muted-foreground">
+          <T>No match. Try another title or name.</T>
+        </p>
+      ) : !upToDate || moreRequests || moreReviews ? null : rows.length > 0 ||
+        data.issues.hasMore ||
+        data.pullRequests.hasMore ? (
+        <p className="px-3 text-sm text-muted-foreground">
+          <T>Nothing is waiting in this selection.</T>
+        </p>
+      ) : (
+        <AllDone />
+      )}
+      {moreRequests ? (
+        <MoreOnGitHub url={data.issues.url}>
+          <T>More requests are waiting on GitHub than this list shows.</T>
+        </MoreOnGitHub>
+      ) : null}
+      {moreReviews ? (
+        <MoreOnGitHub url={data.pullRequests.url}>
+          <T>More work to check is waiting on GitHub than this list shows.</T>
+        </MoreOnGitHub>
+      ) : null}
+    </div>
+  );
+}
+
+function ScrollArea({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("topbar-scroll-fade min-h-0 min-w-0 flex-1 overflow-y-auto", className)}>
+      {children}
+    </div>
+  );
+}
+
+function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
+  const gt = useGT();
+  const failureText = useApprovalsFailureText();
+  const navigate = useNavigate();
+  const search = useSearch({ from: "/_chat/approvals" });
+  const records = useApprovalRecords();
+  const drafts = useApprovalDrafts();
+  const [remembered, setRemembered] = useState<(ApprovalRow & { account: string }) | null>(null);
+  const panes = useRef<HTMLDivElement>(null);
+  const { data, failure, isPending, refresh } = query;
+  const error = isApprovalsError(failure) ? failureText(failure) : query.error;
+  const rows = data === null ? [] : approvalRows(data, query.dataUpdatedAt, records);
+  // The server may sign in to GitHub as somebody else, who must not see what this person wrote.
+  const accountId = data?.account.id ?? "";
+  const listed = rows.find(({ key }) => key === search.item);
+  if (
+    listed !== undefined &&
+    (listed.item !== remembered?.item ||
+      listed.outcome !== remembered.outcome ||
+      listed.decidedAt !== remembered.decidedAt ||
+      accountId !== remembered.account)
+  )
+    setRemembered({ ...listed, account: accountId });
+  // What is open stays open when a later read no longer lists it. The detail says what became of it.
+  const selected =
+    listed ??
+    (remembered !== null && remembered.key === search.item && remembered.account === accountId
+      ? remembered
+      : null);
+  const selectedKey = selected?.key;
+  const draftKey = ownKey(accountId, selectedKey ?? "");
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- decided rows go once the person leaves the page
+  useEffect(() => leaveApprovals, []);
+
+  const shownKey = useRef(selectedKey);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- in a narrow view the list and the detail replace each other, and the focus goes with them
+  useEffect(() => {
+    const before = shownKey.current;
+    shownKey.current = selectedKey;
+    const focused = document.activeElement;
+    if (before === selectedKey) return;
+    if (focused !== null && focused !== document.body && focused.checkVisibility()) return;
+    const target =
+      selectedKey === undefined
+        ? `[data-approval-row="${CSS.escape(before ?? "")}"]`
+        : "[data-approval-detail]";
+    panes.current?.querySelector<HTMLElement>(target)?.focus();
+  }, [selectedKey]);
+
+  if (data === null || environmentId === null) {
     const signedOut = isApprovalsError(failure) && failure.reason === "signed-out";
     return (
-      <ApprovalsScrollArea>
-        <div role="alert" className="flex min-h-0 flex-1 flex-col">
-          <PullRequestsUnavailableState
-            title={gt`Could not load approvals`}
-            error={error}
-            onRetry={refresh}
-            refreshing={isPending}
-            {...(signedOut && environmentId !== null
-              ? { settingsEnvironmentId: environmentId }
-              : {})}
-          />
-        </div>
-      </ApprovalsScrollArea>
+      <ScrollArea>
+        <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+          {error === null ? (
+            <PullRequestListGhost caption={gt`Asking GitHub what is waiting for you`} />
+          ) : (
+            <div role="alert" className="flex min-h-0 flex-1 flex-col">
+              <PullRequestsUnavailableState
+                title={gt`Could not load approvals`}
+                error={error}
+                onRetry={refresh}
+                refreshing={isPending}
+                {...(signedOut && environmentId !== null
+                  ? { settingsEnvironmentId: environmentId }
+                  : {})}
+              />
+            </div>
+          )}
+        </WorkspacePageContainer>
+      </ScrollArea>
     );
   }
-  const nothingWaits = [data.pullRequests, data.issues].every(
-    (list) => list.items.length === 0 && !list.hasMore,
-  );
   return (
     <>
       {error === null ? null : (
         // Outside the scrolling list, so it shows wherever the person has scrolled to.
-        <div className="scrollbar-gutter-both shrink-0 overflow-hidden">
-          <WorkspacePageContainer width="expanded" className="py-2">
-            <div
-              role="alert"
-              className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs"
-            >
-              <span>
-                <T>
-                  <Var>{error}</Var> Showing what loaded last.
-                </T>
-              </span>
-              <Button size="xs" variant="outline" onClick={refresh} disabled={isPending}>
-                <T>Retry</T>
-              </Button>
-            </div>
-          </WorkspacePageContainer>
-        </div>
+        <WorkspacePageContainer width="expanded" className="shrink-0 py-2">
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs"
+          >
+            <span>
+              <T>
+                <Var>{error}</Var> Showing what loaded last.
+              </T>
+            </span>
+            <Button size="xs" variant="outline" onClick={refresh} disabled={isPending}>
+              <T>Retry</T>
+            </Button>
+          </div>
+        </WorkspacePageContainer>
       )}
-      <ApprovalsScrollArea>
-        <div className="flex min-h-0 flex-1 flex-col gap-6">
-          {nothingWaits ? (
-            <Empty>
-              <EmptyMedia variant="icon">
-                <ListChecksIcon />
-              </EmptyMedia>
-              <EmptyHeader>
-                <EmptyTitle>
-                  <T>Nothing is waiting for you</T>
-                </EmptyTitle>
-                <EmptyDescription>
-                  <T>
-                    Pull requests on GitHub that need your review and issues assigned to you appear
-                    here.
-                  </T>
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <>
-              <ApprovalSection
-                heading={gt`Pull requests to review`}
-                glyph={<PullRequestGlyph.pullRequest className="size-4 shrink-0 text-success" />}
-                list={data.pullRequests}
-                emptyText={gt`No pull requests are waiting for your review.`}
-              />
-              <ApprovalSection
-                heading={gt`Issues assigned to you`}
-                glyph={<IssueGlyph.issue className="size-4 shrink-0 text-success" />}
-                list={data.issues}
-                emptyText={gt`No open issues are assigned to you.`}
-              />
-            </>
+      <div ref={panes} className="flex min-h-0 flex-1">
+        <ScrollArea
+          className={cn(
+            "@container/issue-list",
+            selected !== null &&
+              "@max-3xl/approvals:hidden @3xl/approvals:w-96 @3xl/approvals:flex-none",
           )}
-        </div>
-      </ApprovalsScrollArea>
+        >
+          <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+            <ApprovalList
+              data={data}
+              upToDate={error === null}
+              rows={rows}
+              filter={search.filter}
+              selectedKey={selectedKey}
+            />
+          </WorkspacePageContainer>
+        </ScrollArea>
+        {selected === null ? null : (
+          <Separator orientation="vertical" className="@max-3xl/approvals:hidden" />
+        )}
+        {selected === null ? null : (
+          <ScrollArea key={draftKey}>
+            <section
+              tabIndex={-1}
+              data-approval-detail
+              aria-label={selected.item.title}
+              className="mx-auto min-h-full max-w-3xl outline-none"
+            >
+              <ApprovalDetail
+                row={selected}
+                account={data.account}
+                environmentId={environmentId}
+                draft={drafts.get(draftKey) ?? EMPTY_DRAFT}
+                onDraft={(change) => changeApprovalDraft(draftKey, change)}
+                onBack={() =>
+                  void navigate({
+                    to: "/approvals",
+                    search: { filter: search.filter, item: undefined },
+                    replace: true,
+                  })
+                }
+              />
+            </section>
+          </ScrollArea>
+        )}
+      </div>
     </>
   );
 }
 
-/** What waits on GitHub for the signed-in person. GitHub is the only record of it. */
+/** Everything on GitHub that waits for the signed-in person. GitHub is the only record of it. */
 export function ApprovalsPage() {
-  const environmentId = usePrimaryEnvironmentId();
-  const query = useEnvironmentQuery(
-    environmentId === null ? null : approvalsQuery({ environmentId, input: {} }),
-  );
-  return <ApprovalsView query={query} environmentId={environmentId} />;
-}
-
-export function ApprovalsView({
-  query,
-  environmentId,
-}: {
-  query: ApprovalsQuery;
-  environmentId: EnvironmentId | null;
-}) {
   const gt = useGT();
-  const { isPending, refresh } = query;
-  // Coming back from GitHub reads the list again, so what was just approved is gone. A read
-  // still running then may predate the approval, so it is replaced.
-  useLiveRefresh(refresh, {
-    enabled: environmentId !== null,
-    key: `approvals:${environmentId}`,
-    // Approving takes seconds. One second still merges the two events a single return fires.
-    minIntervalMs: 1_000,
-  });
+  const approvals = useApprovals();
+  const { isPending, refresh } = approvals.query;
   return (
     <SidebarInset
       {...workspaceAreaProps("approvals", 1)}
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
-      <div className="@container/issue-list flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
+      <div className="@container/approvals flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
         <WorkspacePageHeader electron={isElectron} className="relative bg-background">
           <WorkspaceBreadcrumb ariaLabel={gt`Approvals breadcrumb`}>
             <WorkspaceBreadcrumbItem current>
@@ -299,7 +447,7 @@ export function ApprovalsView({
             <RefreshIcon size="md" refreshing={isPending} />
           </Button>
         </WorkspacePageHeader>
-        <ApprovalsContent query={query} environmentId={environmentId} />
+        <Content {...approvals} />
       </div>
     </SidebarInset>
   );

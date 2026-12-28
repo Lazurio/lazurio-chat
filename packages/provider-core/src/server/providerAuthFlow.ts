@@ -68,7 +68,9 @@ export const make = Effect.fn("ProviderAuthFlow.make")(function* (options: {
    * diagnostic read from its cause. Same safety rule as `authenticate`.
    */
   readonly describeFailure?: (error: ProviderSetupError) => string;
-  readonly timeoutMs?: number;
+  readonly timeoutMs?:
+    | number
+    | ((methodId?: string, callbackMode?: "server" | "client") => number | undefined);
 }) {
   const failureMessage = (cause: Cause.Cause<ProviderSetupError>) => {
     const error = Cause.findErrorOption(cause);
@@ -79,7 +81,6 @@ export const make = Effect.fn("ProviderAuthFlow.make")(function* (options: {
   const scope = yield* Scope.Scope;
   const random = yield* SecureRandom.SecureRandom;
   const lock = yield* Semaphore.make(1);
-  const timeoutMs = options.timeoutMs ?? 300_000;
   const empty: ProviderAuthState = {
     instanceId: options.instanceId,
     phase: "idle",
@@ -279,6 +280,10 @@ export const make = Effect.fn("ProviderAuthFlow.make")(function* (options: {
                 }),
             ),
           );
+          const timeoutMs =
+            (typeof options.timeoutMs === "function"
+              ? options.timeoutMs(selectedMethodId ?? options.defaultMethodId, callbackMode)
+              : options.timeoutMs) ?? 300_000;
           const expiresAt = (yield* Clock.currentTimeMillis) + timeoutMs;
           if (closed || operation !== "idle")
             return yield* new ProviderSetupError({

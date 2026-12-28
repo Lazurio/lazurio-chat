@@ -2526,6 +2526,7 @@ export const createCodexAdapter = Effect.fn("CodexAdapter.createCodexAdapter")(f
     CodexAdapterOptions,
     | "onUsageLimits"
     | "usageLogin"
+    | "loginAccount"
     | "resolveRuntime"
     | "compatibility"
     | "models"
@@ -2596,6 +2597,8 @@ export interface CodexAdapterOptions {
   readonly clientFactory: CodexAppServerClientFactoryShape;
   readonly onUsageLimits?: ManagedServerProvider["applyUsageLimits"];
   readonly usageLogin?: () => { readonly account: string };
+  /** Identifies the saved login's account; undefined when signed out or unknown. */
+  readonly loginAccount?: Effect.Effect<string | undefined>;
   /** The provider's published models, read per turn for catalog defaults. */
   readonly models?: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
   /** Enabled skills per workspace, shared with the driver's scan for the composer. */
@@ -2688,6 +2691,10 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                     }),
                 ),
               );
+        // Read before the launch: a login saved in between replaces the process once more, while
+        // reading it afterwards could miss that login.
+        const loginAccount = adapterOptions.loginAccount ?? Effect.undefined;
+        const launchedAccount = yield* loginAccount;
         const client = yield* clientFactory.open({
           instanceId: adapterOptions.instanceId,
           threadId: input.threadId,
@@ -10664,7 +10671,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           isThreadArchived: (providerThread) =>
             archivedThreads.has(providerThread.nativeThreadRef?.nativeId ?? ""),
           releaseOnNetworkChange: Effect.succeed(true),
-          programReplaced: Effect.suspend(() => programReplaced),
+          // An unknown account keeps the process, or each message could replace it again.
+          programReplaced: Effect.gen(function* () {
+            if (yield* programReplaced) return true;
+            const account = yield* loginAccount;
+            return account !== undefined && account !== launchedAccount;
+          }),
           // Dropping this connection's subscription lets the shared app-server
           // shut the native thread (and its MCP servers) down once it is idle.
           unloadThread: Effect.fn("CodexAdapter.unloadThread")(

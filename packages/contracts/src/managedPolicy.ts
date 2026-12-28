@@ -278,6 +278,16 @@ export function allowsPreviewTunnel(config: {
   );
 }
 
+export function requiresProviderSignOut(
+  summary: ManagedPolicySummary | undefined,
+  driver: ProviderDriverKind,
+) {
+  return (
+    (driver === "codex" || driver === "claudeAgent") &&
+    summary?.limits?.providers?.lockedInstanceFields?.[driver] !== undefined
+  );
+}
+
 /** Whether the policy lets `driver` run; clients name it with their own provider label. */
 export function isManagedDriverAllowed(
   summary: ManagedPolicySummary | undefined,

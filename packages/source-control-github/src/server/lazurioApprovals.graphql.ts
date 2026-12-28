@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema"
 import * as Shared from "../../schema/github.graphql.ts"
 
 /** A user is an individual's account on GitHub that owns repositories and can make new content. */
-export const User = Schema.Struct({
+export const ApprovalAuthorUser = Schema.Struct({
   __typename: Schema.Literal("User"),
   /** The username used to login. */
   login: Schema.String,
@@ -13,7 +13,7 @@ export const User = Schema.Struct({
   /** The user's public profile name. */
   name: Schema.NullOr(Schema.String)
 })
-export interface User extends Schema.Struct.Type<typeof User.fields> {}
+export interface ApprovalAuthorUser extends Schema.Struct.Type<typeof ApprovalAuthorUser.fields> {}
 
 /** Represents an object which can take actions on GitHub. Typically a User or Bot. */
 export const ActorOther = Schema.Struct({
@@ -31,10 +31,19 @@ export interface ActorOther extends Schema.Struct.Type<typeof ActorOther.fields>
  * Represents an object which can take actions on GitHub. Typically a User or Bot.
  */
 export const ApprovalAuthor = Schema.Union([
-  User,
+  ApprovalAuthorUser,
   ActorOther
 ])
 export type ApprovalAuthor = typeof ApprovalAuthor.Type
+
+/** A user is an individual's account on GitHub that owns repositories and can make new content. */
+export const ApprovalsViewerUser = Schema.Struct({
+  /** The username used to login. */
+  login: Schema.String,
+  /** Identifies the primary key from the database. */
+  databaseId: Schema.NullOr(Shared.Int)
+})
+export interface ApprovalsViewerUser extends Schema.Struct.Type<typeof ApprovalsViewerUser.fields> {}
 
 /** Information about pagination in a connection. */
 export const PageInfo = Schema.Struct({
@@ -58,11 +67,11 @@ export const PullRequestReviewConnection = Schema.Struct({
 export interface PullRequestReviewConnection extends Schema.Struct.Type<typeof PullRequestReviewConnection.fields> {}
 
 /** A repository contains the content for a project. */
-export const Repository = Schema.Struct({
+export const NodesRepositoryRepository = Schema.Struct({
   /** The repository's name with owner. */
   nameWithOwner: Schema.String
 })
-export interface Repository extends Schema.Struct.Type<typeof Repository.fields> {}
+export interface NodesRepositoryRepository extends Schema.Struct.Type<typeof NodesRepositoryRepository.fields> {}
 
 /** A repository pull request. */
 export const PullRequest = Schema.Struct({
@@ -80,7 +89,7 @@ export const PullRequest = Schema.Struct({
   /** A list of latest reviews per user associated with the pull request. */
   latestOpinionatedReviews: Schema.NullOr(PullRequestReviewConnection),
   /** The repository associated with this node. */
-  repository: Repository,
+  repository: NodesRepositoryRepository,
   /** The actor who authored the comment. */
   author: Schema.NullOr(ApprovalAuthor)
 })
@@ -120,7 +129,7 @@ export const Issue = Schema.Struct({
   /** Identifies the date and time when the object was created. */
   createdAt: Shared.DateTime,
   /** The repository associated with this node. */
-  repository: Repository,
+  repository: NodesRepositoryRepository,
   /** The actor who authored the comment. */
   author: Schema.NullOr(ApprovalAuthor)
 })
@@ -156,6 +165,7 @@ export const Approvals = GraphQL.query("Approvals", {
       { name: "issues", body: "String!" }
     ],
     selections: [
+      { name: "viewer", body: ["{login databaseId}"] },
       { alias: "pullRequests", name: "search", body: ["(query:$", "pullRequests", " type:ISSUE first:100){pageInfo{hasNextPage}nodes{__typename...on PullRequest{number title url createdAt reviewDecision latestOpinionatedReviews(first:100 writersOnly:true){nodes{state}}repository{nameWithOwner}author{__typename...ApprovalAuthor}}}}"] },
       { alias: "issues", name: "search", body: ["(query:$", "issues", " type:ISSUE first:100){pageInfo{hasNextPage}nodes{__typename...on Issue{number title url createdAt repository{nameWithOwner}author{__typename...ApprovalAuthor}}}}"] }
     ],
@@ -168,6 +178,8 @@ export const Approvals = GraphQL.query("Approvals", {
     issues: Schema.String
   },
   result: Schema.Struct({
+    /** The currently authenticated user. */
+    viewer: ApprovalsViewerUser,
     /** Perform a search across resources, returning a maximum of 1,000 results. */
     pullRequests: PullRequestsSearchResultItemConnection,
     /** Perform a search across resources, returning a maximum of 1,000 results. */
@@ -179,5 +191,70 @@ export declare namespace Approvals {
   export type Result = typeof Approvals.result.Type
 }
 
+/** A user is an individual's account on GitHub that owns repositories and can make new content. */
+export const ApprovalColleaguesViewerUser = Schema.Struct({
+  /** The username used to login. */
+  login: Schema.String
+})
+export interface ApprovalColleaguesViewerUser extends Schema.Struct.Type<typeof ApprovalColleaguesViewerUser.fields> {}
+
+/** A user is an individual's account on GitHub that owns repositories and can make new content. */
+export const NodesUser = Schema.Struct({
+  /** The username used to login. */
+  login: Schema.String,
+  /** The user's public profile name. */
+  name: Schema.NullOr(Schema.String),
+  /** A URL pointing to the user's public avatar. */
+  avatarUrl: Shared.URI
+})
+export interface NodesUser extends Schema.Struct.Type<typeof NodesUser.fields> {}
+
+/** A list of users. */
+export const UserConnection = Schema.Struct({
+  /** Information to aid in pagination. */
+  pageInfo: PageInfo,
+  /** A list of nodes. */
+  nodes: Schema.NullOr(Schema.Array(Schema.NullOr(NodesUser)))
+})
+export interface UserConnection extends Schema.Struct.Type<typeof UserConnection.fields> {}
+
+/** A repository contains the content for a project. */
+export const ApprovalColleaguesRepositoryRepository = Schema.Struct({
+  /** A list of users that can be assigned to issues in this repository. */
+  assignableUsers: UserConnection
+})
+export interface ApprovalColleaguesRepositoryRepository extends Schema.Struct.Type<typeof ApprovalColleaguesRepositoryRepository.fields> {}
+
+/** `query ApprovalColleagues` */
+export const ApprovalColleagues = GraphQL.query("ApprovalColleagues", {
+  document: {
+    variables: [
+      { name: "owner", body: "String!" },
+      { name: "name", body: "String!" },
+      { name: "query", body: "String" }
+    ],
+    selections: [
+      { name: "viewer", body: ["{login}"] },
+      { name: "repository", body: ["(owner:$", "owner", " name:$", "name", "){assignableUsers(first:100 query:$", "query", "){pageInfo{hasNextPage}nodes{login name avatarUrl}}}"] }
+    ],
+    fragments: []
+  },
+  variables: {
+    owner: Schema.String,
+    name: Schema.String,
+    query: Schema.optional(Schema.NullOr(Schema.String))
+  },
+  result: Schema.Struct({
+    /** The currently authenticated user. */
+    viewer: ApprovalColleaguesViewerUser,
+    /** Lookup a given repository by the owner and repository name. */
+    repository: Schema.NullOr(ApprovalColleaguesRepositoryRepository)
+  })
+})
+export declare namespace ApprovalColleagues {
+  export type Variables = typeof ApprovalColleagues.variables.Type
+  export type Result = typeof ApprovalColleagues.result.Type
+}
+
 /** Every operation in lazurioApprovals.graphql. */
-export const LazurioApprovalsGraphQLGroup = GraphQLGroup.make(Approvals)
+export const LazurioApprovalsGraphQLGroup = GraphQLGroup.make(Approvals, ApprovalColleagues)

@@ -438,6 +438,9 @@ export function createPullRequestRouter(options?: PullRequestRouterOptions) {
       : identityProbe;
     // The source server answers only for a host whose account it can verify.
     if (identity === null) return yield* finish(fallbackSource);
+    // A caller may have chosen the account itself. The source server refuses it on a mismatch.
+    if (ref.expectedAccountId !== undefined && ref.expectedAccountId !== identity.accountId)
+      return yield* finish(fallbackSource);
 
     const routedInput = {
       ...input,

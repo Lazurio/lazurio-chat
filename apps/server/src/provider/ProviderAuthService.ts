@@ -1,3 +1,4 @@
+import { requiresProviderSignOut } from "@t3tools/contracts/managedPolicy";
 import type { ProviderSessionId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
@@ -17,6 +18,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
 import type { ProviderAuthController } from "@t3tools/provider-core/server/auth";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
@@ -76,6 +78,7 @@ export class ProviderAuthService extends Context.Service<
 export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(function* (
   release: ProviderSessionManager.ProviderSessionManagerV2Shape["release"],
 ) {
+  const policy = (yield* ServerSettingsService).managedPolicy;
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const credentialChanges = yield* Semaphore.make(1);
@@ -235,6 +238,37 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
     }
   });
 
+  // On a locked instance, another account may sign in only once the current one has signed out.
+  const checkAccount = Effect.fnUntraced(function* (
+    instanceId: ProviderInstanceId,
+    operation: "start" | "import",
+    auth: ProviderAuthController,
+    snapshot: ProviderInstance["snapshot"],
+  ) {
+    let before = yield* snapshot.getSnapshot;
+    const managed = requiresProviderSignOut(policy, before.driver);
+    // The last check may be pending or failed, or older than a sign-in from another instance.
+    if (
+      managed &&
+      before.auth.status !== "authenticated" &&
+      !(yield* auth.isChangingCredentials ?? Effect.succeed(false))
+    )
+      before = yield* snapshot.refresh;
+    // Unknown is no proof of a sign-out: Codex also hides a saved account behind a custom provider.
+    const refusal =
+      managed && before.auth.status !== "unauthenticated"
+        ? new ProviderSetupError({
+            instanceId,
+            operation,
+            detail:
+              before.auth.status === "authenticated"
+                ? "Sign out before signing in with another account."
+                : "Could not check whether an account is already signed in. Try again.",
+          })
+        : undefined;
+    return { before, refusal };
+  });
+
   return ProviderAuthService.of({
     reconnectProfile: Effect.fnUntraced(function* (input) {
       const auth = yield* getController(input.instanceId, "export");
@@ -249,7 +283,7 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
     importProfile: Effect.fn("ProviderAuthService.importProfile")(function (input) {
       return credentialChanges.withPermit(
         Effect.gen(function* () {
-          const auth = yield* getController(input.instanceId, "import");
+          const { auth, snapshot } = yield* getAuthInstance(input.instanceId, "import");
           yield* checkSharedBinding(input.instanceId, "start", auth);
           if (!auth.importProfile)
             return yield* new ProviderSetupError({
@@ -257,6 +291,8 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
               operation: "import",
               detail: "This provider does not support ChatGPT profile transfer.",
             });
+          const { refusal } = yield* checkAccount(input.instanceId, "import", auth, snapshot);
+          if (refusal) return yield* refusal;
           lastAttempts.delete(input.instanceId);
           return yield* auth.importProfile(
             input.profile,
@@ -270,7 +306,22 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
         Effect.gen(function* () {
           const { auth, snapshot } = yield* getAuthInstance(input.instanceId, "start");
           yield* checkSharedBinding(input.instanceId, "start", auth);
-          const before = yield* snapshot.getSnapshot;
+          const { before, refusal } = yield* checkAccount(
+            input.instanceId,
+            "start",
+            auth,
+            snapshot,
+          );
+          if (refusal) {
+            const current = yield* auth.subscribe(ownerSessionId).pipe(Stream.runHead);
+            if (
+              current._tag === "Some" &&
+              current.value.flowId &&
+              ["starting", "waiting", "verifying"].includes(current.value.phase)
+            )
+              return current.value;
+            return yield* refusal;
+          }
           const state = yield* auth.start(
             ownerSessionId,
             stopSessions(input.instanceId, auth.credentialBinding),

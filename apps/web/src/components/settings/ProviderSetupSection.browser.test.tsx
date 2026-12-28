@@ -1,9 +1,15 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderAuthState, ProviderInstallState } from "@t3tools/contracts/providerSetup";
+import {
+  type ProviderAuthState,
+  type ProviderInstallState,
+  ProviderSetupError,
+} from "@t3tools/contracts/providerSetup";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { RegistryContext } from "@effect/atom-react";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { userEvent } from "vite-plus/test/browser";
@@ -32,8 +38,12 @@ vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
   setup.config = Atom.make<object | null>(null).pipe(Atom.keepAlive);
+  const providers = Atom.make(
+    (get) => (get(setup.config) as { providers?: ServerProvider[] } | null)?.providers ?? [],
+  );
   return {
     ...actual,
+    providersIgnoringCheckedAtAtom: (() => providers) as never,
     serverEnvironment: {
       ...actual.serverEnvironment,
       configValueAtom: (() => setup.config) as never,
@@ -85,6 +95,7 @@ vi.mock(import("../../localApi"), async (original) => ({
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { CodexSetupSection } from "./CodexSetupSection";
 import { ProviderSetupSection } from "./ProviderSetupSection";
+import { ProviderWizardAuthenticationStep } from "./ProviderWizardAuthenticationStep";
 
 const environmentId = EnvironmentId.make("remote-google");
 const instanceId = ProviderInstanceId.make("antigravity_work");
@@ -253,6 +264,120 @@ describe("updates a managed policy turns off", () => {
     );
     return () => [...container.querySelectorAll("button")].map((element) => element.textContent);
   }
+
+  it.each(["codex", "claudeAgent", "antigravity", "managed-codex"])(
+    "offers only sign-out for a signed-in locked CLI (%s)",
+    async (kind) => {
+      resetSetup();
+      const driver = ProviderDriverKind.make(kind === "managed-codex" ? "codex" : kind);
+      setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+      setup.installation = outdated(driver);
+      const labels = await mount(
+        kind === "managed-codex"
+          ? codex("authenticated")
+          : section({
+              provider: {
+                ...provider,
+                driver,
+                status: "ready",
+                auth: { status: "authenticated", canLogout: true },
+              },
+            }),
+      );
+      expect(labels()).toContain("Manage");
+      await setPolicy({
+        organization: "Example",
+        lockedSettings: [],
+        limits: { providers: { lockedInstanceFields: { [driver]: ["config.binaryPath"] } } },
+      });
+      if (kind === "antigravity") expect(labels()).toContain("Manage");
+      else {
+        expect(labels()).not.toContain("Manage");
+        expect(labels()).toContain("Sign out");
+      }
+      await setPolicy();
+      expect(labels()).toContain("Manage");
+    },
+  );
+
+  it.each([
+    [
+      "Sign out before signing in with another account.",
+      "Nejdřív se odhlaste. Potom se můžete přihlásit jiným účtem.",
+    ],
+    [
+      "Could not check whether an account is already signed in. Try again.",
+      "Nepodařilo se ověřit, jestli už není přihlášený jiný účet. Zkuste to znovu.",
+    ],
+  ])("says in the chosen language why a locked account stays: %s", async (detail, translated) => {
+    for (const [content, signIn] of [
+      [codex("unauthenticated"), "Pokračovat přes ChatGPT"],
+      [section(), "Přihlásit se"],
+    ] as const) {
+      resetSetup();
+      setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+      setup.installation = { ...outdated("codex"), installedVersion: "1.1.0" };
+      setup.startAuth.mockResolvedValue(
+        AsyncResult.failure(
+          Cause.fail(new ProviderSetupError({ instanceId, operation: "start", detail })),
+        ),
+      );
+      await using screen = await render(
+        <RegistryContext.Provider value={appAtomRegistry}>{content}</RegistryContext.Provider>,
+        { locale: "cs" },
+      );
+      await screen.getByRole("button", { name: signIn }).click();
+      await expect.element(screen.getByRole("alert")).toHaveTextContent(translated);
+    }
+  });
+
+  it("sends the wizard's missing locked program to its administrator", async () => {
+    resetSetup();
+    const driver = ProviderDriverKind.make("claudeAgent");
+    setup.auth = null;
+    setup.installation = { ...outdated(driver), installedVersion: null };
+    const missing = { ...provider, driver, installed: false, auth: { status: "unknown" } } as const;
+    const publishConfig = (fields: ReadonlyArray<string>, snapshot: ServerProvider = missing) =>
+      act(async () =>
+        appAtomRegistry.set(setup.config, {
+          providers: [snapshot],
+          settings: {
+            providerInstances: { [instanceId]: { driver, config: { binaryPath: "/opt/claude" } } },
+          },
+          managedPolicy: {
+            organization: "Example",
+            lockedSettings: [],
+            limits: { providers: { lockedInstanceFields: { [driver]: fields } } },
+          },
+        }),
+      );
+    await using screen = await render(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <ProviderWizardAuthenticationStep
+          environmentId={environmentId}
+          environmentLabel="Remote device"
+          instanceId={instanceId}
+          onFinish={vi.fn()}
+        />
+      </RegistryContext.Provider>,
+    );
+    const { container } = screen;
+    const buttons = () =>
+      [...container.querySelectorAll("button")].map((element) => element.textContent).join();
+    const advice = "Example manages this command. Ask its administrator to install the program.";
+    await publishConfig(["config.launchArgs"]);
+    expect(buttons()).toContain("Install");
+    expect(container.textContent).not.toContain(advice);
+    await publishConfig(["config.binaryPath"]);
+    expect(container.textContent).toContain("Can't start /opt/claude");
+    expect(container.textContent).toContain(advice);
+    expect(buttons()).toBe("Skip for now");
+    // The first check has not said yet whether the program is there.
+    await publishConfig(["config.binaryPath"], { ...missing, status: "warning" });
+    expect(container.textContent).toContain("Checking how to sign in");
+    expect(container.textContent).not.toContain(advice);
+    expect(buttons()).toBe("Skip for now");
+  });
 
   it("installs only a missing Antigravity", async () => {
     resetSetup();
