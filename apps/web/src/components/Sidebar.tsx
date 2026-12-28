@@ -170,12 +170,19 @@ import {
 import {
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
+  useAllProjects,
   useDelegatedUnderParent,
   useProjects,
   useServerConfigEnvironmentIds,
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
+import {
+  readIsMainChatKey,
+  splitMainChats,
+  threadMenuItems,
+  useMainChatKeys,
+} from "../lazurio/mainChat";
 import { usePagePanelRef } from "../state/pagePanel";
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -628,8 +635,14 @@ function useSidebarThreads(input: {
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
-  const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
-    partition;
+  const { activeThreads, workingThreads, snoozedThreads, settledThreads } = partition;
+  // Above every pinned thread and out of their order: no drag moves a main Chat or passes it.
+  const mainChatKeys = useMainChatKeys();
+  const { mainChats, pinnedThreads } = splitMainChats(
+    partition.pinnedThreads,
+    mainChatKeys,
+    threadShellKey,
+  );
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
@@ -698,6 +711,7 @@ function useSidebarThreads(input: {
           };
         });
   const orderedThreads = [
+    ...mainChats,
     ...pinnedThreads,
     ...(projectFolders?.flatMap((folder) => folder.threads) ?? EMPTY_THREADS),
     ...activeListThreads,
@@ -707,6 +721,7 @@ function useSidebarThreads(input: {
   ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
+    [mainChats, "pinned"],
     [pinnedThreads, "pinned"],
     [activeThreads, "active"],
     [workingThreads, "working"],
@@ -717,12 +732,15 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    mainChats,
+    pinnedThreads,
     workingShelfEnabled,
     threads,
     searchableThreads:
       optimisticDrop === null
         ? partition.searchableThreads
         : [
+            ...mainChats,
             ...pinnedThreads,
             ...activeThreads,
             ...workingThreads,
@@ -953,6 +971,7 @@ function isOptimisticDropReleased(input: {
 // Build maps in a hook so the compiler can prove they are frozen and cache them.
 function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const projects = useProjects();
+  const allProjects = useAllProjects();
   const environments = useEnvironmentIdentities();
   const allServerConfigs = useServerConfigEnvironmentIds();
   const serverConfigs =
@@ -967,10 +986,10 @@ function useSidebarLookups(excludedEnvironmentIds: ReadonlySet<EnvironmentId>) {
     environments.map((environment) => [environment.environmentId, environment.label] as const),
   );
   const projectByKey = new Map(
-    projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
+    allProjects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
   const projectDisplayNameByKey = projectDisplayNamesByKey(
-    projects,
+    allProjects,
     projectGroups.map((group) => ({
       key: group.projectKey,
       label: group.displayName,
@@ -1504,6 +1523,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
 
   const {
+    mainChats,
     pinnedThreads,
     draggableThreadKeys,
     activeThreads,
@@ -1911,10 +1931,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const isMac = isMacPlatform(navigator.platform);
     const isModClick = isMac ? event.metaKey : event.ctrlKey;
     const threadKey = scopedThreadKey(threadRef);
+    // A selection offers settling, snoozing and deleting, so it never holds a main Chat.
+    const selectableKeys = orderedThreadKeysRef.current.filter((key) => !readIsMainChatKey(key));
     const openThreadKey =
-      routeRowThreadKey !== null && orderedThreadKeysRef.current.includes(routeRowThreadKey)
+      routeRowThreadKey !== null && selectableKeys.includes(routeRowThreadKey)
         ? routeRowThreadKey
         : null;
+    if ((isModClick || event.shiftKey) && readIsMainChatKey(threadKey)) {
+      event.preventDefault();
+      return;
+    }
     if (isModClick) {
       event.preventDefault();
       toggleThreadSelection(threadKey, openThreadKey);
@@ -1922,7 +1948,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
     if (event.shiftKey) {
       event.preventDefault();
-      rangeSelectTo(threadKey, orderedThreadKeysRef.current, openThreadKey);
+      rangeSelectTo(threadKey, selectableKeys, openThreadKey);
       return;
     }
     // macOS keeps counting quick clicks across rows, so only the open row's trailing click is a double-click.
@@ -2320,7 +2346,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         return (
           thread !== undefined &&
           sectionByThreadKeyRef.current.get(key) === originSection &&
-          serverConfigs.has(thread.environmentId)
+          serverConfigs.has(thread.environmentId) &&
+          !readIsMainChatKey(key)
         );
       };
       let targetKey: string | null = null;
@@ -2547,6 +2574,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     showThreadList &&
     draftIds.length === 0 &&
     !hasProjectFolders &&
+    mainChats.length === 0 &&
     pinnedThreads.length + activeThreads.length + workingThreads.length + snoozedThreads.length ===
       0 &&
     (settledCount === 0 || scopedProjectGroups.length > 0);
@@ -2671,6 +2699,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       )
       .join("\n") ?? "",
     draftIds.join("\n"),
+    mainChats.map(threadShellKey).join("\n"),
   ].join("\0");
   const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
@@ -3473,49 +3502,52 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
-            buildSidebarThreadMenuItems(
-              {
-                canOperate: readEnvironmentScope(
-                  threadRef.environmentId,
-                  AuthOrchestrationOperateScope,
-                ),
-                canTriage: threadTriagePermitted(threadRef.environmentId),
-                ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
-                  ? { grouped: !!thread.group }
-                  : {}),
-                branch: thread.branch ?? null,
-                isPinned,
-                isSettled,
-                isSnoozed,
-                canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
-                isRegeneratingTitle,
-                isRunning: !threadRuntimeCanArchive(thread.runtime),
-                hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
-                canShareWithGuest: appAtomRegistry.get(
-                  canShareWithGuestAtom(threadRef.environmentId),
-                ),
-                canMoveWorkspace: canMoveThreadWorkspace(thread),
-                canContinueElsewhere:
-                  threadCanStartHandoff(thread.handoff) &&
-                  readCanMoveThreads(threadRef.environmentId),
-                canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-                canRename: !fromSearch,
-                // With Labs off, an open window still offers its way back.
-                canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
-                isPoppedOut: wasPoppedOut,
-                ...(threadKey === routeThreadKey
-                  ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
-                  : {}),
-                supports: {
-                  settlement: configLoaded,
-                  snooze: configLoaded,
-                  pinning: configLoaded,
-                  titleRegeneration: configLoaded,
+            threadMenuItems(
+              threadRef,
+              buildSidebarThreadMenuItems(
+                {
+                  canOperate: readEnvironmentScope(
+                    threadRef.environmentId,
+                    AuthOrchestrationOperateScope,
+                  ),
+                  canTriage: threadTriagePermitted(threadRef.environmentId),
+                  ...(readEnvironmentThreadGroupsEnabled(thread.environmentId)
+                    ? { grouped: !!thread.group }
+                    : {}),
+                  branch: thread.branch ?? null,
+                  isPinned,
+                  isSettled,
+                  isSnoozed,
+                  canSnoozeNow: canSnooze(thread, { now: new Date().toISOString() }),
+                  isRegeneratingTitle,
+                  isRunning: !threadRuntimeCanArchive(thread.runtime),
+                  hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
+                  canShareWithGuest: appAtomRegistry.get(
+                    canShareWithGuestAtom(threadRef.environmentId),
+                  ),
+                  canMoveWorkspace: canMoveThreadWorkspace(thread),
+                  canContinueElsewhere:
+                    threadCanStartHandoff(thread.handoff) &&
+                    readCanMoveThreads(threadRef.environmentId),
+                  canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+                  canRename: !fromSearch,
+                  // With Labs off, an open window still offers its way back.
+                  canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+                  isPoppedOut: wasPoppedOut,
+                  ...(threadKey === routeThreadKey
+                    ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
+                    : {}),
+                  supports: {
+                    settlement: configLoaded,
+                    snooze: configLoaded,
+                    pinning: configLoaded,
+                    titleRegeneration: configLoaded,
+                  },
+                  snoozePresets,
+                  confirmsDelete: confirmThreadDelete,
                 },
-                snoozePresets,
-                confirmsDelete: confirmThreadDelete,
-              },
-              messages,
+                messages,
+              ),
             ),
             position,
             source,
@@ -4133,6 +4165,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const threadKey = scopedThreadKey(
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
+                      const isMainChat = mainChats.includes(thread);
+                      const managed = serverConfigs.has(thread.environmentId) && !isMainChat;
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
@@ -4156,6 +4190,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           contextDrag={isContextDrag}
                           sortableDisabled={
                             renamingThreadKey === threadKey ||
+                            isMainChat ||
                             !draggableThreadKeys.has(threadKey) ||
                             optimisticDrop !== null
                           }
@@ -4199,9 +4234,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 ? "unsettle"
                                 : "settle"
                           }
-                          settlementSupported={serverConfigs.has(thread.environmentId)}
-                          snoozeSupported={serverConfigs.has(thread.environmentId)}
-                          pinningSupported={serverConfigs.has(thread.environmentId)}
+                          mainChat={isMainChat}
+                          settlementSupported={managed}
+                          snoozeSupported={managed}
+                          pinningSupported={managed}
                           multiplePullRequestsSupported={serverConfigs.has(thread.environmentId)}
                           isPinned={thread.pinnedAt != null}
                           dropVerb={
@@ -4282,6 +4318,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         onDraftContextMenu={handleDraftContextMenu}
                         onFileDropDraft={handleFileDrop}
                       />,
+                      ...mainChats.map((thread) => renderThreadRow(thread, "pinned")),
                     ];
                     for (const item of sidebarListItems) {
                       if (item.kind === "group") {

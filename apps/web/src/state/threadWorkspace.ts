@@ -1,4 +1,4 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
@@ -12,6 +12,7 @@ import {
   useCommandPaletteStore,
 } from "../commandPaletteStore";
 import { registerThreadOverlay } from "../components/chat/threadOverlayRetention";
+import { readIsMainChat } from "../lazurio/mainChat";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { projectEnvironment } from "./projects";
 import { serverEnvironment } from "./server";
@@ -82,10 +83,11 @@ export function closeThreadWorkspaceDialog(request: ThreadWorkspaceDialogRequest
 
 /** The limits "Move to project" in the thread menu and a drop on a project folder share. */
 export function canMoveThreadWorkspace(
-  thread: Pick<EnvironmentThreadShell, "environmentId" | "lineage" | "handoff">,
+  thread: Pick<EnvironmentThreadShell, "environmentId" | "id" | "lineage" | "handoff">,
 ) {
   return (
     threadCanChangeProject(thread) &&
+    !readIsMainChat(scopeThreadRef(thread.environmentId, thread.id)) &&
     appAtomRegistry.get(canMoveThreadWorkspaceAtom(thread.environmentId))
   );
 }

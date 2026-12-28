@@ -17,7 +17,7 @@ import { composerDraftHasUserContent, useComposerDraftStore } from "./composerDr
 import { getClientSettings } from "./hooks/useSettings";
 import { readNewThreadProject } from "./lib/newThreadProject";
 import { appAtomRegistry } from "./rpc/atomRegistry";
-import { readProjects, readThreadShell, readVisibleThreadShells } from "./state/entities";
+import { readAllProjects, readThreadShell, readVisibleThreadShells } from "./state/entities";
 import { readEnvironment, readPrimaryEnvironmentId } from "./state/environments";
 import { environmentSummaries } from "./state/presentation";
 import { resolveThreadRouteTarget } from "./threadRoutes";
@@ -55,7 +55,7 @@ export function isHomeDraftOpen(router: AnyRouter): boolean {
   if (target?.kind !== "draft") return false;
   const primaryId = readPrimaryEnvironmentId();
   const homeProject = pickHomeProject({
-    projects: readProjects(),
+    projects: readAllProjects(),
     threads: readVisibleThreadShells(),
     connectedEnvironmentIds: appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom),
     primary: primaryId === null ? null : readEnvironment(primaryId),

@@ -23,7 +23,7 @@ import {
   readProject,
   readProjects,
   readThreadShell,
-  useProjects,
+  useAllProjects,
   useThreadWorkspace,
 } from "~/state/entities";
 import { readPrimaryEnvironmentId, usePrimaryEnvironmentId } from "~/state/environments";
@@ -731,7 +731,7 @@ function useThreadHistoryProjectKey(ref: ScopedThreadRef): string | null {
   const projectKey = shellProjectId
     ? scopedProjectKey(scopeProjectRef(ref.environmentId, shellProjectId))
     : draftProjectKey;
-  const projects = useProjects();
+  const projects = useAllProjects();
   const settings = useClientSettings(selectProjectGroupingSettings);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const registered = useBrowserHistoryStore(

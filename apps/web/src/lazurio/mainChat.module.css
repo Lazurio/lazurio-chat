@@ -1,0 +1,47 @@
+/* The main Chat's row wears the color of the Environment. Its text and statuses move toward the
+   ink, so they stay readable on the tint in every theme (mainChatColors.browser.test.tsx). */
+.row {
+  --tint: var(--app-theme-accent, var(--primary));
+  --ink: var(--contrast-sidebar-foreground);
+  --dim: color-mix(in oklab, var(--contrast-secondary-label), var(--ink) 60%);
+  --row-info: color-mix(in oklab, var(--info-foreground), var(--ink) 45%);
+  --row-warning: color-mix(in oklab, var(--warning-foreground), var(--ink) 45%);
+  --row-error: color-mix(in oklab, var(--error-foreground), var(--ink) 45%);
+  --row-success: color-mix(in oklab, var(--success-foreground), var(--ink) 45%);
+  --row-guest: color-mix(in oklab, var(--guest-foreground), var(--ink) 45%);
+  --row-question: color-mix(
+    in oklab,
+    light-dark(var(--color-indigo-600), var(--color-indigo-300)),
+    var(--ink) 45%
+  );
+
+  background: color-mix(in oklab, var(--tint) 14%, var(--sidebar));
+  color: var(--ink);
+}
+
+/* One level down, where a token can take a value mixed from itself. */
+.row > * {
+  --contrast-secondary-label: var(--dim);
+  --contrast-muted-foreground: var(--dim);
+  --contrast-icon-muted: var(--dim);
+  --info-foreground: var(--row-info);
+  --warning-foreground: var(--row-warning);
+  --error-foreground: var(--row-error);
+  --success-foreground: var(--row-success);
+  --guest-foreground: var(--row-guest);
+  --color-indigo-600: var(--row-question);
+  --color-indigo-300: var(--row-question);
+}
+
+.row:hover {
+  background: color-mix(in oklab, var(--tint) 20%, var(--sidebar));
+}
+
+.row[aria-current],
+.row[aria-current]:hover {
+  background: color-mix(in oklab, var(--tint) 26%, var(--sidebar));
+}
+
+.row[aria-current]:not(:focus-visible) {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tint) 55%, transparent);
+}

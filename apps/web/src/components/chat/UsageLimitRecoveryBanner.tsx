@@ -33,6 +33,8 @@ type RecoveryProps = {
   settled: boolean;
   requestPending: boolean;
   snoozedUntil: string | null;
+  /** The main Chat cannot be snoozed. */
+  canSnooze: boolean;
   recovery: OrchestrationV2LimitRecovery | null;
   timestampFormat: TimestampFormat;
   resetPassed?: boolean;
@@ -157,7 +159,14 @@ function usageLimitRecoveryBannerItem(
   };
 }
 
-function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: RecoveryProps) {
+function RecoveryActions({
+  runId,
+  resetAt,
+  recovery,
+  snoozedUntil,
+  canSnooze,
+  onChange,
+}: RecoveryProps) {
   const m = useMessages();
   const gt = useGT();
   const [pendingAction, setPendingAction] = useState<"resume" | "snooze" | null>(null);
@@ -213,17 +222,19 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
               ? gt`Resume now`
               : gt`Resume at reset`}
       </InlineButton>
-      <InlineButton
-        touchTarget="padded"
-        disabled={pending || (!snoozed && resetPassed)}
-        onClick={() => void toggle("snooze")}
-      >
-        {pendingAction === "snooze"
-          ? gt`Saving...`
-          : snoozed
-            ? gt`Wake now`
-            : gt`Snooze until reset`}
-      </InlineButton>
+      {canSnooze ? (
+        <InlineButton
+          touchTarget="padded"
+          disabled={pending || (!snoozed && resetPassed)}
+          onClick={() => void toggle("snooze")}
+        >
+          {pendingAction === "snooze"
+            ? gt`Saving...`
+            : snoozed
+              ? gt`Wake now`
+              : gt`Snooze until reset`}
+        </InlineButton>
+      ) : null}
     </span>
   );
 }

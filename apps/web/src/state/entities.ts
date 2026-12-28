@@ -117,6 +117,11 @@ export function useProjects(): ReadonlyArray<EnvironmentProject> {
   return useAtomValue(environmentProjects.projectsAtom);
 }
 
+/** Also the projects no list offers, to look up the project of a thread. */
+export function useAllProjects(): ReadonlyArray<EnvironmentProject> {
+  return useAtomValue(environmentProjects.allProjectsAtom);
+}
+
 /**
  * Providers and host pressure are left out; read them with `useEnvironmentProviders()` and
  * `environmentHostPressureAtom`.
@@ -485,6 +490,10 @@ export function subscribeProject(
 
 export function readProjects(): ReadonlyArray<EnvironmentProject> {
   return appAtomRegistry.get(environmentProjects.projectsAtom);
+}
+
+export function readAllProjects(): ReadonlyArray<EnvironmentProject> {
+  return appAtomRegistry.get(environmentProjects.allProjectsAtom);
 }
 
 export function subscribeProjects(

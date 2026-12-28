@@ -28,6 +28,7 @@ import { memo, useId } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { formatBytes } from "../../lib/formatBytes";
+import { useIsMainChat } from "../../lazurio/mainChat";
 import { useQuietThreadShell, useServerConfigs } from "../../state/entities";
 import { environmentHostPressureAtom, environmentPresentations } from "../../state/presentation";
 import { canMoveThreadsAtom, openThreadHandoffDialog } from "../../state/threadHandoff";
@@ -249,8 +250,10 @@ function HostPressureAgentRow(props: {
   const thread = useQuietThreadShell(threadRef);
   const forceStop = useForceStopThread(props.environmentId);
   const reportsBlockers = hostReportsMoveBlockers(useServerConfigs().get(props.environmentId));
+  const isMainChat = useIsMainChat(threadRef);
   const canMove =
     useAtomValue(canMoveThreadsAtom(props.environmentId)) &&
+    !isMainChat &&
     reportsBlockers &&
     thread !== null &&
     threadCanMoveNow(thread);

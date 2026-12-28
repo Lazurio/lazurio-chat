@@ -47,10 +47,12 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
+  readAllProjects,
   readProjects,
   readThreadShell,
 } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { threadMenuItems } from "../lazurio/mainChat";
 import { readLocalApi } from "../localApi";
 import { settleAndAdvance, snoozeAndAdvance } from "../settleAndAdvance";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -148,35 +150,38 @@ export function useThreadActionMenu(input: {
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
     const wasPoppedOut = isThreadPoppedOut(threadRef);
-    const items = buildThreadActionMenuItems(
-      {
-        canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
-        canTriage: threadTriagePermitted(threadRef.environmentId),
-        canFind: onFind !== undefined,
-        // With Labs off, an open window still offers its way back.
-        canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
-        isPoppedOut: wasPoppedOut,
-        canRename: onStartRename !== undefined,
-        ...(groups ? { grouped: !!thread.group, groups } : {}),
-        branch: thread.branch ?? null,
-        isPinned: thread.pinnedAt != null,
-        isSettled: supports.settlement && thread.settledOverride === "settled",
-        autoSettleEnabled: thread.autoSettleDisabledAt == null,
-        isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
-        canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
-        isRegeneratingTitle,
-        isRunning: !threadRuntimeCanArchive(thread.runtime),
-        hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
-        supports,
-        snoozePresets,
-        canShareWithGuest,
-        canMoveWorkspace: canMoveThreadWorkspace(thread),
-        canContinueElsewhere:
-          threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
-        canTurnIntoProject: canTurnThreadIntoProject(threadRef),
-        ...(shortcutLabel ? { shortcutLabel } : {}),
-      },
-      m,
+    const items = threadMenuItems(
+      threadRef,
+      buildThreadActionMenuItems(
+        {
+          canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
+          canTriage: threadTriagePermitted(threadRef.environmentId),
+          canFind: onFind !== undefined,
+          // With Labs off, an open window still offers its way back.
+          canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
+          isPoppedOut: wasPoppedOut,
+          canRename: onStartRename !== undefined,
+          ...(groups ? { grouped: !!thread.group, groups } : {}),
+          branch: thread.branch ?? null,
+          isPinned: thread.pinnedAt != null,
+          isSettled: supports.settlement && thread.settledOverride === "settled",
+          autoSettleEnabled: thread.autoSettleDisabledAt == null,
+          isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
+          canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
+          isRegeneratingTitle,
+          isRunning: !threadRuntimeCanArchive(thread.runtime),
+          hasCompletedRun: canMarkLatestRunUnread(thread.latestRun, thread.source),
+          supports,
+          snoozePresets,
+          canShareWithGuest,
+          canMoveWorkspace: canMoveThreadWorkspace(thread),
+          canContinueElsewhere:
+            threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
+          canTurnIntoProject: canTurnThreadIntoProject(threadRef),
+          ...(shortcutLabel ? { shortcutLabel } : {}),
+        },
+        m,
+      ),
     );
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();
@@ -362,7 +367,7 @@ export function useThreadActionMenu(input: {
           const workspacePath =
             thread.worktreePath ??
             projectCwd ??
-            readProjects().find(
+            readAllProjects().find(
               (candidate) =>
                 candidate.environmentId === thread.environmentId &&
                 candidate.id === thread.projectId,

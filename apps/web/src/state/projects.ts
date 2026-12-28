@@ -13,6 +13,7 @@ import { WS_METHODS } from "@t3tools/contracts/rpc";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { withoutMainChatProjects } from "../lazurio/mainChat";
 import { environmentShell, environmentSnapshotAtom, expectsPrimaryEnvironment } from "./shell";
 import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
 import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
@@ -22,11 +23,18 @@ import * as Atom from "effect/reactivity/Atom";
 import { primaryEnvironmentIdAtom } from "./primaryEnvironment";
 import { serverEnvironment } from "./server";
 
-export const environmentProjects = createEnvironmentProjectAtoms({
+const allEnvironmentProjects = createEnvironmentProjectAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   snapshotAtom: environmentSnapshotAtom,
   serverConfigValueAtom: serverEnvironment.configValueAtom,
 });
+
+export const environmentProjects = {
+  ...allEnvironmentProjects,
+  /** Every project, to look up a thread's own. Lists that offer projects read `projectsAtom`. */
+  allProjectsAtom: allEnvironmentProjects.projectsAtom,
+  projectsAtom: withoutMainChatProjects(allEnvironmentProjects.projectsAtom),
+};
 
 // Share one lookup across sidebar rows, thread chips and headers without rebuilding it on thread updates.
 export const projectIconFallbacksByKeyAtom = Atom.family((settings: ProjectGroupingSettings) =>

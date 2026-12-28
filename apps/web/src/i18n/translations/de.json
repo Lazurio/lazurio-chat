@@ -13510,6 +13510,7 @@
   "211bb8638cf8d929": [["steps", "plural", { "one": [["steps"], " Schritt"], "other": [["steps"], " Schritte"] }]],
   "ee417533c04625d2": "Ablauf",
   "0603cea023e843a2": ["today ", ["time"]],
+  "55e48057b26f5938": "Chat-Koordinator",
   "166e8e69d1b33a9b": "Erste Schritte",
   "c0969c7a57ad7859": "einrichtung erste schritte einstieg",
   "779da24fa8c3b6ce": "Kommunikation der Agents",

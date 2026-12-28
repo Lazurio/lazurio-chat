@@ -59,7 +59,7 @@ import {
   readThreadShell,
   useDescendantSubagentShells,
   useHiddenThreadKeys,
-  useProjects,
+  useAllProjects,
   useQuietThreadProjection,
   useQuietThreadShell,
   useReopenedRemoteTasks,
@@ -110,8 +110,8 @@ interface PanelCtxValue {
     OrchestrationV2ThreadShell,
     "projectId" | "worktreePath" | "branch"
   > | null;
-  readonly currentProject: ReturnType<typeof useProjects>[number] | undefined;
-  readonly projectsById: ReadonlyMap<string, ReturnType<typeof useProjects>[number]>;
+  readonly currentProject: ReturnType<typeof useAllProjects>[number] | undefined;
+  readonly projectsById: ReadonlyMap<string, ReturnType<typeof useAllProjects>[number]>;
   readonly providers: ReadonlyArray<ServerProvider> | undefined;
   readonly providersByInstanceId: ReadonlyMap<string, ServerProvider>;
   readonly providersByEnvironment: ReadonlyMap<string, ReadonlyArray<ServerProvider>>;
@@ -862,7 +862,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   const descendantShells = useDescendantSubagentShells(threadRef);
   const providersByEnvironment = useEnvironmentProvidersIgnoringCheckedAt();
   const hiddenKeys = useHiddenThreadKeys();
-  const allProjects = useProjects();
+  const allProjects = useAllProjects();
   const reopenedRemoteTasks = useReopenedRemoteTasks(threadRef);
   const openSurfaces = useRightPanelStore(
     (state) => selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces,
@@ -905,7 +905,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     setExpandedWorkflows(next);
   }
 
-  const projectsById = new Map<string, ReturnType<typeof useProjects>[number]>();
+  const projectsById = new Map<string, ReturnType<typeof useAllProjects>[number]>();
   for (const project of allProjects) {
     if (project.environmentId === environmentId) projectsById.set(project.id, project);
   }
