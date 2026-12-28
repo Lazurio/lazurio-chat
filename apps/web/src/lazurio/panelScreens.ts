@@ -2,9 +2,12 @@ import { msg } from "gt-react";
 import { FolderIcon, LayoutGridIcon } from "lucide-react";
 
 import type { Screen } from "./screens";
-import type { ScreenSurface } from "./screenSurface";
+import { isNewTab, type NEW_TAB, type ScreenSurface } from "./screenSurface";
 
-/** The screens that the panel's "+" offers, in its order. */
+/** Shows a screen at a place in it, or the New tab, in a thread's panel. */
+export type OpenPanelScreen = (screen: Screen | typeof NEW_TAB, at?: string) => void;
+
+/** The screens that the New tab offers, in its order. */
 const PANEL_SCREENS = [
   { screen: "apps", label: msg("Apps"), icon: LayoutGridIcon, shortcut: "O" },
   // Beside T3's own Files, which are the project's.
@@ -12,10 +15,12 @@ const PANEL_SCREENS = [
 ] as const satisfies ReadonlyArray<{ readonly screen: Screen; readonly [key: string]: unknown }>;
 
 export const screenTabLabel = (surface: ScreenSurface) =>
-  PANEL_SCREENS.find(({ screen }) => screen === surface.screen)?.label ?? "Lazurio";
+  isNewTab(surface)
+    ? msg("New tab")
+    : (PANEL_SCREENS.find(({ screen }) => screen === surface.screen)?.label ?? "Lazurio");
 
-/** The "+" actions, none where the panel offers no screens. */
-export const panelScreenActions = (add: ((screen: Screen) => void) | undefined) =>
+/** The New tab's actions for the screens, none where the shell offers no screens. */
+export const panelScreenActions = (add: OpenPanelScreen | undefined) =>
   add === undefined
     ? []
     : PANEL_SCREENS.map(({ screen, label, icon, shortcut }) => ({

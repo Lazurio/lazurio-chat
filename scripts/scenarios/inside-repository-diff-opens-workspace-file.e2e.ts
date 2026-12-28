@@ -67,7 +67,7 @@ test(
     await t3.open(thread);
 
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByText("Diff", { exact: true }).tap();
+    await screen.getByRole("button", "Changes", { exact: true }).tap();
     await screen.getByRole("button", /^Diff scope:/).tap();
     await screen.getByRole("menuitemradio", "Uncommitted", { exact: true }).tap();
     await screen.getByRole("button", /^Repository:/).tap();
