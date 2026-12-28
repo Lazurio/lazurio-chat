@@ -10,6 +10,12 @@ consume the runtime. Keeping retry and session ownership here prevents competing
   transport retries. Endpoint resolution and opening an RPC session are single attempts. Transient
   failures use jittered, capped exponential backoff that resets only after a connection stays up;
   offline and auth failures wait for an explicit wakeup.
+- For two minutes after the primary environment drops a stable session, attempts that nobody answers
+  (or that get a 502, 503 or 504: a proxy without its server, or a server still starting) repeat
+  every 0.5–1 second without climbing the ladder. Only a session of at least 30 seconds can
+  start this window. A shorter session leaves the original deadline unchanged. Repeated socket
+  drops and refusals such as 429 still back off. Saved remote environments and T3 Connect keep
+  the ladder because each attempt costs battery or relay requests.
 - A better route connects beside the live session, which ends only once the new one is ready. That
   is what makes it safe to reconnect over the last working route first, whatever the saved order:
   otherwise a LAN address the device has left delays every reconnect.
