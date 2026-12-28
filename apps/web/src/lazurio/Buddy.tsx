@@ -29,7 +29,7 @@ export function Buddy() {
     // The figure's own keys. Chat then leaves the focus on it when his window closes.
     "aria-keyshortcuts": "ArrowUp ArrowDown ArrowLeft ArrowRight Home",
     // Without an open chat only the phone's bottom navigation is in the way.
-    className: "phone:data-shell-navigation:[--lazurio-buddy-bottom:calc(3.5rem+22px)]",
+    className: "phone:data-shell-navigation:[--lazurio-buddy-bottom:calc(4.125rem+22px)]",
     style: {
       ...SHELL_COLORS,
       // The shell adds the device's safe area, which the measured place already includes.
