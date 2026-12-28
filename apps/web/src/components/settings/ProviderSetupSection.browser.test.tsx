@@ -32,8 +32,12 @@ vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
   setup.config = Atom.make<object | null>(null).pipe(Atom.keepAlive);
+  const providers = Atom.make(
+    (get) => (get(setup.config) as { providers?: ServerProvider[] } | null)?.providers ?? [],
+  );
   return {
     ...actual,
+    providersIgnoringCheckedAtAtom: (() => providers) as never,
     serverEnvironment: {
       ...actual.serverEnvironment,
       configValueAtom: (() => setup.config) as never,
@@ -85,6 +89,7 @@ vi.mock(import("../../localApi"), async (original) => ({
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { CodexSetupSection } from "./CodexSetupSection";
 import { ProviderSetupSection } from "./ProviderSetupSection";
+import { ProviderWizardAuthenticationStep } from "./ProviderWizardAuthenticationStep";
 
 const environmentId = EnvironmentId.make("remote-google");
 const instanceId = ProviderInstanceId.make("antigravity_work");
@@ -288,6 +293,54 @@ describe("updates a managed policy turns off", () => {
       expect(labels()).toContain("Manage");
     },
   );
+
+  it("sends the wizard's missing locked program to its administrator", async () => {
+    resetSetup();
+    const driver = ProviderDriverKind.make("claudeAgent");
+    setup.auth = null;
+    setup.installation = { ...outdated(driver), installedVersion: null };
+    const missing = { ...provider, driver, installed: false, auth: { status: "unknown" } } as const;
+    const publishConfig = (fields: ReadonlyArray<string>, snapshot: ServerProvider = missing) =>
+      act(async () =>
+        appAtomRegistry.set(setup.config, {
+          providers: [snapshot],
+          settings: {
+            providerInstances: { [instanceId]: { driver, config: { binaryPath: "/opt/claude" } } },
+          },
+          managedPolicy: {
+            organization: "Example",
+            lockedSettings: [],
+            limits: { providers: { lockedInstanceFields: { [driver]: fields } } },
+          },
+        }),
+      );
+    await using screen = await render(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <ProviderWizardAuthenticationStep
+          environmentId={environmentId}
+          environmentLabel="Remote device"
+          instanceId={instanceId}
+          onFinish={vi.fn()}
+        />
+      </RegistryContext.Provider>,
+    );
+    const { container } = screen;
+    const buttons = () =>
+      [...container.querySelectorAll("button")].map((element) => element.textContent).join();
+    const advice = "Example manages this command. Ask its administrator to install the program.";
+    await publishConfig(["config.launchArgs"]);
+    expect(buttons()).toContain("Install");
+    expect(container.textContent).not.toContain(advice);
+    await publishConfig(["config.binaryPath"]);
+    expect(container.textContent).toContain("Can't start /opt/claude");
+    expect(container.textContent).toContain(advice);
+    expect(buttons()).toBe("Skip for now");
+    // The first check has not said yet whether the program is there.
+    await publishConfig(["config.binaryPath"], { ...missing, status: "warning" });
+    expect(container.textContent).toContain("Checking how to sign in");
+    expect(container.textContent).not.toContain(advice);
+    expect(buttons()).toBe("Skip for now");
+  });
 
   it("installs only a missing Antigravity", async () => {
     resetSetup();
