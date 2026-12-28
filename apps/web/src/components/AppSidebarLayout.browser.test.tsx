@@ -19,6 +19,8 @@ vi.mock(import("../state/server"), async (original) => {
 // The thread list needs live environments; the shortcut lives in the shell around it.
 vi.mock(import("./Sidebar"), () => ({ default: (() => null) as never }));
 
+import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
+import { RightPanelSheet } from "./RightPanelSheet";
 import { AppSidebarLayout } from "./AppSidebarLayout";
 
 describe("sidebar toggle shortcut", () => {
@@ -122,4 +124,53 @@ it("disables macOS window dragging in native fullscreen and restores it on exit"
   expect(region()).not.toBe("drag");
   await act(() => setFullscreen(false));
   expect(region()).toBe("drag");
+});
+
+it("keeps the sidebar reachable beside a workspace sheet until the phone drawer takes over", async () => {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  const close = vi.fn();
+  function Panel() {
+    return useRightPanelSheetLayout() ? (
+      <RightPanelSheet open animationDurationMs={0} onClose={close}>
+        <button type="button">Panel action</button>
+      </RightPanelSheet>
+    ) : null;
+  }
+
+  await page.viewport(1024, 800);
+  localStorage.removeItem("chat_thread_sidebar_open");
+  await using screen = await render(
+    <AppSidebarLayout>
+      <Panel />
+    </AppSidebarLayout>,
+  );
+  const sheet = page.getByRole("dialog", { name: "Workspace panel" });
+  const sidebar = () => screen.container.querySelector("[data-app-sidebar]");
+  expect(sidebar()).toBeVisible();
+  expect(sheet.query()).toBeNull();
+
+  await page.viewport(1023, 800);
+  await expect.element(sheet).toBeVisible();
+  await page.viewport(768, 800);
+  await vi.waitFor(() => {
+    const rect = sidebar()!.getBoundingClientRect();
+    expect(rect.width).toBeGreaterThan(0);
+    expect(rect.right).toBeLessThanOrEqual(sheet.element().getBoundingClientRect().left);
+    expect(sidebar()!.contains(document.elementFromPoint(60, 100))).toBe(true);
+  });
+  const toggle = screen.getByRole("button", { name: "Toggle main sidebar" });
+  await userEvent.click(toggle);
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await userEvent.click(toggle);
+  expect(close).not.toHaveBeenCalled();
+
+  await page.viewport(767, 800);
+  await vi.waitFor(() => expect(sidebar()).toBeNull());
+  await expect.element(page.getByRole("button", { name: "Panel action" })).toBeVisible();
+  expect(sheet.element().getBoundingClientRect().width).toBe(767);
+  await userEvent.keyboard("{Escape}");
+  expect(close).toHaveBeenCalledOnce();
 });

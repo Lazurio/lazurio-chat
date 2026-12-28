@@ -31,7 +31,8 @@ export function RightPanelSheet(props: {
         showCloseButton={false}
         withBackdrop={phone}
         keepMounted
-        className="w-full max-w-[560px] phone:max-w-none phone:border-0 wco:mt-(--workspace-topbar-height) wco:h-[calc(100%-var(--workspace-topbar-height))] wco:max-h-[calc(100%-var(--workspace-topbar-height))]"
+        // Leave the sidebar its 13rem minimum even at a larger interface font (threadSidebarWidth).
+        className="w-full max-w-[min(560px,100%_-_13rem)] phone:max-w-none wco:mt-(--workspace-topbar-height) wco:h-[calc(100%-var(--workspace-topbar-height))] wco:max-h-[calc(100%-var(--workspace-topbar-height))]"
       >
         <SheetHeader className="sr-only">
           <SheetTitle>
