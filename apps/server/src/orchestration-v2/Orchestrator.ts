@@ -592,6 +592,13 @@ export interface OrchestratorV2Shape {
     readonly requestedAt: DateTime.Utc;
     readonly requestedSequence: number;
   }) => Effect.Effect<"applied" | "superseded", OrchestratorV2Error>;
+  /** Recheck under the thread lock that the thread never ran and nobody moved it off `from`. */
+  readonly changeModelBeforeFirstRun: (input: {
+    readonly commandId: CommandId;
+    readonly threadId: ThreadId;
+    readonly from: ModelSelection;
+    readonly to: ModelSelection;
+  }) => Effect.Effect<void, OrchestratorV2Error>;
   readonly searchThreadStream: (
     input: OrchestrationV2SearchThreadInput,
   ) => Stream.Stream<OrchestrationV2SearchThreadResult, OrchestratorV2Error>;
@@ -21552,6 +21559,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
       );
     }),
+    changeModelBeforeFirstRun: Effect.fn("OrchestratorV2.changeModelBeforeFirstRun")(
+      function (input) {
+        const command = {
+          type: "thread.model-selection.set",
+          commandId: input.commandId,
+          threadId: input.threadId,
+          modelSelection: input.to,
+        } as const;
+        return threadDispatch.withLock(
+          input.threadId,
+          Effect.gen(function* () {
+            const thread = yield* projectionStore
+              .getThread(input.threadId)
+              .pipe(mapDispatchError(command));
+            if (!modelSelectionsEqual(thread.modelSelection, input.from)) return;
+            const runs = yield* projectionStore
+              .getRunCount(input.threadId)
+              .pipe(mapDispatchError(command));
+            if (runs === 0) yield* dispatchWithReceiptEffect(command);
+          }),
+        );
+      },
+    ),
     searchThreadStream: (input) =>
       projectionStore
         .searchThreadStream(input)

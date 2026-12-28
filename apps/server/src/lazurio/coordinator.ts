@@ -2,11 +2,11 @@ import { CommandId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 import type { ServerSettings as ServerSettingsValues } from "@t3tools/contracts/settings";
+import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -31,7 +31,7 @@ export const startCoordinator = Effect.fn("Lazurio.startCoordinator")(function* 
   const folder = managed?.coordinator;
   if (managed === undefined || folder === undefined) return;
   yield* ensureThread(managed, folder, fallbackModel).pipe(
-    Effect.andThen(followDefaultModel(managed, fallbackModel)),
+    Effect.flatMap((createdOn) => followDefaultModel(managed, fallbackModel, createdOn)),
     Effect.catchCause((cause) => {
       managed.coordinator = undefined;
       return Effect.logWarning("Started without the Coordinator", { folder, cause });
@@ -59,48 +59,39 @@ const newThreadSettings = Effect.fn("Lazurio.newThreadSettings")(function* (
 const followDefaultModel = Effect.fn("Lazurio.followDefaultModel")(function* (
   managed: ManagedFolders,
   fallbackModel: ModelSelection,
+  /** The default that this start created the thread on. */
+  createdOn: ModelSelection | undefined,
 ) {
   const random = yield* SecureRandom.SecureRandom;
-  const threads = yield* ProjectionStore.ProjectionStoreV2;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const service = yield* ServerSettings.ServerSettingsService;
   const changes = yield* service.subscribeChanges;
-  const defaultModel = (settings: ServerSettingsValues) =>
-    newThreadSettings(managed, settings).pipe(
-      Effect.map(({ defaultModelSelection }) => defaultModelSelection ?? fallbackModel),
-    );
-  let followed = yield* service.getSettings.pipe(
-    Effect.flatMap(defaultModel),
-    Effect.orElseSucceed(() => fallbackModel),
-  );
-  /** Says whether the thread is still to be followed. */
-  const follow = Effect.fn("Lazurio.followDefaultModel.change")(
-    function* (settings: ServerSettingsValues) {
-      if ((yield* threads.getRunCount(COORDINATOR_THREAD_ID)) > 0) return false;
-      const modelSelection = yield* defaultModel(settings);
-      const thread = yield* threads.getThread(COORDINATOR_THREAD_ID);
-      if (
-        !Equal.equals(modelSelection, followed) &&
-        Equal.equals(thread.modelSelection, followed)
-      ) {
-        yield* orchestrator.dispatch({
-          type: "thread.model-selection.set",
-          commandId: CommandId.make(yield* random.uuidV4()),
-          threadId: COORDINATOR_THREAD_ID,
-          modelSelection,
-        });
-      }
-      followed = modelSelection;
-      return true;
-    },
+  let followed = createdOn;
+  const follow = Effect.gen(function* () {
+    const settings = yield* newThreadSettings(managed, yield* service.getSettings);
+    const modelSelection = settings.defaultModelSelection ?? fallbackModel;
+    if (followed !== undefined && !modelSelectionsEqual(followed, modelSelection)) {
+      yield* orchestrator.changeModelBeforeFirstRun({
+        commandId: CommandId.make(yield* random.uuidV4()),
+        threadId: COORDINATOR_THREAD_ID,
+        from: followed,
+        to: modelSelection,
+      });
+    }
+    followed = modelSelection;
+  }).pipe(
     // Such as a default of a provider that has no adapter here. The next one may work.
-    Effect.catchCause((cause) =>
-      Effect.logWarning("Left the Coordinator on its model", { cause }).pipe(Effect.as(true)),
-    ),
+    Effect.catchCause((cause) => Effect.logWarning("Left the Coordinator on its model", { cause })),
   );
-  yield* changes.pipe(Stream.runForEachWhile(follow), Effect.forkScoped);
+  // Once now, for a change since the thread was created and before the subscription.
+  yield* follow;
+  yield* changes.pipe(
+    Stream.runForEach(() => follow),
+    Effect.forkScoped,
+  );
 });
 
+/** Answers with the model it created the thread on, or with nothing for a thread that was there. */
 const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
   managed: ManagedFolders,
   folder: string,
@@ -134,9 +125,11 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     workspaceRoot: folder,
     title: "Coordinator",
   });
+  let createdOn: ModelSelection | undefined;
   if (thread === null) {
     const service = yield* ServerSettings.ServerSettingsService;
     const settings = yield* newThreadSettings(managed, yield* service.getSettings);
+    createdOn = settings.defaultModelSelection ?? fallbackModel;
     yield* orchestrator.dispatch({
       type: "thread.create",
       commandId: yield* commandId,
@@ -144,7 +137,7 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
       projectId: project.id,
       title: "Chat Coordinator",
       titleRenamed: true,
-      modelSelection: settings.defaultModelSelection ?? fallbackModel,
+      modelSelection: createdOn,
       runtimeMode: settings.defaultRuntimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       branch: null,
@@ -184,4 +177,5 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     });
   }
   managed.mainChat = { threadId: COORDINATOR_THREAD_ID, projectId: project.id };
+  return createdOn;
 });
