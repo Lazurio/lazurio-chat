@@ -3,9 +3,10 @@ import {
   type ApprovalItem,
   type ApprovalList,
   type ApprovalsResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/lazurioApprovals";
 import * as Effect from "effect/Effect";
-import { GraphQLClient, type GraphQLClientError } from "effect/graphql";
+import * as GraphQLClient from "effect/graphql/GraphQLClient";
+import type * as GraphQLClientError from "effect/graphql/GraphQLClientError";
 
 import * as GitHubGraphQlClient from "./gitHubGraphQlClient.ts";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.ts";

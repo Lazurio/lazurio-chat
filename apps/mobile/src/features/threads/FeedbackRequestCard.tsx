@@ -1,5 +1,5 @@
 import { T, msg, useMessages, useGT } from "gt-react-native";
-import { pipe } from "effect/Function";
+import * as Function from "effect/Function";
 import {
   feedbackCardPreview,
   feedbackConversationHint,
@@ -14,11 +14,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  AgentFeedbackPreview,
-  EnvironmentId,
-  OrchestrationV2ProjectedTurnItem,
-} from "@t3tools/contracts";
+import type { AgentFeedbackPreview } from "@t3tools/contracts/agentFeedback";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
 import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 import { Pressable, View, type ColorValue } from "react-native";
@@ -107,7 +105,7 @@ function PendingFeedbackRequest(props: {
       setSubmitting(false);
     });
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-    pipe(
+    Function.pipe(
       squashAtomCommandFailure(result),
       (failure) => feedbackRequestFailureMessage(failure, m),
       setError,
@@ -121,7 +119,11 @@ function PendingFeedbackRequest(props: {
           <T>Send this report to the T3 team?</T>
         </Text>
         <Text className="font-sans text-xs text-foreground-muted">
-          <T>This is everything that leaves your machine. Nothing is sent unless you tap Send.</T>
+          <T>
+            Nothing is sent unless you tap Send. That sends the report below, plus the provider and
+            model, the app version and release channel, your telemetry level, the time, and a random
+            ID.
+          </T>
         </Text>
       </View>
       {props.item.conversationTrace !== undefined ? (

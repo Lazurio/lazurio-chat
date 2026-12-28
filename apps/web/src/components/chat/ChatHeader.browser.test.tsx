@@ -1,4 +1,4 @@
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -19,9 +19,13 @@ vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) 
     }) as never,
 }));
 vi.mock(import("~/hooks/useThreadActionMenu"), () => ({
-  useThreadActionMenu: ({ onStartRename }) => {
-    thread.rename = onStartRename;
-    return { openMenu, closeMenu: () => {}, readMenu: () => null };
+  useThreadActionMenu: ({ onStartRename, threadRef }) => {
+    if (onStartRename) thread.rename = onStartRename;
+    return {
+      openMenu: (position) => openMenu(threadRef?.threadId, position),
+      closeMenu: () => {},
+      readMenu: () => null,
+    };
   },
 }));
 
@@ -43,8 +47,9 @@ function header(title: string) {
         activeThreadTitle={title}
         isServerThread
         activeProject={null}
-        parentThreadLink={null}
-        onOpenThread={() => {}}
+        originTitle={null}
+        originDescription={null}
+        onOpenOrigin={() => {}}
         rightPanelOpen={false}
         onNewThreadInProject={() => {}}
       />
@@ -109,8 +114,11 @@ it("moves the thread into the phone's menu while the shell names the Environment
           activeThreadTitle="Fix login redirect"
           isServerThread
           activeProject={null}
-          parentThreadLink={parent}
-          onOpenThread={onOpenThread}
+          originThreadId={parent.threadId}
+          originThreadEnvironmentId={EnvironmentId.make("environment")}
+          originTitle={parent.title}
+          originDescription="Open parent thread: Plan the release"
+          onOpenOrigin={() => onOpenThread(parent.threadId)}
           rightPanelOpen={false}
           onNewThreadInProject={() => {}}
         />
@@ -161,7 +169,7 @@ it("moves the thread into the phone's menu while the shell names the Environment
   expect(onOpenThread).toHaveBeenCalledWith(parent.threadId);
   await options.click();
   // Opens the real menu a moment after the click, like the app.
-  openMenu.mockImplementationOnce(async (position) => {
+  openMenu.mockImplementationOnce(async (_id, position) => {
     await Promise.resolve();
     await showContextMenuFallback([{ id: "rename", label: "Rename thread" }], position);
   });
@@ -179,4 +187,33 @@ it("moves the thread into the phone's menu while the shell names the Environment
   await screen.rerender(phone(null));
   await expect.element(title).toBeVisible();
   await expect.element(options).not.toBeInTheDocument();
+});
+
+it("does not open the current thread's menu when the parent is right-clicked", async () => {
+  openMenu.mockClear();
+  await using screen = await render(
+    <ChatHeader
+      activeThreadEnvironmentId={EnvironmentId.make("environment")}
+      activeThreadId={ThreadId.make("thread")}
+      activeThreadTitle="Child thread"
+      isServerThread
+      activeProject={null}
+      originTitle="Parent thread"
+      originDescription="Open parent thread: Parent thread"
+      onOpenOrigin={() => {}}
+      originThreadEnvironmentId={EnvironmentId.make("environment")}
+      originThreadId={ThreadId.make("parent")}
+      rightPanelOpen={false}
+    />,
+  );
+  await screen
+    .getByRole("button", { name: "Open parent thread: Parent thread" })
+    .click({ button: "right" });
+  expect(openMenu).not.toHaveBeenCalledWith("thread", expect.anything());
+  expect(openMenu).toHaveBeenLastCalledWith("parent", expect.anything());
+
+  await screen
+    .getByRole("button", { name: "Thread actions for Child thread" })
+    .click({ button: "right" });
+  expect(openMenu).toHaveBeenLastCalledWith("thread", expect.anything());
 });

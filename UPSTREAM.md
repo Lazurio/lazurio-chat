@@ -2,15 +2,15 @@
 
 Lazurio Chat is an unofficial fork based on the T3 Code source code. T3 Tools, Inc. does not maintain or endorse this project. Follow the [project working rules](AGENTS.md) before acting.
 
-## Reference for the initial source
+## Reference for the current source
 
 | Upstream field                                                                                       | Reference value                            |
 | ---------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Repository                                                                                           | `pingdotgg/t3code`                         |
-| Stable release tag                                                                                   | `v0.1.17`                                  |
-| [Source commit](https://github.com/pingdotgg/t3code/commit/7d83e0cad934e53da313b1e4e410695d9706669d) | `7d83e0cad934e53da313b1e4e410695d9706669d` |
-| Tree                                                                                                 | `8acacace540ee40bd415b8c27f8dd41e919550b9` |
-| Parent list, in order                                                                                | `e50355e3373a2476681263d035fb11929ff2a799` |
+| Stable release tag                                                                                   | `v0.1.18`                                  |
+| [Source commit](https://github.com/pingdotgg/t3code/commit/54edf6af83e72fefa86c2977afdd762b9075101c) | `54edf6af83e72fefa86c2977afdd762b9075101c` |
+| Tree                                                                                                 | `732fc286e637aad44fd2d3d35b6119b495330960` |
+| Parent list, in order                                                                                | `5c6524073417bfa8456eb7e0cd3c0f6e41f031fd` |
 
 These values identify the upstream reference only. They do not identify a project release or describe the contents of any project commit. Verify the actual project revision against the reference. Record the initial differences, including any application changes, using the same evidence as for an update.
 
@@ -18,7 +18,7 @@ These values identify the upstream reference only. They do not identify a projec
 
 1. Confirm the upstream owner and stable release. Exclude drafts and prereleases. Resolve the tag to its commit, following annotated tags if present. Compare the full commit ID, tree, and ordered parents with the source record. Resolve any discrepancy before continuing.
 2. Start from complete upstream ancestry. Check for missing objects and verify the original commit IDs and parent relationships, including merges. Preserve authors, committers, and existing signatures. Record signature verification separately. Do not rewrite, squash, or re-sign inherited commits. Do not import branch or tag names from upstream or another distribution.
-3. For an update, identify the previous upstream revision and the accepted project tip. Integrate the next stable commit while retaining both histories. Verify that the previous project tip and the new upstream commit are ancestors of the resulting tip, both before submission and after integration into the default branch. Stop if the repository rules would prevent preserving either history.
+3. For an update, identify the previous upstream revision and the accepted project tip. Integrate the next stable commit while retaining both histories. Verify that the previous project tip and the new upstream commit are ancestors of the resulting tip, both before submission and after integration into the default branch. Stop if the repository rules would prevent preserving either history. On the update branch, make one merge commit whose parents are the previous project tip and then the upstream commit. Merge the pull request into `main` with a merge commit, never with a squash. A merge commit on `main` is reserved for this. Squash every other change.
 4. Retain the [MIT License](LICENSE), copyright, attribution, [trademark policy](TRADEMARK.md), and applicable component notices. Check for changes to licenses and the scope of included material. Use independent branding. Inspect visible text, accessible labels, artwork, translations, generated assets, documentation, package metadata, and links. Carry the full MIT notice and a clear, plain-text statement of unofficial derivation in the repository README and every distributed copy. Keep factual attribution and technical compatibility identifiers distinct from public branding.
 
 ## Record the differences
