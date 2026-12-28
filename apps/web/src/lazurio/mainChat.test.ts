@@ -1,13 +1,23 @@
+import {
+  getShellArrayReplacementIndex,
+  replaceShellArrayAt,
+} from "@t3tools/client-runtime/state/shell-reducer";
+import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 
+import {
+  buildSidebarThreadMenuItems,
+  buildThreadActionMenuItems,
+} from "~/components/threadActionMenu.logic";
 import {
   homeStartProject,
   mainChatKeys,
   mainChatMenuItems,
   newThreadProject,
   presentMainChat,
+  presentThreads,
   splitMainChats,
 } from "./mainChat";
 
@@ -95,6 +105,80 @@ it("translates only the default title and shows no group", () => {
     group: null,
   });
   expect(presentMainChat(shell("My desk"), "Koordinátor Chatu").title).toBe("My desk");
+});
+
+it("leaves the lists their shortcuts for what did not change", () => {
+  const shell = (id: string, title = id) =>
+    ({ id: ThreadId.make(id), title, group: null }) as unknown as OrchestrationV2ThreadShell;
+  const main = shell("main", "Chat Coordinator");
+  const present = (
+    source: ReadonlyArray<OrchestrationV2ThreadShell>,
+    previous?: ReturnType<typeof presentThreads>,
+  ) => presentThreads(source, main.id, "Koordinátor Chatu", previous);
+
+  const first = present([shell("a"), main, shell("b")]);
+  expect(first.threads.map(({ title }) => title)).toEqual(["a", "Koordinátor Chatu", "b"]);
+  expect(present(first.source, first)).toBe(first);
+
+  // One replaced row, as each streamed update brings: first another Chat's, then its own.
+  const second = present(replaceShellArrayAt(first.source, 2, shell("b", "renamed")), first);
+  expect(getShellArrayReplacementIndex(first.threads, second.threads)).toBe(2);
+  expect(second.threads[1]).toBe(first.threads[1]);
+  const third = present(replaceShellArrayAt(second.source, 1, { ...main, branch: "x" }), second);
+  expect(getShellArrayReplacementIndex(second.threads, third.threads)).toBe(1);
+  expect(third.threads[1]).toMatchObject({ title: "Koordinátor Chatu", branch: "x" });
+
+  // Any other change goes through the whole list, and still keeps the row.
+  const fourth = present([...third.source, shell("c")], third);
+  expect(fourth.threads[1]).toBe(third.threads[1]);
+  expect(fourth.threads).toHaveLength(4);
+
+  // With nothing to present it is the very same list.
+  expect(presentThreads(first.source, main.id, "Chat Coordinator").threads).toBe(first.source);
+  const others = [shell("a")];
+  expect(present(others).threads).toBe(others);
+});
+
+it("leaves of every action that T3 Code offers only what the main Chat can do", () => {
+  const everything = {
+    canOperate: true,
+    canFind: true,
+    canPopout: true,
+    grouped: true,
+    branch: "main",
+    isPinned: true,
+    isSettled: false,
+    autoSettleEnabled: true,
+    isSnoozed: false,
+    canSnoozeNow: true,
+    isRegeneratingTitle: false,
+    isRunning: false,
+    hasCompletedRun: true,
+    supports: {
+      settlement: true,
+      autoSettleOptOut: true,
+      snooze: true,
+      pinning: true,
+      titleRegeneration: true,
+    },
+    snoozePresets: [],
+    canShareWithGuest: true,
+    canContinueElsewhere: true,
+    canMoveWorkspace: true,
+    canTurnIntoProject: true,
+  };
+  const groups = [{ id: "desk", name: "Desk" }];
+  const undone = { ...everything, isPinned: false, isSettled: true, isSnoozed: true, groups };
+  const kept = (items: ReadonlyArray<ContextMenuItem<string>>) =>
+    mainChatMenuItems(items).map(({ id }) => id);
+
+  const header = ["find", "popout", "rename", "mark-unread", "share-guest", "copy-thread", "copy"];
+  expect(kept(buildThreadActionMenuItems(everything))).toEqual(header);
+  expect(kept(buildThreadActionMenuItems(undone))).toEqual(header);
+  const row = ["mark-unread", "rename", "popout", "share-guest", "copy-thread", "copy"];
+  for (const state of [everything, undone]) {
+    expect(kept(buildSidebarThreadMenuItems({ ...state, confirmsDelete: true }))).toEqual(row);
+  }
 });
 
 it("leaves in a menu what the main Chat can do", () => {

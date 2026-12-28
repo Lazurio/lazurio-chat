@@ -52,7 +52,7 @@ import {
 } from "~/state/pullRequests";
 import { usePullRequestIntentPrefetch } from "./usePullRequestIntentPrefetch";
 import { cn } from "~/lib/utils";
-import { useProjects, useServerConfigs, useQuietThreadShell } from "~/state/entities";
+import { useAllProjects, useServerConfigs, useQuietThreadShell } from "~/state/entities";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
 import { PullRequestsUnavailableState } from "./PullRequestsUnavailableState";
 import { threadEnvironment } from "~/state/threads";
@@ -556,7 +556,7 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
   const resolve = useMessages();
   const thread = useQuietThreadShell(threadRef);
   const issues = thread?.issues ?? [];
-  const projects = useProjects();
+  const projects = useAllProjects();
   const [sort, setSort] = useLocalStorage(SORT_STORAGE_KEY, "updated", SortSchema);
   const rawLinks = thread?.pullRequests ?? [];
   const links = visibleThreadPullRequests(rawLinks);

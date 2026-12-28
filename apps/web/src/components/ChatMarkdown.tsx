@@ -171,7 +171,7 @@ import {
 } from "./chat/rightPanelSurfacePreload";
 import { issueTrackerEnvironment } from "../state/issueTrackers";
 import { useEnvironmentQuery } from "../state/query";
-import { readThreadCheckpointSummaries, readThreadShell, useProjects } from "../state/entities";
+import { readThreadCheckpointSummaries, readThreadShell, useAllProjects } from "../state/entities";
 import { environmentServerConfigsAtom, serverEnvironment } from "../state/server";
 import { shellEnvironment } from "../state/shell";
 import { assetEnvironment } from "../state/assets";
@@ -936,7 +936,7 @@ function useChatMarkdownState(
           revealInFileManager === "files"
         ? revealInFileExplorerLabelForKind(revealInFileManager, messages)
         : revealInFileExplorerLabelForOs(revealInFileManager, messages);
-  const projects = useProjects();
+  const projects = useAllProjects();
   const issueProjects = projects.filter((project) => project.environmentId === environmentId);
   const resolvedStreamingBlocks =
     streamingBlocks !== undefined

@@ -871,7 +871,7 @@ const linkedThreadPullRequestSummaries = Atom.family((key: string) => {
       sharedPullRequestSummaryAtom(
         environmentId,
         linkedThreadPullRequestReference(
-          get(environmentProjects.projectsAtom),
+          get(environmentProjects.allProjectsAtom),
           environmentId,
           projectId,
           link,

@@ -28,7 +28,7 @@ import {
 } from "../diffPanelStore";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readProject, readProjects, readThreadShell, useProjects } from "../state/entities";
+import { readAllProjects, readProject, readThreadShell, useAllProjects } from "../state/entities";
 import { environmentServerConfigsAtom, serverEnvironment } from "../state/server";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { reviewEnvironment } from "../state/review";
@@ -39,7 +39,7 @@ export function usePullRequestPreviewTarget(
   url: string,
   projectId: ProjectId | undefined,
 ) {
-  const projects = useProjects();
+  const projects = useAllProjects();
   const pullRequestsEnabled = useAtomValue(
     serverEnvironment.configValueAtom(environmentId),
     (config) => config !== null,
@@ -67,7 +67,7 @@ export function pullRequestLinkPanelTarget(input: {
   const serverConfigs = appAtomRegistry.get(environmentServerConfigsAtom);
   return resolveChangeRequestLinkTarget({
     url: input.url,
-    projects: readProjects(),
+    projects: readAllProjects(),
     configLoaded: (environmentId) => serverConfigs.has(environmentId),
     environmentId: input.environmentId,
     projectId: input.projectId,

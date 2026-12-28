@@ -19,7 +19,7 @@ import {
 } from "@t3tools/client-runtime/change-request-links";
 
 import type { ComposerThreadTarget } from "~/composerDraftStore";
-import { useProjects, useQuietThreadShell } from "~/state/entities";
+import { useAllProjects, useQuietThreadShell } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { setThreadDetailsExpanded, useThreadDetailsExpanded } from "~/threadDetailsExpandedStore";
@@ -51,7 +51,7 @@ function ThreadDetailsPrLinkRow({
   composerTarget?: ComposerThreadTarget | undefined;
 }) {
   const m = useMessages();
-  const projects = useProjects();
+  const projects = useAllProjects();
   const parsed = sourceControlClients.parseChangeRequestUrl(link.url)?.link;
   const project =
     parsed === undefined
@@ -173,7 +173,7 @@ export function ThreadDetailsThreadPrRows({
   );
   const openPrLink = useOpenPrLink(threadRef);
   const { currentLink, pr, number, url } = displayed;
-  const projects = useProjects();
+  const projects = useAllProjects();
   const parsed =
     currentLink === null
       ? undefined

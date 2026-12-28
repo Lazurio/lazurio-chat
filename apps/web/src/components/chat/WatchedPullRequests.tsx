@@ -13,7 +13,7 @@ import { useState, type MouseEvent } from "react";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
-import { useProjects, useQuietThreadShell } from "~/state/entities";
+import { useAllProjects, useQuietThreadShell } from "~/state/entities";
 import {
   linkedThreadPullRequestReference,
   sharedPullRequestSummaryAtom,
@@ -181,7 +181,7 @@ export function WatchedPullRequests({
   const count = tasks.length;
   const remaining = count - WATCH_PREVIEW_LIMIT;
   const thread = useQuietThreadShell(threadRef);
-  const projects = useProjects();
+  const projects = useAllProjects();
   const openLink = useOpenPrLink(threadRef);
   const links = new Map(thread?.pullRequests?.map((link) => [pullRequestWatchTaskId(link), link]));
   const rows = tasks.map((task) => {

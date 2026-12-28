@@ -77,7 +77,7 @@ import { cn } from "~/lib/utils";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
-import { useProjects, useServerConfigs } from "~/state/entities";
+import { useAllProjects, useServerConfigs } from "~/state/entities";
 import { useEnvironments } from "~/state/environments";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "~/state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -463,7 +463,7 @@ export function PullRequestDetailPanel({
   const resolve = useMessages();
   const formatCount = new Intl.NumberFormat(useFormattingLocale()).format;
   const environmentConfigs = useServerConfigs();
-  const projects = useProjects();
+  const projects = useAllProjects();
   const project = projects.find(
     (project) =>
       project.id === requestedReference.projectId && project.environmentId === environmentId,

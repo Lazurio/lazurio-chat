@@ -1,12 +1,21 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection is fake, as in the other tests of the whole app.
 import type * as Context from "effect/Context";
-import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ProjectId, RuntimeRequestId, ScheduledTaskId } from "@t3tools/contracts/baseSchemas";
 import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
 } from "@t3tools/shared/keybindings";
-import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import {
+  missingWorkspaceMessage,
+  type OrchestrationV2ProviderFailure,
+  type OrchestrationV2TurnItem,
+  type ThreadGroup,
+} from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -14,20 +23,24 @@ import "~/index.css";
 
 // The routes load it lazily; importing it here keeps the first transform out of the timeout.
 import "~/components/ChatView";
+import { startThreadNotifications } from "~/components/ThreadNotificationCoordinator";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { persistClientSettingsPatch } from "~/hooks/useSettings";
 import { startI18n, whenLocaleReady } from "~/i18n/runtime";
 import { readNewThreadProjectRef } from "~/lib/newThreadProject";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useThreadSelectionStore } from "~/threadSelectionStore";
 import mainChatStyles from "./mainChat.module.css";
 import {
   ENVIRONMENT_ID,
   PROJECT_ID,
+  answerRpc,
   dispatchedCommands,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
+  type FakeThread,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
 import { act } from "../../test/render";
@@ -95,33 +108,24 @@ const listed = () =>
     (row) => row.dataset.threadItem,
   );
 
-/** The whole app over a main Chat and three others, or over the same threads without one. */
-async function open({
-  managed = true,
-  folders = true,
-  group,
-  at = plain,
-}: {
+interface World {
   managed?: boolean;
-  folders?: boolean;
   /** The group of the main Chat and the first one. */
   group?: ThreadGroup;
-  at?: { id: string };
-} = {}) {
-  await using stack = new AsyncDisposableStack();
-  stack.defer(() => {
-    useThreadSelectionStore.getState().clearSelection();
-    localStorage.clear();
-  });
-  const grouped = (thread: typeof main) => ({
+  /** Stands in for the thread with its id. */
+  instead?: FakeThread;
+}
+
+/** A main Chat with its side chat and three others, or the same threads without a main one. */
+const install = ({ managed = true, group, instead }: World = {}) => {
+  const grouped = (thread: FakeThread): FakeThread => ({
     ...thread,
     shell: { ...thread.shell, ...(group ? { group } : {}) },
   });
-  appAtomRegistry.reset();
-  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
-  await page.viewport(1280, 900);
-  stack.use(
-    installFakeEnvironment([grouped(main), grouped(first), second, plain, aside], {
+  const threads = [grouped(main), grouped(first), second, plain, aside];
+  return installFakeEnvironment(
+    threads.map((thread) => (thread.id === instead?.id ? instead : thread)),
+    {
       settings: { threadGroupsEnabled: group !== undefined },
       acceptCommands: true,
       capabilities: { threadWorkspaceMoves: true },
@@ -142,8 +146,27 @@ async function open({
             },
           }
         : {}),
-    }),
+    },
   );
+};
+
+/** The whole app over that Environment, with the thread `at` open. */
+async function open({
+  folders = true,
+  at = plain,
+  ...world
+}: World & { folders?: boolean; at?: { id: string } } = {}) {
+  const { managed = true } = world;
+  await using stack = new AsyncDisposableStack();
+  stack.defer(() => {
+    useThreadSelectionStore.getState().clearSelection();
+    useRightPanelStore.setState({ byThreadKey: {} });
+    localStorage.clear();
+  });
+  appAtomRegistry.reset();
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
+  await page.viewport(1280, 900);
+  stack.use(install(world));
   const { router } = stack.use(await openApp(`/${ENVIRONMENT_ID}/${at.id}`));
   // The list with a folder for each project is the default. Only the other one sorts by dragging.
   await act(() => persistClientSettingsPatch({ boringSidebarEnabled: folders }, async () => {}));
@@ -151,6 +174,7 @@ async function open({
   await vi.waitFor(() => expect(listed()[0]).toBe(keyOf(managed ? main : first)));
   const owned = stack.move();
   return {
+    router,
     path: () => router.state.location.pathname,
     [Symbol.asyncDispose]: () => owned.disposeAsync(),
   };
@@ -273,6 +297,13 @@ describe("the main Chat in the app", () => {
     expect(app.path()).toBe(`/${ENVIRONMENT_ID}/${main.id}`);
   });
 
+  it("stays out of an action on a selection from before the config named it", async () => {
+    await using _app = await open();
+    const { toggleThread } = useThreadSelectionStore.getState();
+    await act(() => [main, first, second].forEach((thread) => toggleThread(keyOf(thread))));
+    expect(await menuOf(first)).toContain("Settle (2)");
+  });
+
   it("stays out when Settle is dragged over more rows", async () => {
     await using _app = await open({ folders: false });
     const settle = (thread: { id: string }) =>
@@ -287,15 +318,25 @@ describe("the main Chat in the app", () => {
     expect(writes()).toHaveLength(2);
   });
 
-  it("offers in the header what its row does", async () => {
-    await using _app = await open({ at: main });
-    await userEvent.click(
-      page.getByRole("button", { name: "Thread actions for Chat Coordinator" }),
-    );
-    await expect.element(page.getByRole("menuitem", { name: "Rename thread" })).toBeVisible();
-    const items = page.getByRole("menuitem").elements();
-    const refused = /pin|settle|snooze|group|archive|delete|move|continue/i;
-    expect(items.filter(({ textContent }) => refused.test(textContent!))).toEqual([]);
+  it("offers in the header what its row does, and to a side chat nothing for its project", async () => {
+    const offered = async (thread: FakeThread) => {
+      await using _app = await open({ at: thread });
+      await userEvent.click(
+        page.getByRole("button", { name: `Thread actions for ${thread.title}` }),
+      );
+      await expect.element(page.getByRole("menuitem", { name: "Rename thread" })).toBeVisible();
+      return page
+        .getByRole("menuitem")
+        .elements()
+        .map(({ textContent }) => textContent);
+    };
+    const own = ["Rename thread", "Mark unread", "Copy link", "Copy other"];
+    const hidden = ["New thread on main", "Project settings"];
+    expect(await offered(main)).toEqual(own);
+    const beside = await offered(aside);
+    expect(beside).toEqual(expect.arrayContaining([...own, "Snooze", "Archive thread", "Delete"]));
+    expect(beside.filter((name) => hidden.includes(name!))).toEqual([]);
+    expect(await offered(plain)).toEqual(expect.arrayContaining(hidden));
   });
 
   it.each([
@@ -316,13 +357,126 @@ describe("the main Chat in the app", () => {
     expect(mark !== null).toBe(name !== "Lazurio");
   });
 
-  it("offers a side chat and no fork", async () => {
-    await using _app = await open({ at: main });
+  it.each([
+    { place: "the main Chat", at: main, fork: false },
+    { place: "its side chat", at: aside, fork: false },
+    { place: "another Chat", at: plain, fork: true },
+  ])("offers a fork in $place: $fork", async ({ at, fork }) => {
+    await using _app = await open({ at });
     const editor = page.getByTestId("composer-editor");
     await userEvent.click(editor);
     await userEvent.keyboard("/");
-    await expect.element(page.getByText("/side", { exact: true })).toBeVisible();
-    await expect.element(page.getByText("/fork", { exact: true })).not.toBeInTheDocument();
+    await expect.element(page.getByText("/model", { exact: true })).toBeVisible();
+    if (at !== aside) await expect.element(page.getByText("/side", { exact: true })).toBeVisible();
+    expect(page.getByText("/fork", { exact: true }).elements()).toHaveLength(fork ? 1 : 0);
+  });
+
+  it.each([
+    { place: "the main Chat", at: main },
+    { place: "its side chat", at: aside },
+  ])("opens a pull request named in $place beside it", async ({ at }) => {
+    const text = "See https://github.com/acme/widgets/pull/7";
+    const items = at.items.map((item) =>
+      item.type === "assistant_message" ? { ...item, text } : item,
+    );
+    await using _app = await open({ at, instead: { ...at, items } });
+    await userEvent.click(page.getByRole("link", { name: /widgets|#7/ }));
+    await vi.waitFor(() =>
+      expect(useRightPanelStore.getState().byThreadKey[keyOf(at)]?.surfaces).toContainEqual(
+        expect.objectContaining({ kind: "pull-request", projectId: COORDINATOR, number: 7 }),
+      ),
+    );
+  });
+
+  it("offers no snooze at a usage limit and no other folder for a missing one", async () => {
+    const status = "failed" as const;
+    const [question, answer] = main.items;
+    const failed = (failure: OrchestrationV2ProviderFailure): FakeThread => ({
+      ...main,
+      runs: [{ ...main.runs[0]!, status }],
+      items: [
+        question!,
+        { ...answer, type: "error", status, failure } as unknown as OrchestrationV2TurnItem,
+      ],
+      shell: {
+        ...main.shell,
+        status,
+        lastError: failure.message,
+        lastErrorClass: failure.class,
+        usageLimitResetAt: failure.resetAt ?? null,
+      },
+    });
+    const failure = { class: "unknown" as const, code: null, retryable: null };
+    {
+      await using _app = await open({
+        at: main,
+        instead: failed({
+          ...failure,
+          class: "usage_limit",
+          message: "Limit",
+          resetAt: "2126-03-17T20:00:00.000Z",
+        }),
+      });
+      await expect.element(page.getByRole("button", { name: "Resume at reset" })).toBeVisible();
+      expect(page.getByRole("button", { name: "Snooze until reset" }).elements()).toEqual([]);
+    }
+    using _missing = answerRpc(WS_METHODS.filesystemGetMetadata, () =>
+      Effect.succeed({ entries: [] }),
+    );
+    await using _app = await open({
+      at: main,
+      instead: failed({ ...failure, message: missingWorkspaceMessage("/workspace/Coordinator") }),
+    });
+    await expect.element(page.getByRole("button", { name: "Check again" })).toBeVisible();
+    expect(
+      page
+        .getByRole("button", { name: /^(Change project|Choose) folder$|without project/ })
+        .elements(),
+    ).toEqual([]);
+  });
+
+  it("keeps its project in a scheduled task", async () => {
+    const task: ScheduledTask = {
+      id: ScheduledTaskId.make("daily"),
+      title: "Daily note",
+      prompt: "Write the daily note",
+      enabled: true,
+      schedule: { type: "interval", everyMs: 60_000 },
+      projectId: COORDINATOR,
+      threadId: main.id,
+      sendMode: "queue",
+      workspaceStrategy: { type: "root" },
+      modelSelection: main.modelSelection!,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "user",
+      creationSource: "web",
+      createdAt: "2026-03-17T00:00:00.000Z",
+      updatedAt: "2026-03-17T00:00:00.000Z",
+      nextRunAt: null,
+      lastRunAt: null,
+      lastRunStatus: "never",
+      lastRunError: null,
+      runCount: 0,
+    };
+    const saved = vi.fn(() => Effect.succeed({ task }));
+    using _tasks = answerRpc(WS_METHODS.scheduledTasksSubscribe, () =>
+      Stream.concat(Stream.succeed({ tasks: [task], timeZone: "UTC" }), Stream.never),
+    );
+    using _save = answerRpc(WS_METHODS.scheduledTasksUpsert, saved);
+    await using app = await open();
+    await act(() =>
+      app.router.navigate({ to: "/settings/scheduled-tasks", search: { taskId: task.id } }),
+    );
+    const project = page.getByRole("combobox", { name: "Project" });
+    await expect.element(project).toHaveTextContent("Coordinator");
+    await userEvent.click(page.getByRole("button", { name: "Save task" }));
+    await vi.waitFor(() =>
+      expect(saved).toHaveBeenCalledWith(
+        expect.objectContaining({ projectId: COORDINATOR }),
+        ENVIRONMENT_ID,
+      ),
+    );
   });
 
   it("keeps its project out of the lists, also while it is open", async () => {
@@ -372,6 +526,40 @@ describe("the main Chat in the app", () => {
       ).toHaveLength(2),
     );
     expect(writes()).toEqual([]);
+    await act(async () => {
+      await persistClientSettingsPatch({ language: "system" }, async () => {});
+      await whenLocaleReady();
+    });
+  });
+
+  it("is called in a notification what the lists call it", async () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    await using app = await open();
+    await act(async () => {
+      startI18n();
+      await persistClientSettingsPatch(
+        { language: "cs", inAppNotificationsEnabled: true },
+        async () => {},
+      );
+      await whenLocaleReady();
+    });
+    await using stack = new AsyncDisposableStack();
+    stack.defer(startThreadNotifications(appAtomRegistry, app.router));
+    using _asking = install({
+      instead: {
+        ...main,
+        shell: {
+          ...main.shell,
+          pendingRuntimeRequest: {
+            id: RuntimeRequestId.make("request"),
+            kind: "command",
+            createdAt: DateTime.makeUnsafe("2026-03-17T19:12:28.000Z"),
+          },
+        },
+      },
+    });
+    const toast = page.getByRole("dialog").getByText("Koordinátor Chatu");
+    await expect.element(toast).toBeVisible();
     await act(async () => {
       await persistClientSettingsPatch({ language: "system" }, async () => {});
       await whenLocaleReady();

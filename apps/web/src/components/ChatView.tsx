@@ -231,7 +231,7 @@ import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useTheme } from "../hooks/useTheme";
 import { FigureRoom } from "../lazurio/Buddy";
-import { useIsMainChat } from "../lazurio/mainChat";
+import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
 import { copyActiveReference } from "../lib/copyThreadReference";
@@ -1395,6 +1395,8 @@ export default function ChatView(props: ChatViewProps) {
       ? scopeProjectRef(activeThreadEnvironmentId, activeThreadProjectId)
       : null;
   const activeProject = useProject(activeProjectRef);
+  // In the main Chat and its side chats: the server takes no other thread there.
+  const inMainChatProject = useIsMainChatProject(activeProjectRef);
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
   const missingPath = missingWorkspacePath(serverRuntime?.lastError);
@@ -1424,7 +1426,7 @@ export default function ChatView(props: ChatViewProps) {
           changeProject: !activeThread?.worktreePath && activeProject?.isScratch !== true,
           canMove:
             canMoveWorkspace &&
-            !isMainChat &&
+            !inMainChatProject &&
             canOperateThread &&
             activeThreadShell?.archivedAt === null &&
             activeThreadShell.lineage.relationshipToParent !== "subagent" &&
@@ -3593,7 +3595,7 @@ export default function ChatView(props: ChatViewProps) {
       composerDraftTarget,
       setThreadError,
     });
-  const canForkInView = (!embedded || sideThreadKind === "side-chat") && !isMainChat;
+  const canForkInView = (!embedded || sideThreadKind === "side-chat") && !inMainChatProject;
   const forkEnabled = Boolean(
     activeThread &&
     canRunThreadCommand &&
@@ -4266,7 +4268,7 @@ export default function ChatView(props: ChatViewProps) {
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
               // Pop-outs, archived history and the main Chat show the project as a label.
               onNewThreadInProject={
-                poppedOut || activeProject?.archivedAt != null || isMainChat
+                poppedOut || activeProject?.archivedAt != null || inMainChatProject
                   ? undefined
                   : handleNewThreadInActiveProjectStable
               }

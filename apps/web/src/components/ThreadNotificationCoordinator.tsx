@@ -297,6 +297,9 @@ export function startThreadNotifications(
     const threadRef = { environmentId, threadId: thread.id };
     // A thread watched in its own focused window needs no toast or OS notification.
     if (isThreadPopoutFocused(threadRef)) return;
+    // The name that the lists show; the main Chat's default one is in the user's language.
+    const threadTitle =
+      registry.get(environmentThreadShells.quietThreadShellAtom(threadRef))?.title ?? thread.title;
     const openThread = () =>
       void router.navigate({
         to: "/$environmentId/$threadId",
@@ -314,7 +317,7 @@ export function startThreadNotifications(
         onRemove: (): void => forgetToast(toastKey, toastId),
         type: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
         title,
-        description: thread.title,
+        description: threadTitle,
         data: {
           hideCopyButton: true,
           leadingIcon:
@@ -353,7 +356,7 @@ export function startThreadNotifications(
     const tag = threadNotificationTag(environmentId, thread.id);
     try {
       const notification = new Notification(title, {
-        body: thread.title,
+        body: threadTitle,
         // Closing the previous banner must not withdraw its replacement with the same native ID.
         tag: windows || macDesktop ? `${tag}-${(notificationSequence += 1)}` : tag,
         silent: true,

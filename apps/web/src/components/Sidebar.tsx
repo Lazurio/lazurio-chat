@@ -3116,8 +3116,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const api = readLocalApi();
       if (!api) return;
       const selectedThreadKeys = [...useThreadSelectionStore.getState().selectedThreadKeys];
-      const threadKeys = selectedThreadKeys.filter((threadKey) =>
-        threadByKeyRef.current.has(threadKey),
+      // A row could be selected before the config said that it is the main Chat.
+      const threadKeys = selectedThreadKeys.filter(
+        (threadKey) => threadByKeyRef.current.has(threadKey) && !readIsMainChatKey(threadKey),
       );
       if (threadKeys.length === 0) return;
       const count = threadKeys.length;
@@ -3503,7 +3504,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             threadMenuItems(
-              threadRef,
+              thread,
               buildSidebarThreadMenuItems(
                 {
                   canOperate: readEnvironmentScope(

@@ -2,8 +2,15 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
-import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  EnvironmentProject,
+  EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/shell";
+import {
+  getShellArrayReplacementIndex,
+  replaceShellArrayAt,
+} from "@t3tools/client-runtime/state/shell-reducer";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import type {
@@ -111,11 +118,44 @@ export function presentMainChat(
   thread: OrchestrationV2ThreadShell,
   title: string,
 ): OrchestrationV2ThreadShell {
-  return {
-    ...thread,
-    title: thread.title === mSource(MAIN_CHAT_NAME) ? title : thread.title,
-    group: null,
-  };
+  const shown = thread.title === mSource(MAIN_CHAT_NAME) ? title : thread.title;
+  return shown === thread.title && !thread.group
+    ? thread
+    : { ...thread, title: shown, group: null };
+}
+
+type Threads = OrchestrationV2ShellSnapshot["threads"];
+
+/** The threads with the main Chat presented, and what they were made from. */
+interface PresentedThreads {
+  readonly source: Threads;
+  readonly title: string;
+  readonly threads: Threads;
+}
+
+/**
+ * Presents the main Chat among `source`. The lists skip most of their work where a list and its
+ * rows stay the same objects and one replaced row is recorded, so all three are kept.
+ */
+export function presentThreads(
+  source: Threads,
+  mainChatId: ThreadId,
+  title: string,
+  previous?: PresentedThreads,
+): PresentedThreads {
+  const last = previous?.title === title ? previous : undefined;
+  if (last?.source === source) return last;
+  const replaced = last && getShellArrayReplacementIndex(last.source, source);
+  if (last && replaced !== undefined) {
+    const thread = source[replaced]!;
+    const row = thread.id === mainChatId ? presentMainChat(thread, title) : thread;
+    return { source, title, threads: replaceShellArrayAt(last.threads, replaced, row) };
+  }
+  const index = source.findIndex(({ id }) => id === mainChatId);
+  const thread = source[index];
+  if (thread === undefined) return { source, title, threads: source };
+  const row = last?.threads[last.source.indexOf(thread)] ?? presentMainChat(thread, title);
+  return { source, title, threads: row === thread ? source : source.with(index, row) };
 }
 
 /** The shells of an Environment with its main Chat presented. Every list and title reads them. */
@@ -123,18 +163,16 @@ export function presentMainChatIn(
   snapshotAtom: (environmentId: EnvironmentId) => Atom.Atom<OrchestrationV2ShellSnapshot | null>,
 ) {
   return Atom.family((environmentId: EnvironmentId) => {
-    // The row keeps its identity while nothing about it changes.
-    let shown: { source: OrchestrationV2ThreadShell; row: OrchestrationV2ThreadShell } | undefined;
+    let shown: PresentedThreads | undefined;
     return Atom.make((get) => {
       const snapshot = get(snapshotAtom(environmentId));
       const mainChat = get(mainChatAtom(environmentId));
       if (snapshot === null || mainChat === undefined) return snapshot;
-      const index = snapshot.threads.findIndex((thread) => thread.id === mainChat.threadId);
-      const source = snapshot.threads[index];
-      if (source === undefined) return snapshot;
-      const row = presentMainChat(source, get(localizedTitleAtom));
-      if (shown?.source !== source || shown.row.title !== row.title) shown = { source, row };
-      return { ...snapshot, threads: snapshot.threads.with(index, shown.row) };
+      const title = get(localizedTitleAtom);
+      shown = presentThreads(snapshot.threads, mainChat.threadId, title, shown);
+      return shown.threads === snapshot.threads
+        ? snapshot
+        : { ...snapshot, threads: shown.threads };
     }).pipe(Atom.withLabel(`lazurio-main-chat-snapshot:${environmentId}`));
   });
 }
@@ -149,7 +187,10 @@ export const withoutMainChatProjects = (
       ({ environmentId, id }) => get(mainChatAtom(environmentId))?.projectId !== id,
     );
     return offered.length === projects.length ? projects : offered;
-  }).pipe(Atom.withLabel("lazurio-offered-projects"));
+  }).pipe(
+    Atom.withEquality<ReadonlyArray<EnvironmentProject>>(arrayElementsEqual),
+    Atom.withLabel("lazurio-offered-projects"),
+  );
 
 /** The keys of the main Chats, first the one of the `primary` Environment. */
 export const mainChatKeys = (
@@ -203,11 +244,12 @@ export function splitMainChats<TThread>(
     : { mainChats, pinnedThreads: pinned.filter((thread) => !mainChats.includes(thread)) };
 }
 
-/**
- * What the server refuses on the main Chat, and what has no meaning for its hidden project and its
- * own name.
- */
+/** What has no meaning for the main Chat's hidden project, where its side chats work too. */
+const PROJECT_ACTIONS: ReadonlySet<string> = new Set(["new-thread-on-branch", "project-settings"]);
+
+/** Also what the server refuses on the main Chat, and a new title, since its name is its own. */
 const REFUSED_ACTIONS: ReadonlySet<string> = new Set([
+  ...PROJECT_ACTIONS,
   "pin",
   "unpin",
   "settle",
@@ -221,8 +263,6 @@ const REFUSED_ACTIONS: ReadonlySet<string> = new Set([
   "move-workspace",
   "turn-into-project",
   "continue-elsewhere",
-  "new-thread-on-branch",
-  "project-settings",
   "regenerate-title",
   "archive",
   "delete",
@@ -232,21 +272,29 @@ const REFUSED_ACTIONS: ReadonlySet<string> = new Set([
 export const refusesAction = (ref: ScopedThreadRef, action: string) =>
   REFUSED_ACTIONS.has(action) && readIsMainChat(ref);
 
-/** The menu of a thread, for the main Chat with only what it can do. */
-export const threadMenuItems = <T extends string>(
-  ref: ScopedThreadRef,
+/** The menu of a thread, for the main Chat and its side chats with only what they can do. */
+export function threadMenuItems<T extends string>(
+  thread: Pick<EnvironmentThreadShell, "environmentId" | "id" | "projectId">,
   items: ReadonlyArray<ContextMenuItem<T>>,
-) => (readIsMainChat(ref) ? mainChatMenuItems(items) : items);
+): ReadonlyArray<ContextMenuItem<T>> {
+  const mainChat = appAtomRegistry.get(mainChatAtom(thread.environmentId));
+  if (mainChat?.projectId !== thread.projectId) return items;
+  return mainChatMenuItems(
+    items,
+    thread.id === mainChat.threadId ? REFUSED_ACTIONS : PROJECT_ACTIONS,
+  );
+}
 
 export function mainChatMenuItems<T extends string>(
   items: ReadonlyArray<ContextMenuItem<T>>,
+  refused = REFUSED_ACTIONS,
 ): ReadonlyArray<ContextMenuItem<T>> {
   const kept: Array<ContextMenuItem<T>> = [];
   let separatorBefore = false;
   for (const item of items) {
     separatorBefore ||= item.separatorBefore === true;
-    if (REFUSED_ACTIONS.has(item.id)) continue;
-    const children = item.children && mainChatMenuItems(item.children);
+    if (refused.has(item.id)) continue;
+    const children = item.children && mainChatMenuItems(item.children, refused);
     if (children?.length === 0) continue;
     // One entry left of a submenu needs no submenu.
     const shown =

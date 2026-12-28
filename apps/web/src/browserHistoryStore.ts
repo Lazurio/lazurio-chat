@@ -20,8 +20,8 @@ import {
 } from "~/previewStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  readAllProjects,
   readProject,
-  readProjects,
   readThreadShell,
   useAllProjects,
   useThreadWorkspace,
@@ -606,7 +606,7 @@ function resolveThreadProjectKey(ref: ScopedThreadRef): string | undefined {
   if (!project) return registered;
   const projectKey = deriveHistoryProjectKey(
     project,
-    readProjects(),
+    readAllProjects(),
     selectProjectGroupingSettings(getClientSettings()),
     readPrimaryEnvironmentId(),
   );

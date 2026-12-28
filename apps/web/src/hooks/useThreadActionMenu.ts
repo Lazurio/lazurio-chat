@@ -180,7 +180,7 @@ export function useThreadActionMenu(input: {
       },
       m,
     );
-    const items = threadMenuItems(threadRef, allItems);
+    const items = threadMenuItems(thread, allItems);
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();
       if (!api) return;
