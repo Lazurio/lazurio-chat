@@ -1,6 +1,7 @@
+import * as Hosting from "../lazurio/folder.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import type { AgentSessionSource } from "@t3tools/contracts/agentSessions";
 import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
 import { EventId, ProjectId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -19,6 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
@@ -242,6 +244,7 @@ const makeImporter = Effect.fn(function* (
     ServerSettings.ServerSettingsService,
     ServerSettingsError
   > = ServerSettings.layerTest(),
+  workspaceRoot = "/workspace/project",
 ) {
   const sql = yield* SqlClient.SqlClient;
   const events = yield* EventStore.EventStoreV2;
@@ -271,7 +274,7 @@ const makeImporter = Effect.fn(function* (
         payload: {
           projectId,
           title: "Project",
-          workspaceRoot: "/workspace/project",
+          workspaceRoot,
           defaultModelSelection: null,
           scripts: [],
           createdAt: timestamp,
@@ -372,6 +375,7 @@ const makeImporter = Effect.fn(function* (
           layerOrchestrator,
           layerProjectService,
           layerAdapterRegistry,
+          layerNode,
           sinkLayer,
           settings,
           Layer.succeed(IdAllocator.IdAllocatorV2, yield* IdAllocator.IdAllocatorV2),
@@ -1179,4 +1183,39 @@ it.effect("imports under a policy ceiling in the project's default, kept under t
     expect((yield* projections.getThread(threadId)).runtimeMode).toBe("auto-accept-edits");
     expect((yield* runtimeOf(threadId))?.runtimeMode).toBe("auto-accept-edits");
   }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("imports sessions only into the active managed Folder", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const sql = yield* SqlClient.SqlClient;
+    const folder = yield* fs.makeTempDirectoryScoped({ prefix: "t3-import-" });
+    const spy = vi.spyOn(Hosting, "folders", "get");
+    yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
+    const importer = yield* makeImporter(
+      [candidate(CODEX_MODEL_SELECTION, "managed")],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      folder,
+    );
+    const refused = Effect.gen(function* () {
+      expect((yield* Effect.flip(importer.run))._tag).toBe(
+        "AgentSessionImportProjectNotFoundError",
+      );
+      expect(importer.published).toEqual([]);
+    });
+    spy.mockReturnValue({ root: "/workspace", buddy: undefined, coordinator: folder });
+    yield* refused;
+    // While the Coordinator's folder is missing, startup forgets it and archives its project.
+    spy.mockReturnValue({ root: "/workspace", buddy: undefined, coordinator: undefined });
+    yield* refused;
+    spy.mockReturnValue({ root: folder, buddy: undefined });
+    yield* sql`UPDATE projection_projects SET archived_at = ${"2026-06-17T00:00:00.000Z"}`;
+    yield* refused;
+
+    yield* sql`UPDATE projection_projects SET archived_at = NULL`;
+    expect(yield* importer.run).toEqual({ importedCount: 1, skippedCount: 0 });
+  }).pipe(Effect.scoped, Effect.provide(Layer.merge(persistence, NodeServices.layer))),
 );

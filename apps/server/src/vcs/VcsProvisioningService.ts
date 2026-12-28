@@ -1,5 +1,5 @@
 import * as FileSystem from "effect/FileSystem";
-import { folders } from "../lazurio/folder.ts";
+import { folders, isHiddenFolder } from "../lazurio/folder.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -48,7 +48,7 @@ export const make = Effect.gen(function* () {
     const resolved = folders
       ? yield* fs.realPath(input.cwd).pipe(Effect.orElseSucceed(() => undefined))
       : undefined;
-    if (folders && (!resolved || resolved === folders.root || resolved === folders.buddy))
+    if (folders && (!resolved || resolved === folders.root || isHiddenFolder(folders, resolved)))
       return yield* new VcsUnsupportedOperationError({
         operation: "VcsProvisioningService.initRepository",
         kind: input.kind ?? "git",
