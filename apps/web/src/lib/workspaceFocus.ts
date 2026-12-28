@@ -155,11 +155,18 @@ export function createWorkspaceFocusController(doc: Document) {
   const focusArea = (area: HTMLElement, restore = true, nested = true, keepScroll = false) => {
     const key = area.dataset.workspaceFocusKey ?? area.dataset.workspaceArea!;
     const previous = restore ? lastFocused.get(key) : undefined;
+    // On touch a focused field raises the on-screen keyboard over the area, so only a tap
+    // may focus one. F6, the one move that is not nested, comes from a real keyboard.
+    const raisesKeyboard = (element: HTMLElement) =>
+      nested &&
+      element.matches('input, textarea, [contenteditable="true"]') &&
+      doc.defaultView?.matchMedia("(pointer: coarse)").matches === true;
     // Recovering from a removed row lands on a control already in view instead of
     // scrolling the list back to its first one.
     const usable = (element: HTMLElement) =>
       isWorkspaceElementVisible(element) &&
       !element.matches(":disabled") &&
+      !raisesKeyboard(element) &&
       (!keepScroll || element === area || isInScrollView(element));
     const belongs = (element: HTMLElement) => workspaceArea(element) === area && usable(element);
     // A side chat's message input sits in its own area inside the panel. Opening the

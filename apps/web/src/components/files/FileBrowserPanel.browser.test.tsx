@@ -214,6 +214,30 @@ describe("FileBrowserPanel", () => {
     await expect.element(page.getByRole("searchbox", { name: "Search repo files" })).toHaveFocus();
   });
 
+  it("sets only colors and fonts that the tree reads", async () => {
+    await using _screen = await render(
+      <FileBrowserPanel
+        environmentId={EnvironmentId.make("env-files")}
+        cwd="/repo-theme"
+        projectName="repo"
+        selectedPath={null}
+        selectedPathRevealId={0}
+        onOpenFile={() => {}}
+        workspaceMutationId={null}
+      />,
+    );
+    await vi.waitFor(() => expect(findTreeRow("README.md")).not.toBeNull());
+    const root = findTreeRow("README.md")!.getRootNode() as ShadowRoot;
+    const css = [...root.adoptedStyleSheets, ...root.styleSheets]
+      .flatMap((sheet) => Array.from(sheet.cssRules, (rule) => rule.cssText))
+      .join("\n");
+    const names = (pattern: RegExp) => Array.from(css.matchAll(pattern), ([, name]) => name);
+    const set = names(/(--trees-[\w-]+-override):/g);
+    const read = new Set(names(/var\((--trees-[\w-]+-override)/g));
+    expect(set.length).toBeGreaterThan(0);
+    expect(set.filter((name) => !read.has(name))).toEqual([]);
+  });
+
   it("downloads a file under a folder literally named ~ as a workspace-relative path", async () => {
     using _listing = withDirectoryListing([
       { path: "~", kind: "directory" },
