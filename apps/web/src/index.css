@@ -34,6 +34,13 @@
   initial-value: 0px;
 }
 
+/* Mirrors PHONE_MEDIA_QUERY. Group the alternatives so not-phone negates both. */
+@custom-variant phone {
+  @media ((max-width: 767px) or ((pointer: coarse) and (max-width: 1023px) and (max-height: 500px))) {
+    @slot;
+  }
+}
+
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
@@ -3032,7 +3039,7 @@ code {
     inset-inline-start: var(--chat-lane-inset-start, 0px);
     inset-inline-end: var(--chat-lane-inset-end, 0px);
   }
-  @media (min-width: 640px) {
+  @variant not-phone {
     .chat-composer-lane {
       padding-inline-start: calc(
         env(safe-area-inset-left) + 3rem + var(--chat-lane-inset-start, 0px)

@@ -25,7 +25,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
 import { ApprovalsTile } from "./ApprovalsSidebarItem";
@@ -337,7 +337,7 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
 
 /** Whether the chat header is the phone's, which names the Environment in place of the thread. */
 export function useShellPhoneHeader() {
-  const isMobile = useMediaQuery("max-md");
+  const isMobile = useMediaQuery(PHONE_MEDIA_QUERY);
   return use(ShellPanel) !== null && isMobile;
 }
 
