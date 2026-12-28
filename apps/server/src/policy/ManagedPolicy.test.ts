@@ -418,19 +418,19 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
       const claude = ProviderDriverKind.make("claudeAgent");
       const codex = ProviderDriverKind.make("codex");
       const variable = (name: string, value: string) => ({ name, value, sensitive: false });
-      const policy = yield* ManagedPolicy.fromDocument("/test/policy.json", {
-        schemaVersion: 1,
-        organization: "Example",
-        limits: {
-          providers: {
-            instances: {
-              [claude]: { locked: true, binaryPath: "/opt/claude" },
-              [codex]: { locked: true, environment: [{ name: "CODEX_HOME", value: "/shared" }] },
-            },
-          },
-        },
-      });
-      for (const driver of [claude, codex]) {
+      const binaryPath = "/opt/cli";
+      const environment = [{ name: "CODEX_HOME", value: "/shared" }];
+      for (const [driver, pin] of [
+        [claude, { binaryPath }],
+        [codex, { binaryPath }],
+        [codex, { environment }],
+      ] as const) {
+        const policy = yield* ManagedPolicy.fromDocument("/test/policy.json", {
+          schemaVersion: 1,
+          organization: "Example",
+          limits: { providers: { instances: { [driver]: { locked: true, ...pin } } } },
+        });
+        const pinsHome = "environment" in pin;
         const id = ProviderInstanceId.make(driver + "_work");
         const name = driver === claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
         const stored = {
@@ -447,10 +447,7 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
           variable("EXTRA", "ok"),
           ...(primary.environment ?? []),
         ]);
-        assert.deepEqual(
-          primary.environment,
-          driver === claude ? undefined : [variable(name, "/shared")],
-        );
+        assert.deepEqual(primary.environment, pinsHome ? [variable(name, "/shared")] : undefined);
         const saved = policy.providers.vetWrite(settings, shown);
         assert.equal(saved._tag, "Allowed");
         if (saved._tag === "Allowed")
@@ -461,7 +458,7 @@ it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
           providerInstances: {
             [id]: {
               driver,
-              environment: driver === claude ? stored.environment : (extra.environment ?? []),
+              environment: pinsHome ? (extra.environment ?? []) : stored.environment,
             },
           },
         });
