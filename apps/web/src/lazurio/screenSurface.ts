@@ -19,3 +19,25 @@ export function decodeScreenSurface(surface: object): ScreenSurface | null {
   if (typeof screen !== "string" || screen === "") return null;
   return screenSurface(screen, typeof at === "string" ? at : undefined);
 }
+
+/**
+ * The name the New tab is saved under, in the place of a screen's. The Platform has no such screen,
+ * so an older Chat keeps the tab and says that it cannot open it.
+ */
+export const NEW_TAB = "new";
+const NEW_TAB_ID = screenSurface(NEW_TAB).id;
+
+export const isNewTab = (surface: { readonly id: string } | null | undefined) =>
+  surface?.id === NEW_TAB_ID;
+
+/** The tabs with `surface` among them. What is opened from the New tab takes its place. */
+export function surfacesWith<Surface extends { readonly id: string }>(
+  current: { readonly surfaces: Surface[]; readonly activeSurfaceId: string | null },
+  surface: Surface,
+): Surface[] {
+  const { surfaces, activeSurfaceId } = current;
+  const open = surfaces.some((entry) => entry.id === surface.id);
+  if (activeSurfaceId !== NEW_TAB_ID || isNewTab(surface))
+    return open ? surfaces : [...surfaces, surface];
+  return surfaces.flatMap((entry) => (isNewTab(entry) ? (open ? [] : [surface]) : [entry]));
+}

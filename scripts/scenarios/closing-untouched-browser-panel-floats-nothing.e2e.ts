@@ -11,7 +11,7 @@ test(
     await t3.open(thread);
 
     await screen.getByRole("button", "Toggle right panel").tap();
-    await screen.getByRole("button", "Browser B").tap();
+    await screen.getByRole("button", "Browser", { exact: true }).tap();
     await screen.getByRole("textbox", "Search or enter URL").waitFor();
     await app.screenshot("browser-untouched-before-close");
 
