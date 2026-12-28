@@ -49,6 +49,12 @@ it("names only the source, including compiled tags, and keeps variables and fact
     expect(m(message)).toBe(expected);
     expect(m(msg("Get T3 Code"))).toBe("Get T3 Code");
     expect(gt`It really helps T3 Code grow.`).toBe("It really helps T3 Code grow.");
+    const serverLabel = "Studio";
+    expect(
+      gt`Update the T3 Code desktop app that runs the ${{ serverLabel }}? It will close and relaunch on that machine.`,
+    ).toBe(
+      "Update the T3 Code desktop app that runs the Studio? It will close and relaunch on that machine.",
+    );
     return (
       <T>
         Open <Var>{title}</Var> in T3 Code
@@ -58,6 +64,12 @@ it("names only the source, including compiled tags, and keeps variables and fact
   expect(renderToStaticMarkup(<Example />)).toBe(expected);
   expect(renderToStaticMarkup(<T>Get T3 Code</T>)).toBe("Get T3 Code");
   expect(mSource(message)).toBe(expected);
+  for (const text of [
+    "Browser previews are only available in the T3 Code desktop app.",
+    "Open T3 Code in the desktop app to use the in-app preview.",
+  ]) {
+    expect(mSource(msg(text))).toBe(text);
+  }
   expect((await getMessages())(message)).toBe(expected);
   expect(mSource(msg("T3 Code, T3 Connect and T3 Chat"))).toBe(
     "Lazurio Chat, T3 Connect and T3 Chat",
