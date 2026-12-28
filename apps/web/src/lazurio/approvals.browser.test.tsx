@@ -28,6 +28,7 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
 const { shell } = vi.hoisted(() => ({
   shell: { load: (): Promise<unknown> => Promise.reject(new Error("No shell")) },
 }));
+const withoutShell = shell.load;
 vi.mock("./shellScript", () => ({ loadShell: () => shell.load() }));
 
 let github: ReturnType<typeof fakeApprovals>;
@@ -35,6 +36,8 @@ const start = async () => {
   await using stack = new AsyncDisposableStack();
   // What one test read and decided is not there for the next.
   stack.defer(() => appAtomRegistry.reset());
+  // The panel of Lazurio has its own entry, so a test that turns it on keeps it to itself.
+  stack.defer(() => void (shell.load = withoutShell));
   await page.viewport(1440, 900);
   stack.defer(() => void vi.restoreAllMocks());
   vi.spyOn(primaryAuth, "resolveInitialServerAuthGateState").mockResolvedValue({
