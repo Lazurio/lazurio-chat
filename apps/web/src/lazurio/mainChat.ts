@@ -4,7 +4,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { arrayElementsEqual } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
-import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
 import type {
   OrchestrationV2ShellSnapshot,
@@ -84,17 +84,20 @@ export function useHomeStartProject(
   return homeStartProject(project, projects, serverConfig, connection.phase);
 }
 
-/** The title that the server gives the main Chat. Only a person changes it. */
-const DEFAULT_TITLE = msg("Chat Coordinator");
+/**
+ * The title that the server gives the main Chat, and the name it answers under. Only a person
+ * changes the title.
+ */
+export const MAIN_CHAT_NAME = msg("Chat Coordinator");
 
 const localizedTitleAtom = Atom.make((get): string => {
   const write = async () => {
     const m = await getMessages();
-    get.setSelf(m(DEFAULT_TITLE));
+    get.setSelf(m(MAIN_CHAT_NAME));
   };
   get.addFinalizer(onLocaleChange(() => void write()));
   void write();
-  return mSource(DEFAULT_TITLE);
+  return mSource(MAIN_CHAT_NAME);
 }).pipe(Atom.keepAlive, Atom.withLabel("lazurio-main-chat-title"));
 
 const mainChatAtom = Atom.family((environmentId: EnvironmentId) =>
@@ -110,7 +113,7 @@ export function presentMainChat(
 ): OrchestrationV2ThreadShell {
   return {
     ...thread,
-    title: thread.title === mSource(DEFAULT_TITLE) ? title : thread.title,
+    title: thread.title === mSource(MAIN_CHAT_NAME) ? title : thread.title,
     group: null,
   };
 }
@@ -175,6 +178,14 @@ export function useIsMainChat(ref: ScopedThreadRef | null): boolean {
   return ref !== null && keys.includes(scopedThreadKey(ref));
 }
 
+const noMainChatAtom = Atom.make(undefined);
+
+/** Whether the project is the main Chat's own. Only that Chat and its side chats work there. */
+export function useIsMainChatProject(ref: ScopedProjectRef | null): boolean {
+  const mainChat = useAtomValue(ref === null ? noMainChatAtom : mainChatAtom(ref.environmentId));
+  return ref !== null && mainChat?.projectId === ref.projectId;
+}
+
 export const readIsMainChatKey = (key: string) =>
   appAtomRegistry.get(mainChatKeysAtom).includes(key);
 
@@ -192,7 +203,10 @@ export function splitMainChats<TThread>(
     : { mainChats, pinnedThreads: pinned.filter((thread) => !mainChats.includes(thread)) };
 }
 
-/** What the server refuses on the main Chat, and what has no meaning for its hidden project. */
+/**
+ * What the server refuses on the main Chat, and what has no meaning for its hidden project and its
+ * own name.
+ */
 const REFUSED_ACTIONS: ReadonlySet<string> = new Set([
   "pin",
   "unpin",
@@ -209,6 +223,7 @@ const REFUSED_ACTIONS: ReadonlySet<string> = new Set([
   "continue-elsewhere",
   "new-thread-on-branch",
   "project-settings",
+  "regenerate-title",
   "archive",
   "delete",
 ]);

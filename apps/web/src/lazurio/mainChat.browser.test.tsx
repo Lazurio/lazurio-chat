@@ -81,6 +81,11 @@ const main = {
 const first = pinned("first", "f");
 const second = pinned("second", "m");
 const plain = threadWithHistory("plain", 1);
+const aside = {
+  ...threadWithHistory("aside", 1),
+  sideChatOf: main.id,
+  shell: { projectId: COORDINATOR },
+};
 
 const keyOf = ({ id }: { id: string }) => `${ENVIRONMENT_ID}:${id}`;
 const rowOf = (thread: { id: string }) =>
@@ -116,14 +121,17 @@ async function open({
   useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
   await page.viewport(1280, 900);
   stack.use(
-    installFakeEnvironment([grouped(main), grouped(first), second, plain], {
+    installFakeEnvironment([grouped(main), grouped(first), second, plain, aside], {
       settings: { threadGroupsEnabled: group !== undefined },
       acceptCommands: true,
       capabilities: { threadWorkspaceMoves: true },
       // In the browser the numbers belong to its own tabs.
       keybindings: [
         ...DEFAULT_RESOLVED_KEYBINDINGS,
-        ...compileResolvedKeybindingsConfig([{ key: "mod+1", command: "thread.jump.1" }]),
+        ...compileResolvedKeybindingsConfig([
+          { key: "mod+1", command: "thread.jump.1" },
+          { key: "mod+2", command: "thread.regenerateTitle" },
+        ]),
       ],
       extraProjects: [{ id: COORDINATOR, title: "Coordinator" }],
       ...(managed
@@ -217,14 +225,10 @@ describe("the main Chat in the app", () => {
 
   it("offers no action that it refuses", async () => {
     await using _app = await open();
-    expect(await menuOf(main)).toEqual([
-      "Mark unread",
-      "Rename…",
-      "Regenerate title",
-      "Copy link",
-      "Copy other",
-    ]);
-    expect(await menuOf(first)).toEqual(expect.arrayContaining(["Unpin", "Snooze", "Settle"]));
+    expect(await menuOf(main)).toEqual(["Mark unread", "Rename…", "Copy link", "Copy other"]);
+    expect(await menuOf(first)).toEqual(
+      expect.arrayContaining(["Unpin", "Snooze", "Settle", "Regenerate title"]),
+    );
     const buttons = (thread: { id: string }) =>
       [...rowOf(thread).querySelectorAll("button[aria-label]")].map((button) =>
         button.getAttribute("aria-label"),
@@ -249,11 +253,12 @@ describe("the main Chat in the app", () => {
     });
   });
 
-  it("leaves the shortcuts for settling and unpinning without effect", async () => {
+  it("leaves the shortcuts for settling, unpinning and a new title without effect", async () => {
     await using _app = await open({ at: main });
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
     await userEvent.keyboard("{ControlOrMeta>}{Shift>}s{/Shift}{/ControlOrMeta}");
     await userEvent.keyboard("{ControlOrMeta>}{Shift>}p{/Shift}{/ControlOrMeta}");
+    await userEvent.keyboard("{ControlOrMeta>}2{/ControlOrMeta}");
     expect(writes()).toEqual([]);
   });
 
@@ -293,6 +298,24 @@ describe("the main Chat in the app", () => {
     expect(items.filter(({ textContent }) => refused.test(textContent!))).toEqual([]);
   });
 
+  it.each([
+    { place: "the main Chat", at: main, name: "Chat Coordinator" },
+    { place: "its side chat", at: aside, name: "Chat Coordinator" },
+    { place: "another Chat", at: plain, name: "Lazurio" },
+  ])("signs the answers in $place as $name", async ({ at, name }) => {
+    await using _app = await open({ at });
+    const answer = page.elementLocator(
+      await vi.waitFor(() => {
+        const row = document.querySelector('[data-message-role="assistant"]');
+        expect(row).not.toBeNull();
+        return row!;
+      }),
+    );
+    await expect.element(answer.getByText(name, { exact: true })).toBeVisible();
+    const mark = answer.element().querySelector('[data-slot="main-chat-icon"]');
+    expect(mark !== null).toBe(name !== "Lazurio");
+  });
+
   it("offers a side chat and no fork", async () => {
     await using _app = await open({ at: main });
     const editor = page.getByTestId("composer-editor");
@@ -304,7 +327,9 @@ describe("the main Chat in the app", () => {
 
   it("keeps its project out of the lists, also while it is open", async () => {
     await using app = await open({ at: main });
-    expect(rowOf(main).textContent).toContain("Coordinator");
+    // Its own mark and project stand on its card, above the title.
+    expect(rowOf(main).querySelector('[data-slot="main-chat-icon"]')).not.toBeNull();
+    expect(rowOf(main).textContent).toMatch(/^Coordinator.*Chat Coordinator/);
     const starts = () => page.getByRole("button", { name: /^New thread in / }).elements();
     // The folder of the Lazurio project in the sidebar.
     expect(starts().map((button) => button.ariaLabel)).toEqual(["New thread in render"]);
@@ -340,7 +365,12 @@ describe("the main Chat in the app", () => {
       await whenLocaleReady();
     });
     await vi.waitFor(() => expect(rowOf(main).textContent).toContain("Koordinátor Chatu"));
-    await expect.element(page.getByRole("main").getByText("Koordinátor Chatu")).toBeVisible();
+    // In the header and over the answer.
+    await vi.waitFor(() =>
+      expect(
+        page.getByRole("main").getByText("Koordinátor Chatu", { exact: true }).elements(),
+      ).toHaveLength(2),
+    );
     expect(writes()).toEqual([]);
     await act(async () => {
       await persistClientSettingsPatch({ language: "system" }, async () => {});

@@ -4166,6 +4166,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         scopeThreadRef(thread.environmentId, thread.id),
                       );
                       const isMainChat = mainChats.includes(thread);
+                      const project =
+                        projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null;
                       const managed = serverConfigs.has(thread.environmentId) && !isMainChat;
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
@@ -4264,16 +4266,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           environmentMachine={
                             environmentMachineById.get(thread.environmentId) ?? "server"
                           }
-                          project={
-                            projectByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
-                          }
+                          project={project}
                           projectIconFallbacks={projectIconFallbacksByKey.get(
                             `${thread.environmentId}:${thread.projectId}`,
                           )}
                           projectDisplayName={
                             projectDisplayNameByKey.get(
                               `${thread.environmentId}:${thread.projectId}`,
-                            ) ?? null
+                            ) ??
+                            // Its project is in no list, so no group names it.
+                            (isMainChat ? project?.title : null) ??
+                            null
                           }
                           providerEntryByInstanceId={
                             providerEntriesByEnvironment.get(thread.environmentId) ??

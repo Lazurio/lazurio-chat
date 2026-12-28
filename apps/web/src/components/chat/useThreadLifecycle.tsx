@@ -846,6 +846,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         return false;
       if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
       if (event.repeat || !activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
+      if (refusesAction(activeThreadRef, "regenerate-title")) return;
       if (activeThreadShell.titleRegeneration != null) return;
       void regenerateThreadTitle({
         environmentId: activeThreadRef.environmentId,

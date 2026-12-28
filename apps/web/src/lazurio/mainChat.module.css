@@ -76,6 +76,10 @@
   color: var(--ink);
 }
 
+.row [data-slot="main-chat-icon"] {
+  color: color-mix(in oklab, var(--tint), var(--ink) 45%);
+}
+
 .row:hover {
   background: color-mix(in oklab, var(--tint) var(--hover), transparent);
 }

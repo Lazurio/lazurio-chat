@@ -99,7 +99,7 @@ function backgrounds(element: Element): ReadonlyArray<Layer> {
   }
 }
 
-/** Every visible text of the row with its contrast on what is painted under it. */
+/** Every visible text of the row and its mark, with the contrast on what is painted under it. */
 function contrasts(row: HTMLElement) {
   const parts: Array<{ part: string; ratio: number }> = [];
   for (const element of row.querySelectorAll<HTMLElement | SVGElement>("*")) {
@@ -107,7 +107,8 @@ function contrasts(row: HTMLElement) {
       .filter((node) => node.nodeType === Node.TEXT_NODE)
       .map((node) => node.textContent!.trim())
       .join("");
-    if (text === "") continue;
+    const isMark = element.matches('[data-slot="main-chat-icon"]');
+    if (text === "" && !isMark) continue;
     const box = element.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
     let opacity = 1;
@@ -118,7 +119,7 @@ function contrasts(row: HTMLElement) {
     const under = luminance(grounds);
     const ink = luminance([...grounds, { color: getComputedStyle(element).color, opacity }]);
     const [low, high] = [under, ink].toSorted((a, b) => a - b);
-    parts.push({ part: text, ratio: (high! + 0.05) / (low! + 0.05) });
+    parts.push({ part: isMark ? "mark" : text, ratio: (high! + 0.05) / (low! + 0.05) });
   }
   return parts;
 }
@@ -139,6 +140,8 @@ const working = samples.find(({ thread }) => thread.runtime?.status === "running
 const failed = samples.find(({ thread }) => thread.runtime?.status === "failed")!;
 /** One row for each status that a row can show. */
 const rows = [
+  // The one with the main Chat's own project, so with its mark.
+  { ...idle, project: { ...idle.project, title: "Coordinator", projectIcon: null } },
   ...samples,
   like("asks for an action", {
     hasPendingUserInput: true,
