@@ -210,8 +210,8 @@ export function DraftHeroHeadline({
   );
 
   const noProjectShortcut = shortcutLabelForCommand(keybindings, "chat.newWithoutProject");
-  const orStartWithoutProject =
-    scratchWorkspaceRoot !== null && !isScratchDraft && canChooseProject ? (
+  const startWithoutProject =
+    scratchWorkspaceRoot !== null && !isScratchDraft && (hasResolvedProject || canChooseProject) ? (
       <Tooltip>
         <TooltipTrigger
           render={
@@ -228,7 +228,11 @@ export function DraftHeroHeadline({
             />
           }
         >
-          <T>or start without a project</T>
+          {projectSelector === null ? (
+            <T>Start without a project</T>
+          ) : (
+            <T>or start without a project</T>
+          )}
         </TooltipTrigger>
         {noProjectShortcut ? <TooltipPopup side="bottom">{noProjectShortcut}</TooltipPopup> : null}
       </Tooltip>
@@ -249,10 +253,10 @@ export function DraftHeroHeadline({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       <ChatGreeting />
-      {projectSelector === null ? null : (
+      {projectSelector === null && startWithoutProject === null ? null : (
         <p className="flex min-h-6 max-w-full flex-wrap items-center justify-center gap-x-2 text-muted-foreground text-sm">
           {projectSelector}
-          {orStartWithoutProject}
+          {startWithoutProject}
         </p>
       )}
       {groupName === null || !sendsToGroup ? null : (
