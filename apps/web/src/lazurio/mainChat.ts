@@ -178,7 +178,7 @@ export function useIsMainChat(ref: ScopedThreadRef | null): boolean {
 export const readIsMainChatKey = (key: string) =>
   appAtomRegistry.get(mainChatKeysAtom).includes(key);
 
-export const readIsMainChat = (ref: ScopedThreadRef) => readIsMainChatKey(scopedThreadKey(ref));
+const readIsMainChat = (ref: ScopedThreadRef) => readIsMainChatKey(scopedThreadKey(ref));
 
 /** Takes the main Chats, in the order of `keys`, out of the pinned threads they stand above. */
 export function splitMainChats<TThread>(
