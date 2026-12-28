@@ -386,7 +386,7 @@ export function ShellChatOptions({
     <>
       {onNewThread ? (
         <PhoneOption Icon={SquarePenIcon} onSelect={onNewThread}>
-          {gt`New chat`}
+          {gt`New Chat`}
         </PhoneOption>
       ) : null}
       <PhoneOption Icon={SquareMenuIcon} onSelect={panels.onToggleThreadPanel}>
@@ -418,7 +418,7 @@ export function ShellPageHeader({ children }: { readonly children?: ReactNode })
   return (
     <ShellPhoneHeader title={gt`Page options`} optionsRef={optionsRef}>
       <PhoneOption Icon={ArrowLeftIcon} onSelect={openHome}>
-        <T>Back to chat</T>
+        <T>Back to Chat</T>
       </PhoneOption>
       {children}
     </ShellPhoneHeader>

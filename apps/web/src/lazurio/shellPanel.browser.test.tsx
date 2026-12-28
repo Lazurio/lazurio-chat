@@ -98,7 +98,7 @@ it.each([
 it("puts the tools and the profile into the wide sidebar and keeps Settings", async () => {
   await using _screen = await openLayout("wide");
   const rows = [
-    button("New chat"),
+    button("New Chat"),
     page.getByRole("combobox", { name: "Search threads" }),
     link("Apps"),
     link("Files"),
@@ -229,7 +229,7 @@ it("reaches the profile and More from the phone's header and drawer", async () =
   const drawer = page.getByRole("dialog", { name: "Threads" });
   await button("Toggle main sidebar").click();
   await expect.element(drawer.getByRole("button", { name: "Settings" })).toBeVisible();
-  const controls = ["New chat", "Search threads", "Settings"].map((name) =>
+  const controls = ["New Chat", "Search threads", "Settings"].map((name) =>
     drawer.getByRole("button", { name, exact: true }),
   );
   await vi.waitFor(() => {

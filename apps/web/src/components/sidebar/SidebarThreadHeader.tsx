@@ -59,9 +59,9 @@ export function SidebarThreadHeader({
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const { isMobile } = useSidebarMobile();
-  const label = gt`New chat`;
+  const label = gt`New Chat`;
   const newThreadLabel = newThreadShortcutLabel
-    ? gt`New chat (${{ shortcut: newThreadShortcutLabel }})`
+    ? gt`New Chat (${{ shortcut: newThreadShortcutLabel }})`
     : label;
 
   const newThreadButton = (

@@ -135,7 +135,7 @@ it("keeps what the header had under one button, less outside a chat", async () =
   await chatOptions.click();
   await expect.element(page.getByRole("dialog", { name: "Chat options" })).toBeVisible();
   const inChat = rows("Chat options");
-  expect(inChat.slice(0, 4)).toEqual(["New chat", "Thread details", "Terminal", "Right panel"]);
+  expect(inChat.slice(0, 4)).toEqual(["New Chat", "Thread details", "Terminal", "Right panel"]);
   expect(inChat.at(-1)).toBe("Profile");
   expect(inChat.some((row) => row!.includes("Thread actions"))).toBe(true);
   await userEvent.keyboard("{Escape}");
@@ -144,7 +144,7 @@ it("keeps what the header had under one button, less outside a chat", async () =
   await more.click();
   await page.getByRole("button", { name: "Page options" }).click();
   await expect.element(page.getByRole("dialog", { name: "Page options" })).toBeVisible();
-  expect(rows("Page options")).toEqual(["Back to chat", "Profile"]);
+  expect(rows("Page options")).toEqual(["Back to Chat", "Profile"]);
 });
 
 it("lists the chats by name alone in the left panel", async () => {

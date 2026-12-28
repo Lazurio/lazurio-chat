@@ -72,7 +72,7 @@ function ScreenHeader() {
           onClick={() => void navigateToMainApp()}
         >
           <ArrowLeftIcon />
-          <T>Back to chat</T>
+          <T>Back to Chat</T>
         </Button>
       )}
     </WorkspacePageHeader>

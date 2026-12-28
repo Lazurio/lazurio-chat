@@ -29,11 +29,27 @@ function showsOriginal(source: Sentence | undefined, target: Sentence | undefine
   });
 }
 
-it("leaves no English inside a Czech sentence", () => {
-  const originals = en as unknown as Readonly<Record<string, Sentence>>;
-  const translations = Object.entries(cs as unknown as Readonly<Record<string, Sentence>>);
+const originals = en as unknown as Readonly<Record<string, Sentence>>;
+const translations = Object.entries(cs as unknown as Readonly<Record<string, Sentence>>);
 
+/** What a search in Settings matches. Nobody reads it, so it stays the way people type. */
+const isSearchWords = (sentence: Sentence | undefined) =>
+  typeof sentence === "string" && /^[\p{Ll}\d ]+$/u.test(sentence);
+
+it("leaves no English inside a Czech sentence", () => {
   expect(
     translations.filter(([key, translation]) => showsOriginal(originals[key], translation)),
+  ).toEqual([]);
+});
+
+it("writes Chat with a capital letter, as the name of a thread", () => {
+  // Left alone: t3.chat, chatgpt.com, and "chatovací", which describes other companies' apps.
+  const lowercase = /(?<![\p{L}\d.])chat(?!gpt|ovac)/u;
+
+  expect(
+    translations.filter(
+      ([key, translation]) =>
+        !isSearchWords(originals[key]) && lowercase.test(JSON.stringify(translation)),
+    ),
   ).toEqual([]);
 });

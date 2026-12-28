@@ -4609,7 +4609,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               }
             >
               <SquarePenIcon />
-              <span className="truncate">{gt`New chat`}</span>
+              <span className="truncate">{gt`New Chat`}</span>
             </Button>
             <Button
               ref={drawerSearchButtonRef}
