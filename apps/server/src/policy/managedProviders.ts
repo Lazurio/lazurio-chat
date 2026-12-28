@@ -355,25 +355,17 @@ export function makeManagedProviders(
         environment: "all",
       });
     } else if (pin !== undefined) {
-      // A home path setting rewrites the provider's home variable at launch, so a lock on that
-      // variable owns the setting too.
+      // The home holds the sign-in, so a locked driver keeps every instance on one home: its
+      // variable and the settings that rewrite it at launch are the administrator's.
       const home = HOME_VARIABLES.get(driver);
-      const homeLocked =
-        home !== undefined &&
-        (driver === "claudeAgent" ||
-          (pin.environment ?? []).some(
-            (variable) => variableKey(variable.name) === variableKey(home.variable),
-          ));
       const overrides = new Set<string>();
       if (pin.locked && pin.launchArgs !== undefined)
         for (const name of LAUNCH_OVERRIDE_VARIABLES) overrides.add(variableKey(name));
-      if (pin.locked && driver === "claudeAgent") overrides.add(variableKey("CLAUDE_CONFIG_DIR"));
+      if (pin.locked && home !== undefined) overrides.add(variableKey(home.variable));
       rules.set(driver, {
         pin,
         overrides,
-        config: pin.locked
-          ? [...pinnedFields(pin), ...bypasses, ...(homeLocked ? home.fields : [])]
-          : [],
+        config: pin.locked ? [...pinnedFields(pin), ...bypasses, ...(home?.fields ?? [])] : [],
         fill: pin.locked ? [] : pinnedFields(pin),
         environment: pin.locked ? "locked" : "fill",
       });

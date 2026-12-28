@@ -238,6 +238,34 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
     }
   });
 
+  // On a locked instance, another account may sign in only once the current one has signed out.
+  const checkAccount = Effect.fnUntraced(function* (
+    instanceId: ProviderInstanceId,
+    operation: "start" | "import",
+    auth: ProviderAuthController,
+    snapshot: ProviderInstance["snapshot"],
+  ) {
+    let before = yield* snapshot.getSnapshot;
+    const managed = requiresProviderSignOut(policy, before.driver);
+    // Another instance may have signed in since this one last checked the shared home.
+    if (
+      managed &&
+      before.auth.status === "unauthenticated" &&
+      auth.credentialBinding &&
+      !(yield* auth.isChangingCredentials ?? Effect.succeed(false))
+    )
+      before = yield* snapshot.refresh;
+    const refusal =
+      managed && before.auth.status === "authenticated"
+        ? new ProviderSetupError({
+            instanceId,
+            operation,
+            detail: "Sign out before signing in with another account.",
+          })
+        : undefined;
+    return { before, refusal };
+  });
+
   return ProviderAuthService.of({
     reconnectProfile: Effect.fnUntraced(function* (input) {
       const auth = yield* getController(input.instanceId, "export");
@@ -252,7 +280,7 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
     importProfile: Effect.fn("ProviderAuthService.importProfile")(function (input) {
       return credentialChanges.withPermit(
         Effect.gen(function* () {
-          const auth = yield* getController(input.instanceId, "import");
+          const { auth, snapshot } = yield* getAuthInstance(input.instanceId, "import");
           yield* checkSharedBinding(input.instanceId, "start", auth);
           if (!auth.importProfile)
             return yield* new ProviderSetupError({
@@ -260,6 +288,8 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
               operation: "import",
               detail: "This provider does not support ChatGPT profile transfer.",
             });
+          const { refusal } = yield* checkAccount(input.instanceId, "import", auth, snapshot);
+          if (refusal) return yield* refusal;
           lastAttempts.delete(input.instanceId);
           return yield* auth.importProfile(
             input.profile,
@@ -273,17 +303,13 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
         Effect.gen(function* () {
           const { auth, snapshot } = yield* getAuthInstance(input.instanceId, "start");
           yield* checkSharedBinding(input.instanceId, "start", auth);
-          let before = yield* snapshot.getSnapshot;
-          const managed = requiresProviderSignOut(policy, before.driver);
-          // Another instance may have signed in since this one last checked the shared home.
-          if (
-            managed &&
-            before.auth.status === "unauthenticated" &&
-            auth.credentialBinding &&
-            !(yield* auth.isChangingCredentials ?? Effect.succeed(false))
-          )
-            before = yield* snapshot.refresh;
-          if (managed && before.auth.status === "authenticated") {
+          const { before, refusal } = yield* checkAccount(
+            input.instanceId,
+            "start",
+            auth,
+            snapshot,
+          );
+          if (refusal) {
             const current = yield* auth.subscribe(ownerSessionId).pipe(Stream.runHead);
             if (
               current._tag === "Some" &&
@@ -291,11 +317,7 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
               ["starting", "waiting", "verifying"].includes(current.value.phase)
             )
               return current.value;
-            return yield* new ProviderSetupError({
-              instanceId: input.instanceId,
-              operation: "start",
-              detail: "Sign out before signing in with another account.",
-            });
+            return yield* refusal;
           }
           const state = yield* auth.start(
             ownerSessionId,
