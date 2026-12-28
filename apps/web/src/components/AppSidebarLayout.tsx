@@ -406,6 +406,8 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       ref={appShellCommandsRef}
       className={cn(
         "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
+        // The phone's sheets cover it, the right panel too.
+        shellPhone && "z-40",
         (mobileSidebarSheetMounted || wrappedOpen) && "hidden",
         // At the end of the open sidebar's header. A drag moves only the sidebar, so it hides meanwhile.
         showSidebar &&

@@ -35,7 +35,10 @@ export function PhoneOptions({
         aria-label={title}
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          chosen.current = null;
+          setOpen(true);
+        }}
       >
         <EllipsisIcon />
       </button>
@@ -43,8 +46,8 @@ export function PhoneOptions({
         open={open}
         onOpenChange={setOpen}
         onOpenChangeComplete={(nowOpen) => {
+          // Kept until the next opening: the sheet asks for its final focus only after this.
           const run = chosen.current;
-          chosen.current = null;
           if (nowOpen || run === null) return;
           // What the option opens gives the focus back to the button, so the button has it first.
           buttonRef.current?.focus({ preventScroll: true });

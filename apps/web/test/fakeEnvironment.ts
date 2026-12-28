@@ -245,6 +245,18 @@ export interface FakeThread {
   readonly olderSettled?: true;
   /** Makes this a thread whose snooze has ended, which the sidebar marks Woke until it is visited. */
   readonly woke?: true;
+  /** What the sidebar's list goes by, where it differs from a plain thread. */
+  readonly shell?: Partial<
+    Pick<
+      OrchestrationV2ThreadShell,
+      | "latestUserMessageAt"
+      | "pinnedAt"
+      | "settledAt"
+      | "settledOverride"
+      | "snoozedAt"
+      | "snoozedUntil"
+    >
+  >;
   /** Makes this a thread deleted on the server: the shell leaves it out and its detail says so. */
   readonly deleted?: true;
   readonly id: ThreadId;
@@ -337,6 +349,7 @@ function shellOf(thread: FakeThread): OrchestrationV2ThreadShell {
     lastVisitedAt: AT,
     deletedAt: null,
     ...(thread.woke ? { snoozedAt: AT, snoozedUntil: WOKE_AT } : {}),
+    ...thread.shell,
   };
 }
 

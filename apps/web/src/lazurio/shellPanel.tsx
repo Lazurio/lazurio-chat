@@ -303,6 +303,7 @@ export function useShellPhoneHeader() {
 export function ShellSidebarButton({ onOpen }: { readonly onOpen?: () => void }) {
   const gt = useGT();
   const { setOpenMobile } = useSidebarMobile();
+  const open = onOpen ?? (() => setOpenMobile(true));
   return (
     <button
       type="button"
@@ -312,8 +313,7 @@ export function ShellSidebarButton({ onOpen }: { readonly onOpen?: () => void })
       className={cn(styles.round, styles.sidebarButton)}
       onClick={(event) => {
         event.currentTarget.focus({ preventScroll: true });
-        onOpen?.();
-        setOpenMobile(true);
+        open();
       }}
     >
       <TwoLinesIcon />
@@ -422,11 +422,22 @@ export function ShellPageHeader({ children }: { readonly children?: ReactNode })
  * The same header for a page that opens over the others and covers the sidebar button: it brings
  * its own, which closes the page first. Draws nothing in a wide window.
  */
-export function ShellModalHeader({ onOpenSidebar }: { readonly onOpenSidebar: () => void }) {
+export function ShellModalHeader({ onClose }: { readonly onClose: () => void }) {
+  const { setOpenMobile } = useSidebarMobile();
+  const toSidebar = useRef(false);
+  // The page gives the focus back while it closes, so the sidebar takes it only after that.
+  const openSidebarAfter = () => () => {
+    if (toSidebar.current) setOpenMobile(true);
+  };
   if (!useShellPhoneHeader()) return null;
   return (
-    <div className={styles.modalHeader}>
-      <ShellSidebarButton onOpen={onOpenSidebar} />
+    <div ref={openSidebarAfter} className={styles.modalHeader}>
+      <ShellSidebarButton
+        onOpen={() => {
+          toSidebar.current = true;
+          onClose();
+        }}
+      />
       <ShellPageHeader />
     </div>
   );

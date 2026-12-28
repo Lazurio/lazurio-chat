@@ -48,8 +48,6 @@
 /* The sheets that open from it belong over the page, which is a dialog. */
 :global(body):has(.modalHeader) {
   --z-sheet: 50;
-  /* A dialog over a dialog has no backdrop of its own. */
-  --phone-sheet-shadow: 0 0 0 100vmax light-dark(#10234020, #0008);
 }
 .modalHeader > .sidebarButton {
   position: absolute;
@@ -428,8 +426,9 @@
   outline-offset: -2px;
 }
 
-/* The left panel darkens the page beside it, which its backdrop alone only fades. */
+/* The left panel and the options darken the page, which a backdrop alone only fades. */
 :global(:root) {
+  --phone-sheet-shadow: 0 0 0 100vmax light-dark(#10234033, #0008);
   --phone-drawer-shadow:
     0.5rem 0 2.5rem light-dark(#10234022, #000a), 0 0 0 100vmax light-dark(#10234020, #0008);
 }
