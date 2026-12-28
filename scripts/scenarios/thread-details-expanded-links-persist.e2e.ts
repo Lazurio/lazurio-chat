@@ -92,6 +92,8 @@ test(
     await browser.setViewport({ width: 1440, height: 900 });
     await t3.open(stackedThread);
 
+    // The details start closed.
+    await screen.getByRole("button", "Toggle thread details panel", { exact: true }).tap();
     const detailsCard = browser.locator("[data-thread-details-card]");
     const prList = browser.locator("[data-thread-details-card] [data-thread-details-pr-list]");
     const issueList = browser.locator(

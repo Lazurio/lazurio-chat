@@ -12,13 +12,12 @@ test(
     await t3.open();
     const picker = browser.locator("[data-draft-project-trigger]");
     const workspace = browser.locator('[data-composer-shortcut="composer.workspace"]');
-    await picker.filter({ hasText: "checkout-project" }).waitFor();
     await screen.getByRole("textbox").fill("Plan the implementation");
 
     await t3.project("worktree-project", {
       "t3.json": JSON.stringify({ defaultThreadEnvMode: "worktree" }),
     });
-    await picker.tap();
+    await picker.filter({ hasText: "checkout-project" }).tap();
     await screen.getByRole("option", "worktree-project", { exact: true }).tap();
     await picker.filter({ hasText: "worktree-project" }).waitFor();
     await app.screenshot("workspace-after-moving-draft");
