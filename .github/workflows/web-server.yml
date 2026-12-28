@@ -37,6 +37,8 @@ jobs:
         run: |
           pnpm --dir apps/web exec vp test run --project unit src/authBootstrap.test.ts src/branding.test.ts
           pnpm --dir apps/server run test src/auth/EnvironmentAuthPolicy.test.ts src/cli/config.test.ts
+      - name: Test the Czech texts and React Compiler coverage
+        run: pnpm --dir apps/web exec vp test run --project unit src/lazurio/czechCatalog.test.ts src/reactCompilerCoverage.test.ts
       - name: Build the server with its web client
         run: |
           pnpm exec vp run --filter t3 build
