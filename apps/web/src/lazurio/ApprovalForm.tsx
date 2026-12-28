@@ -244,7 +244,7 @@ export function ApprovalForm({
     <form
       ref={form}
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 border-t border-border py-4"
+      className="flex flex-col gap-3 py-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready && !sending) onSubmit();
@@ -255,7 +255,7 @@ export function ApprovalForm({
         tabIndex={-1}
         // Where the focus waits while the buttons are off for sending.
         data-workspace-focus-default
-        className="text-base font-semibold outline-none"
+        className="text-base font-semibold focus-visible:outline-2 focus-visible:outline-ring"
       >
         {say.title}
       </h3>
@@ -319,9 +319,9 @@ export function ApprovalForm({
           {gt`${{ name: personName(to) }} will take it over.`}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
-          size="lg"
+          size="touch"
           variant="outline"
           className="flex-1"
           disabled={sending}
@@ -330,7 +330,7 @@ export function ApprovalForm({
           {gt({ context: "close a form without sending it" })`Cancel`}
         </Button>
         <Button
-          size="lg"
+          size="touch"
           type="submit"
           className="flex-1"
           aria-describedby={kind === "hand" && to !== null ? recipientId : undefined}

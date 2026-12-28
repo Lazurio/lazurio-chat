@@ -14,15 +14,10 @@ function avatarHue(login: string) {
 
 function initials(name: string) {
   const words = name.split(/\s+/);
-  const first = [...(words[0] || "?")];
+  const first = words[0] || "?";
   const last = words.at(-1) ?? "";
   return (
-    words.length === 1
-      ? first.slice(0, 2).join("")
-      : first
-          .slice(0, 1)
-          .concat([...last].slice(0, 1))
-          .join("")
+    words.length === 1 ? [...first].slice(0, 2).join("") : `${[...first][0]}${[...last][0]}`
   ).toUpperCase();
 }
 

@@ -1,15 +1,12 @@
+import { Toggle as Filter } from "@base-ui/react/toggle";
+import { ToggleGroup as Filters } from "@base-ui/react/toggle-group";
 import type { ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { CheckIcon, ExternalLinkIcon, ListChecksIcon } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { CheckIcon, ExternalLinkIcon, ListChecksIcon, SearchIcon } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-import { PullRequestListGhost } from "~/components/pullRequest/PullRequestGhosts";
-import {
-  PULL_REQUEST_PAGE_ROW_CLASS,
-  PULL_REQUEST_ROW_CLASS,
-  PullRequestRowLines,
-} from "~/components/pullRequest/PullRequestListRow";
+import { GhostBar } from "~/components/pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -24,13 +21,13 @@ import { Input } from "~/components/ui/input";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Separator } from "~/components/ui/separator";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
-import { WorkspacePageContainer } from "~/components/WorkspacePageContainer";
 import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
+import { textDirection } from "~/textDirection";
+import styles from "./approvals.module.css";
 import { ApprovalAvatar } from "./ApprovalAvatar";
 import { ApprovalDetail } from "./ApprovalDetail";
 import {
@@ -54,6 +51,41 @@ import {
 import { useApprovalTime } from "./approvalTime";
 import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecisions";
 
+const card = cn(styles.card, "flex items-start gap-3 bg-card px-4 py-3.5 ring-1 ring-border");
+const notice = cn(
+  styles.card,
+  "flex flex-wrap items-center justify-between gap-3 border border-warning/30 bg-warning-surface px-4 py-3.5 text-sm wrap-anywhere",
+);
+
+function ListHeading({ children }: { children?: ReactNode }) {
+  const gt = useGT();
+  return (
+    <div className="mb-[13px] flex flex-wrap items-center gap-x-2 gap-y-4 @max-[641px]/list:mb-1.5 @max-[641px]/list:flex-col @max-[641px]/list:items-stretch">
+      <h2 className={cn(styles.heading, "wrap-anywhere")}>{gt`Approvals`}</h2>
+      {children}
+    </div>
+  );
+}
+
+function LoadingCards({ caption }: { caption: string }) {
+  return (
+    <div role="status" aria-label={caption} className="space-y-2.5">
+      <p className={cn(styles.groupTitle, "font-semibold text-muted-foreground")}>{caption}</p>
+      <div className="space-y-2.5 motion-safe:animate-skeleton">
+        {Array.from({ length: 7 }, (_, index) => (
+          <div className={card} key={index}>
+            <GhostBar className="size-8 rounded-full" />
+            <div className="flex-1 space-y-2">
+              <GhostBar className="w-2/5" />
+              <GhostBar className="h-4 w-3/5" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
   const gt = useGT();
   const label = (() => {
@@ -67,9 +99,9 @@ function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
     }
   })();
   return (
-    <Badge variant="secondary" size="sm">
+    <Badge variant="secondary" className="max-w-full">
       <CheckIcon aria-hidden />
-      {label}
+      <span className="truncate">{label}</span>
     </Badge>
   );
 }
@@ -93,40 +125,53 @@ function Row({
       aria-current={selected ? "true" : undefined}
       data-approval-row={row.key}
       className={cn(
-        PULL_REQUEST_ROW_CLASS,
-        PULL_REQUEST_PAGE_ROW_CLASS,
-        "gap-3 hover:bg-accent/60",
-        selected && "bg-accent",
+        card,
+        "w-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent",
+        selected ? "bg-info/10 ring-info/40" : "hover:bg-accent",
       )}
     >
       <ApprovalAvatar actor={item.author} />
-      <PullRequestRowLines
-        number={null}
-        title={item.title}
-        meta={
-          <span className="truncate">
-            {kind === "request"
-              ? gt({ context: "one item in a list" })`Request`
-              : gt({ context: "finished work that waits for a check" })`To check`}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.75">
+        <span
+          dir={textDirection(item.title)}
+          className={cn(styles.cardTitle, "order-last line-clamp-2 text-sm wrap-anywhere")}
+        >
+          {item.title}
+        </span>
+        <span
+          className={cn(
+            styles.meta,
+            "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 text-xs text-muted-foreground",
+          )}
+        >
+          <span className="min-w-0 truncate">
+            <span className="font-semibold text-info-foreground">
+              {kind === "request"
+                ? gt({ context: "one item in a list" })`Request`
+                : gt({ context: "finished work that waits for a check" })`To check`}
+            </span>
             {" · "}
-            {personName(item.author)}
+            <bdi>{personName(item.author)}</bdi>
             {" · "}
             {time(item.createdAt)}
           </span>
-        }
-        metaStatus={outcome === null ? null : <OutcomeTag outcome={outcome} />}
-        layout="page"
-      />
+          {outcome === null ? null : (
+            <span className="ml-auto min-w-0 max-w-full">
+              <OutcomeTag outcome={outcome} />
+            </span>
+          )}
+        </span>
+      </span>
     </Link>
   );
 }
 
 function MoreOnGitHub({ url, children }: { url: string; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs">
+    <div className={notice}>
       <span>{children}</span>
       <Button
-        size="xs"
+        size="sm-touch"
         variant="outline"
         render={<a href={url} target="_blank" rel="noopener noreferrer" />}
       >
@@ -139,7 +184,7 @@ function MoreOnGitHub({ url, children }: { url: string; children: ReactNode }) {
 
 function AllDone() {
   return (
-    <Empty>
+    <Empty size="compact">
       <EmptyMedia variant="icon">
         <ListChecksIcon />
       </EmptyMedia>
@@ -176,6 +221,7 @@ function ApprovalList({
   const filtered = rows.filter(({ kind }) => inFilter(kind, filter));
   const found =
     query.trim() === "" ? filtered : filtered.filter((row) => matchesApproval(row, query));
+  const waiting = found.filter((row) => row.outcome === null).length;
   const moreRequests = data.issues.hasMore && inFilter("request", filter);
   const moreReviews = data.pullRequests.hasMore && inFilter("review", filter);
 
@@ -194,58 +240,85 @@ function ApprovalList({
   };
 
   return (
-    <div ref={area} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          className="min-w-48 flex-1"
-          aria-label={gt`Search requests and colleagues`}
-          placeholder={gt`Search requests and colleagues`}
-          value={query}
-          onChange={(event) => setQuery(event.currentTarget.value)}
-        />
-        <ToggleGroup
-          aria-label={gt`Show`}
-          value={[filter ?? "all"]}
-          onValueChange={([next]) => {
-            if (next === undefined) return;
-            const wanted = next === "requests" || next === "reviews" ? next : undefined;
-            const open = rows.find(({ key }) => key === selectedKey);
-            void navigate({
-              to: "/approvals",
-              search: {
-                filter: wanted,
-                item: open !== undefined && inFilter(open.kind, wanted) ? open.key : undefined,
-              },
-            });
-          }}
+    <div ref={area} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3.5">
+      <ListHeading>
+        <label
+          className={cn(
+            styles.search,
+            "ml-auto flex h-[38px] w-[282px] items-center gap-2 bg-muted px-3 text-sm text-muted-foreground has-focus-visible:ring-2 has-focus-visible:ring-inset has-focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:text-base @max-[641px]/list:w-full",
+          )}
         >
-          <Toggle value="all">{gt({ context: "filter that shows every approval" })`All`}</Toggle>
-          <Toggle value="requests">{gt({ context: "filter of approvals" })`Requests`}</Toggle>
-          <Toggle value="reviews">
-            {gt({ context: "finished work that waits for a check" })`To check`}
-          </Toggle>
-        </ToggleGroup>
-      </div>
+          <SearchIcon aria-hidden className="size-[17px] shrink-0" />
+          <Input
+            type="search"
+            unstyled
+            className="min-w-0 flex-1 self-stretch"
+            aria-label={gt`Search requests and colleagues`}
+            placeholder={gt`Search requests and colleagues`}
+            value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+          />
+        </label>
+      </ListHeading>
+      <Filters
+        className={cn(
+          styles.filters,
+          "flex w-full gap-0.75 bg-foreground/4 p-0.75 text-xs text-muted-foreground",
+        )}
+        aria-label={gt`Show`}
+        value={[filter ?? "all"]}
+        onValueChange={([next]) => {
+          if (next === undefined) return;
+          const wanted = next === "requests" || next === "reviews" ? next : undefined;
+          const open = rows.find(({ key }) => key === selectedKey);
+          void navigate({
+            to: "/approvals",
+            search: {
+              filter: wanted,
+              item: open !== undefined && inFilter(open.kind, wanted) ? open.key : undefined,
+            },
+          });
+        }}
+      >
+        {(
+          [
+            ["all", gt({ context: "filter that shows every approval" })`All`],
+            ["requests", gt({ context: "filter of approvals" })`Requests`],
+            ["reviews", gt({ context: "finished work that waits for a check" })`To check`],
+          ] as const
+        ).map(([value, label]) => (
+          <Filter
+            key={value}
+            value={value}
+            className="min-h-7.5 min-w-0 flex-1 cursor-pointer px-1 wrap-anywhere hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent data-pressed:bg-foreground/8 data-pressed:text-foreground pointer-coarse:min-h-11 forced-colors:data-pressed:outline"
+          >
+            {label}
+          </Filter>
+        ))}
+      </Filters>
       {found.length > 0 ? (
-        <ul className="flex flex-col">
-          {found.map((row, index) => (
-            <Fragment key={row.key}>
-              {index > 0 ? <Separator render={<li aria-hidden />} /> : null}
-              <li className="flex">
+        <div className="flex flex-col gap-2.5">
+          <h3
+            className={cn(styles.groupTitle, "leading-normal font-semibold text-muted-foreground")}
+          >
+            {gt`Waiting on you · ${{ tasks: waiting }}`}
+          </h3>
+          <ul className="flex flex-col gap-2.5">
+            {found.map((row) => (
+              <li key={row.key}>
                 <Row row={row} filter={filter} selected={row.key === selectedKey} />
               </li>
-            </Fragment>
-          ))}
-        </ul>
+            ))}
+          </ul>
+        </div>
       ) : filtered.length > 0 ? (
-        <p role="status" className="px-3 text-sm text-muted-foreground">
+        <p role="status" className="py-4 text-center text-sm text-muted-foreground">
           <T>No match. Try another title or name.</T>
         </p>
       ) : !upToDate || moreRequests || moreReviews ? null : rows.length > 0 ||
         data.issues.hasMore ||
         data.pullRequests.hasMore ? (
-        <p className="px-3 text-sm text-muted-foreground">
+        <p className="py-4 text-center text-sm text-muted-foreground">
           <T>Nothing is waiting in this selection.</T>
         </p>
       ) : (
@@ -261,6 +334,14 @@ function ApprovalList({
           <T>More work to check is waiting on GitHub than this list shows.</T>
         </MoreOnGitHub>
       ) : null}
+    </div>
+  );
+}
+
+function ListContainer({ children }: { children: ReactNode }) {
+  return (
+    <div className={cn(styles.list, "min-h-full")}>
+      <div className="mx-auto flex max-w-[980px] flex-col gap-3.5">{children}</div>
     </div>
   );
 }
@@ -326,10 +407,11 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
   if (data === null || environmentId === null) {
     const signedOut = isApprovalsError(failure) && failure.reason === "signed-out";
     return (
-      <ScrollArea>
-        <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+      <ScrollArea className="@container/list">
+        <ListContainer>
+          <ListHeading />
           {error === null ? (
-            <PullRequestListGhost caption={gt`Asking GitHub what is waiting for you`} />
+            <LoadingCards caption={gt`Asking GitHub what is waiting for you`} />
           ) : (
             <div role="alert" className="flex min-h-0 flex-1 flex-col">
               <PullRequestsUnavailableState
@@ -343,7 +425,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
               />
             </div>
           )}
-        </WorkspacePageContainer>
+        </ListContainer>
       </ScrollArea>
     );
   }
@@ -351,31 +433,24 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
     <>
       {error === null ? null : (
         // Outside the scrolling list, so it shows wherever the person has scrolled to.
-        <WorkspacePageContainer width="expanded" className="shrink-0 py-2">
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-xs"
-          >
+        <div className="mx-auto w-full max-w-[1014px] shrink-0 px-4.25 py-2">
+          <div role="alert" className={notice}>
             <span>
               <T>
                 <Var>{error}</Var> Showing what loaded last.
               </T>
             </span>
-            <Button size="xs" variant="outline" onClick={refresh} disabled={isPending}>
+            <Button size="sm-touch" variant="outline" onClick={refresh} disabled={isPending}>
               <T>Retry</T>
             </Button>
           </div>
-        </WorkspacePageContainer>
+        </div>
       )}
       <div ref={panes} className="flex min-h-0 flex-1">
         <ScrollArea
-          className={cn(
-            "@container/issue-list",
-            selected !== null &&
-              "@max-3xl/approvals:hidden @3xl/approvals:w-96 @3xl/approvals:flex-none",
-          )}
+          className={cn("@container/list", selected !== null && "@max-3xl/approvals:hidden")}
         >
-          <WorkspacePageContainer width="expanded" className="min-h-full gap-4">
+          <ListContainer>
             <ApprovalList
               data={data}
               upToDate={error === null}
@@ -383,18 +458,21 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
               filter={search.filter}
               selectedKey={selectedKey}
             />
-          </WorkspacePageContainer>
+          </ListContainer>
         </ScrollArea>
         {selected === null ? null : (
           <Separator orientation="vertical" className="@max-3xl/approvals:hidden" />
         )}
         {selected === null ? null : (
-          <ScrollArea key={draftKey}>
+          <ScrollArea
+            key={draftKey}
+            className="@3xl/approvals:w-[clamp(360px,40%,452px)] @3xl/approvals:flex-none"
+          >
             <section
               tabIndex={-1}
               data-approval-detail
               aria-label={selected.item.title}
-              className="mx-auto min-h-full max-w-3xl outline-none"
+              className="mx-auto min-h-full max-w-3xl bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <ApprovalDetail
                 row={selected}
