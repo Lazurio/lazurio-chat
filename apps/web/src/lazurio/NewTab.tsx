@@ -169,8 +169,8 @@ function QuickChoice({
       onClick={action.available ? action.onClick : undefined}
       className={cn(
         // oxlint-disable-next-line shadcn/no-arbitrary-values -- the measures of Lazurio's own look
-        "flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-border bg-card text-[12.5px] font-[450] text-foreground",
-        hasProfiles ? "px-7" : "px-1.5",
+        "flex h-11 w-full items-center justify-center gap-2 rounded-xl @max-sm:gap-1.5 border border-border bg-card text-[12.5px] font-[450] text-foreground",
+        hasProfiles ? "px-7 @max-sm:ps-2" : "px-1.5 @max-sm:px-0.5",
         action.available ? "cursor-pointer hover:bg-accent" : "cursor-default opacity-50",
       )}
     >
