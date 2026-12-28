@@ -96,6 +96,8 @@ export const ApprovalReassignInput = Schema.Struct({
   assign: Login,
   /** Left out only when resuming a move whose removal is already done. */
   unassign: Schema.optional(Login),
+  /** Who had the issue on the person's screen. Anybody else who has it by now stops a new move. */
+  seen: Schema.optional(Schema.Array(Login)),
   /** `unassign` had the issue before `assign` came to it, so both have it afterwards. */
   keep: Schema.optional(Schema.Boolean),
   message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(65_536))),
@@ -111,7 +113,7 @@ const ApprovalsFailureReason = Schema.Literals([
   "not-found",
   /** The server now signs in to GitHub as somebody else than the list was read with. */
   "account-changed",
-  /** The issue is closed, or no longer with the person it was to be taken from. */
+  /** The issue is closed, or not with the people it was with when the decision was made. */
   "moved",
   /** The account may not change this issue. */
   "forbidden",

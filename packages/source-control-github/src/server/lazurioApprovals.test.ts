@@ -335,7 +335,15 @@ describe("GitHub approvals", () => {
       expect(result.pullRequests.hasMore).toBe(false);
       expect(result.issues.items.map((item) => [item.number, item.author])).toEqual([[9, null]]);
       expect(result.issues.hasMore).toBe(true);
-      expect(new URL(result.issues.url).searchParams.get("q")).toContain("assignee:@me");
+      for (const [{ url }, whose] of [
+        [result.issues, "assignee:@me"],
+        [result.pullRequests, "review-requested:@me"],
+      ] as const) {
+        const query = new URL(url).searchParams.get("q");
+        expect(query).toContain(whose);
+        // Nothing can be decided in an archived repository.
+        expect(query).toContain("archived:false");
+      }
 
       expect(tokens).toEqual(["Bearer personal"]);
     });
@@ -486,6 +494,14 @@ describe("GitHub approval requests", () => {
     });
   });
 
+  it.effect("does not mind that somebody the person saw has given it up", () => {
+    const { run, github } = issueHarness();
+    return Effect.gen(function* () {
+      yield* run((approvals) => approvals.reassign({ ...handOver, seen: ["Me", "other"] }));
+      expect(github.assignees).toEqual(["colleague"]);
+    });
+  });
+
   it.effect("keeps whoever somebody else assigned in the meantime", () => {
     const { run, github } = issueHarness({
       meanwhile: ({ assignees }, write) => {
@@ -557,6 +573,12 @@ describe("GitHub approval requests", () => {
     ["the account may not assign", { permission: "READ" }, {}, "forbidden"],
     ["somebody else took it", { assignees: ["other"] }, {}, "moved"],
     ["it was closed", { state: "CLOSED" }, {}, "moved"],
+    [
+      "another window gave it to somebody the person did not see",
+      { assignees: ["me", "other"] },
+      { seen: ["me"] },
+      "moved",
+    ],
     ["the server changed its account", { viewer: "somebody" }, {}, "account-changed"],
     ["there is no personal sign-in", { token: "" }, {}, "signed-out"],
     ["it would go to whom it is taken from", {}, { assign: "Me" }, "failed"],

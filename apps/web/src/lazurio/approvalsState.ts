@@ -3,6 +3,7 @@ import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
 } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as Atom from "effect/reactivity/Atom";
 
@@ -10,11 +11,15 @@ import { connectionAtomRuntime } from "~/connection/runtime";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { usePrimaryEnvironmentId } from "~/state/environments";
-import { useEnvironmentQuery } from "~/state/query";
+import { queryUpdatedAt, useEnvironmentQuery } from "~/state/query";
 import {
+  approvalKey,
   approvalRows,
-  isUnsent,
+  EMPTY_DRAFT,
   isWaiting,
+  ownKey,
+  unsentText,
+  type ApprovalDraft,
   type ApprovalRecord,
   type ApprovalRecords,
 } from "./approvals.logic";
@@ -27,10 +32,16 @@ const approvalsQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime
   staleTimeMs: MIN_INTERVAL_MS,
 });
 
+const listedAtAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.map(approvalsQuery({ environmentId, input: {} }), queryUpdatedAt),
+);
+
 export const approvalRequestQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
   label: "environment-data:approvals:request",
   tag: WS_METHODS.approvalsRequest,
   staleTimeMs: 15_000,
+  // Read again with the list, which may say that the open request is back with the person.
+  refreshTrigger: ({ environmentId }) => listedAtAtom(environmentId),
 });
 
 export const approvalColleaguesQuery = createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
@@ -44,6 +55,26 @@ export const reassignApproval = createEnvironmentRpcCommand(connectionAtomRuntim
   tag: WS_METHODS.approvalsReassign,
 });
 
+/** Finished work read once, to compare it right before a decision about it is written. */
+export const readApprovalWork = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:work",
+  tag: WS_METHODS.pullRequestsDetail,
+});
+
+const approvalDraftsAtom = Atom.make<ReadonlyMap<string, ApprovalDraft>>(new Map()).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("lazurio:approval-drafts"),
+);
+
+/** By `ownKey`. They outlive the page, so leaving it loses no text and sends nothing twice. */
+export const useApprovalDrafts = () => useAtomValue(approvalDraftsAtom);
+
+export function changeApprovalDraft(key: string, change: Partial<ApprovalDraft>) {
+  const drafts = appAtomRegistry.get(approvalDraftsAtom);
+  const draft = { ...(drafts.get(key) ?? EMPTY_DRAFT), ...change };
+  appAtomRegistry.set(approvalDraftsAtom, new Map(drafts).set(key, draft));
+}
+
 const approvalRecordsAtom = Atom.make<ApprovalRecords>(new Map()).pipe(
   Atom.keepAlive,
   Atom.withLabel("lazurio:approval-records"),
@@ -51,13 +82,17 @@ const approvalRecordsAtom = Atom.make<ApprovalRecords>(new Map()).pipe(
 
 export const useApprovalRecords = () => useAtomValue(approvalRecordsAtom);
 
-export function recordApproval(key: string, record: Omit<ApprovalRecord, "at" | "left">) {
+export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
   const next = new Map(appAtomRegistry.get(approvalRecordsAtom));
-  next.set(key, { ...record, at: Date.now(), left: false });
+  next.set(ownKey(record.account, approvalKey(record.kind, record.item)), {
+    ...record,
+    at: Date.now(),
+    left: false,
+  });
   appAtomRegistry.set(approvalRecordsAtom, next);
 }
 
-/** Decided rows stay only while the person can see them, or until what they wrote is sent. */
+/** Decided rows stay only while the person can see them, or while they hold text not sent. */
 export function leaveApprovals() {
   const records = appAtomRegistry.get(approvalRecordsAtom);
   if (records.size === 0) return;
@@ -66,15 +101,15 @@ export function leaveApprovals() {
     new Map(
       [...records].map(([key, record]) => [
         key,
-        isUnsent(record.outcome) ? record : { ...record, left: true },
+        unsentText(record.outcome) === null ? { ...record, left: true } : record,
       ]),
     ),
   );
 }
 
 /**
- * The one reading of the list, shared by the page and the count at its entry. It repeats at most
- * once a minute, and not at all while nobody uses the window.
+ * The one reading of the list, shared by the page and the count at its entry. It repeats every few
+ * minutes and when the person returns to the window, and not at all while nobody uses it.
  */
 export function useApprovals() {
   const environmentId = usePrimaryEnvironmentId();

@@ -33,25 +33,32 @@ import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { ApprovalDetail } from "./ApprovalDetail";
-import { EMPTY_DRAFT, type ApprovalDraft } from "./ApprovalForm";
 import {
   approvalRows,
+  EMPTY_DRAFT,
   inFilter,
-  isUnsent,
   isWaiting,
   matchesApproval,
+  ownKey,
   personName,
+  unsentText,
   type ApprovalFilter,
   type ApprovalOutcome,
   type ApprovalRow,
 } from "./approvals.logic";
-import { leaveApprovals, useApprovalRecords, useApprovals } from "./approvalsState";
+import {
+  changeApprovalDraft,
+  leaveApprovals,
+  useApprovalDrafts,
+  useApprovalRecords,
+  useApprovals,
+} from "./approvalsState";
 import { useApprovalTime } from "./approvalTime";
 import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecisions";
 
 function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
   const gt = useGT();
-  if (isUnsent(outcome))
+  if (unsentText(outcome) !== null)
     return (
       <Badge variant="warning" size="sm">
         <T>Message not added</T>
@@ -285,7 +292,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
   const navigate = useNavigate();
   const search = useSearch({ from: "/_chat/approvals" });
   const records = useApprovalRecords();
-  const [drafts, setDrafts] = useState<Readonly<Record<string, ApprovalDraft>>>({});
+  const drafts = useApprovalDrafts();
   const [remembered, setRemembered] = useState<(ApprovalRow & { account: string }) | null>(null);
   const panes = useRef<HTMLDivElement>(null);
   const { data, failure, isPending, refresh } = query;
@@ -308,7 +315,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
       ? remembered
       : null);
   const selectedKey = selected?.key;
-  const draftKey = `${accountId}/${selectedKey}`;
+  const draftKey = ownKey(accountId, selectedKey ?? "");
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- decided rows go once the person leaves the page
   useEffect(() => leaveApprovals, []);
@@ -405,13 +412,8 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
                 row={selected}
                 account={data.account}
                 environmentId={environmentId}
-                draft={drafts[draftKey] ?? EMPTY_DRAFT}
-                onDraft={(change) =>
-                  setDrafts((current) => ({
-                    ...current,
-                    [draftKey]: { ...(current[draftKey] ?? EMPTY_DRAFT), ...change },
-                  }))
-                }
+                draft={drafts.get(draftKey) ?? EMPTY_DRAFT}
+                onDraft={(change) => changeApprovalDraft(draftKey, change)}
                 onBack={() =>
                   void navigate({
                     to: "/approvals",

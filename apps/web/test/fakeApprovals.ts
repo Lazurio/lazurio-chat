@@ -112,8 +112,14 @@ export function fakeApprovals() {
     answersAfterMs: 0,
     /** Refuses the next write with this start, with GitHub's words. */
     refuse: null as { readonly write: string; readonly says: string } | null,
+    /** Loses the answer to the next write with this start, before it is written or after. */
+    lose: null as { readonly write: string; readonly when: "before" | "after" } | null,
   };
-  const write = (name: string, reference: PullRequestRef) => {
+  const write = (
+    name: string,
+    reference: PullRequestRef,
+    then: () => void = () => undefined,
+  ): Effect.Effect<void, PullRequestOperationError> => {
     if (
       reference.expectedAccountId !== github.list.account.id ||
       reference.repository !== "acme/web" ||
@@ -130,7 +136,12 @@ export function fakeApprovals() {
       github.refuse = null;
       return Effect.fail(new PullRequestOperationError({ operation: "write", detail: says }));
     }
+    const lost = github.lose !== null && name.startsWith(github.lose.write) ? github.lose : null;
+    if (lost !== null) github.lose = null;
+    if (lost?.when === "before") return Effect.interrupt;
     github.writes.push(name);
+    then();
+    if (lost !== null) return Effect.interrupt;
     return github.answersAfterMs === 0 ? Effect.void : Effect.sleep(github.answersAfterMs);
   };
   // Like the server, answers a detail from its last read until it is told to forget it.
@@ -160,7 +171,11 @@ export function fakeApprovals() {
       updatedAt: item.createdAt,
       mergedAt: null,
       closedAt: null,
-      reviewers: [],
+      // GitHub names only those it still asks. The detail has people without their names.
+      reviewers: [
+        ...github.asked.map((login) => ({ login, name: null, avatarUrl: null })),
+        ...(github.teamAsked ? [person("acme/checks", "Checks")] : []),
+      ],
       labels: [],
       mergeCapabilities: { merge: true, squash: true, rebase: true },
       capabilities: {
@@ -179,6 +194,10 @@ export function fakeApprovals() {
       },
       ...github.detail,
     } as PullRequestDetail;
+  };
+  const ask = (login: string, requested: boolean) => {
+    const others = github.asked.filter((asked) => asked !== login);
+    github.asked = requested ? [...others, login] : others;
   };
   const stack = new DisposableStack();
   const answer = (method: string, handler: Parameters<typeof answerRpc>[1]) =>
@@ -211,11 +230,11 @@ export function fakeApprovals() {
   );
   answer(WS_METHODS.approvalsReassign, (input: ApprovalReassignInput) =>
     Effect.suspend(() => {
-      const { account, assign, keep, message, number, repository, resume, unassign } = input;
+      const { account, assign, keep, message, number, repository, resume, seen, unassign } = input;
       if (
         account !== github.list.account.login ||
         repository !== "acme/web" ||
-        !github.list.issues.items.some((item) => item.number === number) ||
+        ![...github.list.issues.items, ...issues].some((item) => item.number === number) ||
         (unassign === undefined ? resume !== true : assign !== account && unassign !== account)
       ) {
         return Effect.die(
@@ -224,18 +243,29 @@ export function fakeApprovals() {
           ),
         );
       }
+      const lost = github.lose;
+      github.lose = null;
+      if (lost?.when === "before") return Effect.interrupt;
       const holds = (login: string) =>
         github.request.assignees.some((assignee) => assignee.login === login);
-      // As on the server: an unfinished move needs who it went to, a new one who it goes from.
-      if (!holds(resume === true || unassign === undefined ? assign : unassign))
+      // As on the server: an unfinished move needs who it went to, a new one who it goes from, and
+      // nobody the person did not see.
+      if (
+        !github.request.open ||
+        !holds(resume === true || unassign === undefined ? assign : unassign) ||
+        (seen !== undefined && github.request.assignees.some(({ login }) => !seen.includes(login)))
+      )
         return Effect.fail(new ApprovalsError({ reason: "moved" }));
       const added = resume !== true && !holds(assign);
+      const said = `message: ${message}`;
       const steps = [
         ...(added ? [`assign: ${assign}`] : []),
         ...(unassign === undefined || keep === true || !holds(unassign)
           ? []
           : [`unassign: ${unassign}`]),
-        ...(message === undefined ? [] : [`message: ${message}`]),
+        ...(message === undefined || (resume === true && github.writes.includes(said))
+          ? []
+          : [said]),
       ];
       const refused = github.refuse;
       for (const step of steps) {
@@ -264,7 +294,9 @@ export function fakeApprovals() {
           };
         }
       }
-      return Effect.succeed<ApprovalReassignResult>({ added, failed: null });
+      return lost !== null
+        ? Effect.interrupt
+        : Effect.succeed<ApprovalReassignResult>({ added, failed: null });
     }),
   );
   answer(WS_METHODS.pullRequestsDetail, ({ number }: PullRequestRef) =>
@@ -317,23 +349,30 @@ export function fakeApprovals() {
   answer(
     WS_METHODS.pullRequestsSubmitReview,
     (input: PullRequestRef & { verdict: string; body: string; expectedHeadSha?: string }) =>
-      Effect.suspend(() =>
-        input.expectedHeadSha === detail(42).headSha
-          ? write(`${input.verdict}: ${input.expectedHeadSha} ${input.body}`.trim(), input)
-          : Effect.fail(
-              new PullRequestOperationError({
-                operation: "submitReview",
-                detail: "The pull request has new commits.",
-              }),
-            ),
-      ),
+      Effect.suspend(() => {
+        if (input.expectedHeadSha !== detail(42).headSha) {
+          return Effect.fail(
+            new PullRequestOperationError({
+              operation: "submitReview",
+              detail: "The pull request has new commits.",
+            }),
+          );
+        }
+        // GitHub no longer asks whoever has answered.
+        return write(`${input.verdict}: ${input.expectedHeadSha} ${input.body}`.trim(), input, () =>
+          ask("me", false),
+        );
+      }),
   );
   answer(
     WS_METHODS.pullRequestsRequestReviewers,
     (input: PullRequestRef & { reviewers: ReadonlyArray<{ id: string }>; requested: boolean }) =>
-      Effect.suspend(() =>
-        write(`${input.requested ? "ask" : "unask"}: ${input.reviewers[0]!.id}`, input),
-      ),
+      Effect.suspend(() => {
+        const login = input.reviewers[0]!.id;
+        return write(`${input.requested ? "ask" : "unask"}: ${login}`, input, () =>
+          ask(login, input.requested),
+        );
+      }),
   );
   answer(WS_METHODS.pullRequestsComment, (input: PullRequestRef & { body: string }) =>
     Effect.suspend(() => write(`message: ${input.body}`, input)),

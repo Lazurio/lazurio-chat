@@ -24,41 +24,16 @@ import { Textarea } from "~/components/ui/textarea";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useDebouncedValue } from "~/state/queries";
 import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
-import { personName, type ApprovalEffect, type ApprovalRow } from "./approvals.logic";
+import {
+  personName,
+  sameLogin,
+  type ApprovalDraft,
+  type ApprovalEffect,
+  type ApprovalFormKind,
+  type ApprovalRow,
+} from "./approvals.logic";
 import { approvalColleaguesQuery } from "./approvalsState";
 import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecisions";
-
-export type ApprovalFormKind = "approve" | "changes" | "hand" | "author";
-
-/** The colleague chosen in the form, with what taking it back will have to know. */
-export interface ApprovalRecipient {
-  readonly person: PullRequestActor;
-  readonly own: boolean;
-  readonly alreadyAsked: boolean;
-  readonly teamAsked: boolean;
-}
-
-/** What the person has started on one item. The page keeps it while they look at another. */
-export interface ApprovalDraft {
-  readonly form: ApprovalFormKind | null;
-  /** The version on screen when the form was opened, which the decision is about. */
-  readonly headSha: string | null;
-  readonly note: string;
-  readonly to: ApprovalRecipient | null;
-  readonly sending: boolean;
-  /** Why the last attempt changed nothing. */
-  readonly problem: string | null;
-}
-export const EMPTY_DRAFT: ApprovalDraft = {
-  form: null,
-  headSha: null,
-  note: "",
-  to: null,
-  sending: false,
-  problem: null,
-};
-
-const sameLogin = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
 type People = Pick<
   EnvironmentQueryView<PullRequestReviewerCandidateList>,
@@ -116,8 +91,8 @@ function PeoplePicker({
   account: ApprovalAccount;
   environmentId: EnvironmentId;
   reference: PullRequestRef | null;
-  value: ApprovalRecipient | null;
-  onChange: (to: ApprovalRecipient) => void;
+  value: PullRequestActor | null;
+  onChange: (to: PullRequestActor) => void;
   disabled: boolean;
 }) {
   const gt = useGT();
@@ -138,7 +113,6 @@ function PeoplePicker({
       !sameLogin(login, account.login) &&
       !sameLogin(login, row.item.author?.login ?? ""),
   );
-  const asked = loaded.data?.candidates.filter((candidate) => candidate.isRequested) ?? [];
   const pending = (loaded.isPending && loaded.data === null) || view.searchPending;
   const failed = loaded.data === null ? loaded : view.searchError === null ? null : found;
   const error =
@@ -170,7 +144,7 @@ function PeoplePicker({
       >
         {people.map((person) => {
           const { login, name, avatarUrl } = person;
-          const selected = value !== null && sameLogin(login, value.person.login);
+          const selected = value !== null && sameLogin(login, value.login);
           return (
             <Button
               key={person.id}
@@ -178,19 +152,7 @@ function PeoplePicker({
               aria-pressed={selected}
               disabled={disabled}
               className="h-auto min-h-10 w-full shrink-0 justify-start pointer-coarse:min-h-11"
-              onClick={() =>
-                onChange({
-                  person: { login, name, avatarUrl },
-                  own:
-                    reference === null ||
-                    asked.some(
-                      (candidate) =>
-                        candidate.kind === "user" && sameLogin(candidate.login, account.login),
-                    ),
-                  alreadyAsked: person.isRequested,
-                  teamAsked: asked.some((candidate) => candidate.kind === "team"),
-                })
-              }
+              onClick={() => onChange({ login, name, avatarUrl })}
             >
               <PullRequestActorAvatar actor={person} className="size-6" />
               <span className="min-w-0 flex-1 truncate text-left">
@@ -356,7 +318,7 @@ export function ApprovalForm({
       {/* The list above scrolls and searches on. This is who gets the item. */}
       {kind !== "hand" || to === null ? null : (
         <p id={recipientId} className="text-sm wrap-anywhere">
-          {gt`${{ name: personName(to.person) }} will take it over.`}
+          {gt`${{ name: personName(to) }} will take it over.`}
         </p>
       )}
       <div className="flex gap-2">

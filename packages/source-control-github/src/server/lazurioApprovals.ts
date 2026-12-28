@@ -26,13 +26,14 @@ import { LazurioApprovalsGraphQLGroup, type Approvals } from "./lazurioApprovals
 const HOST = "github.com";
 
 /**
- * `review-requested:@me` covers the account and every team it is on. The search says nothing about
- * the approval: `review:required` leaves out repositories that demand no review, and
- * `-review:approved` hides a pull request whose approval did not come from the required reviewer.
- * `isApproved` reads that from each pull request instead.
+ * `review-requested:@me` covers the account and every team it is on. An archived repository takes
+ * no decision any more. The search says nothing about the approval: `review:required` leaves out
+ * repositories that demand no review, and `-review:approved` hides a pull request whose approval
+ * did not come from the required reviewer. `isApproved` reads that from each pull request instead.
  */
-const PULL_REQUESTS = "is:open is:pr draft:false review-requested:@me sort:created-desc";
-const ISSUES = "is:open is:issue assignee:@me sort:created-desc";
+const PULL_REQUESTS =
+  "is:open is:pr draft:false archived:false review-requested:@me sort:created-desc";
+const ISSUES = "is:open is:issue archived:false assignee:@me sort:created-desc";
 
 type PullRequestNode = Extract<
   NonNullable<NonNullable<Approvals.Result["pullRequests"]["nodes"]>[number]>,
@@ -299,7 +300,7 @@ export const makeApprovals = Effect.gen(function* () {
   const reassign = Effect.fn("GitHubDriver.approvals.reassign")(function* (
     input: ApprovalReassignInput,
   ) {
-    const { assign, unassign, message } = input;
+    const { assign, unassign, message, seen } = input;
     const resume = input.resume === true;
     const isAccount = (login: string) => sameLogin(login, input.account);
     if (
@@ -317,8 +318,12 @@ export const makeApprovals = Effect.gen(function* () {
       issue.assignees.some((assignee) => sameLogin(assignee.login, login));
     const given = holds(assign);
     const taken = unassign === undefined || !holds(unassign);
+    // Another window may have given the issue to somebody else and not finished it.
+    const unseen =
+      seen !== undefined &&
+      issue.assignees.some(({ login }) => !seen.some((known) => sameLogin(known, login)));
     // An unfinished move is recognised by its first step; a new one by whom it takes the issue from.
-    if (issue.state.category !== "open" || (resume ? !given : taken)) {
+    if (issue.state.category !== "open" || (resume ? !given : taken || unseen)) {
       return yield* new ApprovalsError({ reason: "moved" });
     }
     const added = !given;

@@ -35,7 +35,7 @@ export function formatEnvironmentQueryError(
   );
 }
 
-function queryUpdatedAt(result: AsyncResult.AsyncResult<unknown, unknown>): number {
+export function queryUpdatedAt(result: AsyncResult.AsyncResult<unknown, unknown>): number {
   return result._tag === "Success"
     ? result.timestamp
     : result._tag === "Failure"

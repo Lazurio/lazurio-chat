@@ -9,7 +9,13 @@ import type {
 } from "@t3tools/contracts/pullRequest";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { PullRequestCommentBody } from "~/components/pullRequest/PullRequestCommentBody";
@@ -34,12 +40,15 @@ import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
-import { ApprovalForm, type ApprovalDraft, type ApprovalFormKind } from "./ApprovalForm";
+import { ApprovalForm } from "./ApprovalForm";
 import {
+  approvalEffect,
+  includesLogin,
   isUndecided,
-  isUnsent,
   personName,
-  type ApprovalEffect,
+  sameLogin,
+  type ApprovalDraft,
+  type ApprovalFormKind,
   type ApprovalRow,
 } from "./approvals.logic";
 import { approvalRequestQuery, recordApproval } from "./approvalsState";
@@ -180,6 +189,18 @@ function ReadFailure({
   );
 }
 
+/** What the person wrote, where it can only be read and copied. */
+function Written({ text }: { text: string | null }) {
+  return text === null || text.trim() === "" ? null : (
+    <blockquote
+      dir={textDirection(text)}
+      className="border-l-2 border-border pl-3 text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere"
+    >
+      {text}
+    </blockquote>
+  );
+}
+
 /** What was decided, what of it did not reach GitHub, and the way back where there is one. */
 function Outcome({
   row,
@@ -217,7 +238,7 @@ function Outcome({
       case "passed": {
         const name = personName(outcome.to);
         return [
-          gt`${{ name }} has it now`,
+          failed?.step === "answer" ? gt`${{ name }} may have it now` : gt`${{ name }} has it now`,
           failed?.step === "unassign"
             ? gt`${{ name }} already has it, but it could not be taken off you.`
             : failed?.step === "message"
@@ -244,7 +265,11 @@ function Outcome({
       className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 outline-none"
     >
       <div className="flex items-start gap-3">
-        <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+        {failed === null ? (
+          <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+        ) : (
+          <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+        )}
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="text-sm font-medium wrap-anywhere">{title}</p>
           {text === null ? null : <p className="text-sm text-muted-foreground">{text}</p>}
@@ -253,14 +278,7 @@ function Outcome({
           )}
         </div>
       </div>
-      {note === null || note === "" ? null : (
-        <blockquote
-          dir={textDirection(note)}
-          className="border-l-2 border-border pl-3 text-sm whitespace-pre-wrap text-muted-foreground wrap-anywhere"
-        >
-          {note}
-        </blockquote>
-      )}
+      <Written text={note} />
       {draft.problem === null ? null : (
         <p role="alert" className="text-sm text-destructive-foreground wrap-anywhere">
           {draft.problem}
@@ -273,7 +291,7 @@ function Outcome({
               {failed.step === "message" ? gt`Add the message again` : gt`Try the rest again`}
             </Button>
           )}
-          {isUnsent(outcome) ? (
+          {failed?.step === "message" ? (
             <Button size="sm" variant="outline" onClick={onDiscard} disabled={draft.sending}>
               <T>Discard the message</T>
             </Button>
@@ -299,10 +317,10 @@ function DetailBody({
   body,
   cwd,
   reference,
+  work = null,
+  holders,
   allowed,
   blocked,
-  effect = "merge",
-  headSha = null,
   onWritten,
   children,
 }: DetailProps & {
@@ -310,21 +328,27 @@ function DetailBody({
   body: string | null;
   cwd: string;
   reference: PullRequestRef | null;
+  /** The version of finished work on screen, or null for a request. */
+  work?: PullRequestDetail | null;
+  /** Everyone GitHub has the item with. */
+  holders: ReadonlyArray<PullRequestActor>;
   allowed: ReadonlyArray<ApprovalFormKind>;
   /** Shown in place of the decision when none can be made. */
   blocked: ReactNode;
-  effect?: ApprovalEffect;
-  headSha?: string | null;
   onWritten: () => void;
   children?: ReactNode;
 }) {
   const gt = useGT();
   const time = useApprovalTime();
-  const decisions = useApprovalDecisions({ environmentId, account, reference });
+  const decisions = useApprovalDecisions({ environmentId, account, reference, work });
   const { item, kind, outcome } = row;
   const region = useRef<HTMLDivElement>(null);
   const open = isUndecided(outcome);
   const form = open && draft.form !== null && allowed.includes(draft.form) ? draft.form : null;
+  const others =
+    open && allowed.length > 0
+      ? holders.filter(({ login }) => !sameLogin(login, account.login))
+      : [];
 
   // Only the reason is left of a hand-over that cannot be finished any more. A newer version of
   // the work says so itself below, and leaves `blocked` empty.
@@ -343,14 +367,9 @@ function DetailBody({
     }
   }, [step]);
 
-  const write = async (send: () => Promise<string | null>) => {
+  const write = async (send: () => Promise<Partial<ApprovalDraft>>) => {
     onDraft({ sending: true, problem: null });
-    const problem = await send();
-    onDraft(
-      problem === null
-        ? { sending: false, form: null, note: "", to: null }
-        : { sending: false, problem },
-    );
+    onDraft({ sending: false, ...(await send()) });
     onWritten();
   };
   const markdown = {
@@ -366,37 +385,23 @@ function DetailBody({
     const note = draft.note.trim();
     switch (form) {
       case "approve":
-        if (headSha !== null) void write(() => decisions.approve(row, headSha, effect));
+        void write(() => decisions.approve(row));
         return;
       case "changes":
-        if (headSha !== null) void write(() => decisions.requestChanges(row, headSha, note));
+        void write(() => decisions.requestChanges(row, note));
         return;
-      case "author": {
-        const { author } = item;
-        if (author === null) return;
-        void write(() =>
-          decisions.passOn(row, {
-            to: author,
-            message: note,
-            own: true,
-            alreadyAsked: false,
-            teamAsked: false,
-          }),
-        );
-        return;
-      }
+      case "author":
       case "hand": {
-        const { to } = draft;
+        const to = form === "author" ? item.author : draft.to;
         if (to === null) return;
-        void write(() =>
-          decisions.passOn(row, { ...to, to: to.person, message: note === "" ? null : note }),
-        );
+        void write(() => decisions.passOn(row, to, note === "" ? null : note, holders));
         return;
       }
       case null:
     }
   };
-  const start = (next: ApprovalFormKind) => () => onDraft({ form: next, headSha, problem: null });
+  const start = (next: ApprovalFormKind) => () =>
+    onDraft({ form: next, headSha: work?.headSha ?? null, problem: null });
   const primary = allowed.includes("approve");
   return (
     <PullRequestMarkdownContext value={markdown}>
@@ -410,6 +415,11 @@ function DetailBody({
               {" · "}
               {time(item.createdAt)}
             </span>
+            {others.length === 0 ? null : (
+              <span className="text-xs text-muted-foreground wrap-anywhere">
+                {gt`Also with ${{ names: others.map(personName).join(", ") }}`}
+              </span>
+            )}
           </div>
         </div>
         <h2 className="text-lg font-semibold wrap-anywhere" dir={textDirection(item.title)}>
@@ -425,7 +435,7 @@ function DetailBody({
                 void write(() => decisions.finish(row, outcome));
             }}
             onDiscard={() => {
-              if (outcome?.kind === "passed") decisions.discardMessage(row, outcome);
+              if (outcome?.kind === "passed") onDraft(decisions.discardMessage(row, outcome));
             }}
             onTakeBack={() => {
               if (outcome?.kind === "passed") void write(() => decisions.takeBack(row, outcome));
@@ -450,15 +460,16 @@ function DetailBody({
             account={account}
             environmentId={environmentId}
             reference={reference}
-            effect={effect}
+            effect={work === null ? "merge" : approvalEffect(work)}
             draft={draft}
             onDraft={onDraft}
             onSubmit={submit}
           />
         ) : allowed.length === 0 ? (
           blocked === null ? null : (
-            <div className="border-t border-border pt-4 text-sm text-muted-foreground">
-              {blocked}
+            <div className="flex flex-col gap-3 border-t border-border pt-4 text-sm text-muted-foreground">
+              <p>{blocked}</p>
+              <Written text={draft.note} />
             </div>
           )
         ) : (
@@ -554,8 +565,7 @@ function RequestDetail(props: DetailProps) {
   const mine =
     data === null ||
     outcome !== null ||
-    (data.open &&
-      data.assignees.some(({ login }) => login.toLowerCase() === account.login.toLowerCase()));
+    (data.open && includesLogin(data.assignees, account.login));
   const allowed: ApprovalFormKind[] = [];
   if (data !== null && mine && canWrite) {
     if (data.canReassign) allowed.push("hand");
@@ -567,6 +577,7 @@ function RequestDetail(props: DetailProps) {
       body={data?.body ?? null}
       cwd={cwd}
       reference={null}
+      holders={data?.assignees ?? []}
       allowed={allowed}
       blocked={
         !mine ? (
@@ -676,16 +687,15 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
       )?.checks ?? []);
   const checksState = pullRequestChecksState(checks);
   const checksLook = checksState === null ? null : pullRequestChecksStatePresentation(checksState);
-  const otherAccount =
-    shown?.viewer !== undefined && shown.viewer.toLowerCase() !== account.login.toLowerCase();
+  const otherAccount = shown?.viewer !== undefined && !sameLogin(shown.viewer, account.login);
   const permissions = shown?.viewerPermissions;
-  const headSha = shown?.headSha ?? null;
+  const isReady = shown?.state === "open" && !shown.isDraft;
   const allowed: ApprovalFormKind[] = [];
-  if (permissions && shown?.state === "open" && !newer && canWrite && !otherAccount) {
-    if (headSha !== null && permissions.verdicts.includes("approve")) allowed.push("approve");
+  if (permissions && isReady && !newer && canWrite && !otherAccount) {
+    const hasVersion = shown.headSha !== undefined;
+    if (hasVersion && permissions.verdicts.includes("approve")) allowed.push("approve");
     if (permissions.requestReviewers) allowed.push("hand");
-    if (headSha !== null && permissions.verdicts.includes("request-changes"))
-      allowed.push("changes");
+    if (hasVersion && permissions.verdicts.includes("request-changes")) allowed.push("changes");
   }
   const comments = activityQuery.data?.comments.filter(({ body }) => body.trim() !== "");
   return (
@@ -693,6 +703,8 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
       {...props}
       body={shown?.body ?? null}
       cwd={shown?.workspaceRoot ?? ""}
+      work={shown}
+      holders={shown?.reviewers ?? []}
       allowed={allowed}
       blocked={
         newer ? null : otherAccount ? (
@@ -702,20 +714,14 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
           </T>
         ) : shown?.state !== "open" ? (
           <T>This work is already closed or merged.</T>
+        ) : shown.isDraft ? (
+          <T>The author has taken this work back to finish it.</T>
         ) : canWrite ? (
           <T>Your GitHub account may not decide about this work.</T>
         ) : (
           <T>This sign-in may read approvals but not decide them.</T>
         )
       }
-      effect={
-        permissions?.approvalAdvisory === true
-          ? "advisory"
-          : shown?.autoMergeEnabled === true
-            ? "auto-merge"
-            : "merge"
-      }
-      headSha={headSha}
       onWritten={() => void readAgain()}
     >
       {query.error === null ? null : <ReadFailure query={query} url={item.url} />}
@@ -817,12 +823,7 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
                       ...(draft.form === "approve" ? { form: null } : {}),
                     });
                     if (decided !== null)
-                      recordApproval(row.key, {
-                        account: account.id,
-                        kind: row.kind,
-                        item,
-                        outcome: null,
-                      });
+                      recordApproval({ account: account.id, kind: row.kind, item, outcome: null });
                     setAskedAt(Date.now());
                     void readAgain();
                   }}
