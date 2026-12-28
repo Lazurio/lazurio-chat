@@ -82,6 +82,10 @@ export function ShellElement(props: {
   readonly at?: string | undefined;
   /** Chat takes a message that the screen prepares. */
   readonly compose?: boolean;
+  /** Chat shows itself as on a phone. The screen cannot tell it from the width of its frame. */
+  readonly phone?: boolean;
+  /** The screen is one part of a page: without margins, and as tall as what it shows. */
+  readonly fit?: boolean;
   readonly "onlazurio-navigate"?: (event: ShellNavigateEvent) => void;
   readonly "onlazurio-screen"?: (event: ShellScreenEvent) => void;
   readonly className?: string;

@@ -148,6 +148,18 @@ describe("the list", () => {
     await see("No match. Try another title or name.");
   });
 
+  it("says its name over the list and leads back to Chat from its header", async () => {
+    await using _github = await start();
+    await using screen = await openApp("/approvals");
+    await expect
+      .element(page.getByRole("heading", { level: 1, name: "Approvals", exact: true }))
+      .toBeVisible();
+    expect(page.getByRole("heading", { level: 1 }).elements()).toHaveLength(1);
+    await click("Back to Chat");
+    await vi.waitFor(() => expect(screen.router.state.location.pathname).not.toBe("/approvals"));
+    await expect.element(row(/Doprava v nabídce/)).not.toBeInTheDocument();
+  });
+
   it("keeps the open item and the filter in the address, so Back and a reload find them", async () => {
     await using _github = await start();
     await using screen = await openApp("/approvals?filter=requests");

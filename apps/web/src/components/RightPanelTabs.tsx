@@ -1467,7 +1467,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     >
       <div
         className={cn(
-          "flex shrink-0 items-center gap-0.75 border-b border-border pl-2",
+          "flex shrink-0 items-center gap-0.75 border-b border-border bg-sidebar pl-2",
           // Beside the chat the strip shares the header's row, and the window's controls lie over it.
           props.mode === "sheet"
             ? "h-11"

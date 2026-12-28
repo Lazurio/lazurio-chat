@@ -288,6 +288,16 @@ it("shows the Environment's theme inside Appearance and keeps its own address", 
   await expect.element(shown("theme")).toBeVisible();
   // T3's own themes are not offered beside it.
   await expect.element(dialog.getByText("Grove")).not.toBeInTheDocument();
+  // It is one of the page's parts, as tall as what it shows, and T3's next part comes after it.
+  const part = screenElement() as HTMLElement;
+  expect(part.hasAttribute("fit")).toBe(true);
+  const next = () => dialog.getByRole("heading", { name: "Typography" }).element();
+  const gap = () => next().getBoundingClientRect().top - part.getBoundingClientRect().bottom;
+  part.style.height = "300px";
+  const usual = gap();
+  part.style.height = "500px";
+  expect(gap()).toBeCloseTo(usual, 0);
+  part.style.height = "";
   await searchField.fill("environment theme");
   await dialog.getByRole("option", { name: /^Environment theme/ }).click();
   await vi.waitFor(() => expect(document.activeElement?.id).toBe("environment-theme"));
@@ -295,6 +305,7 @@ it("shows the Environment's theme inside Appearance and keeps its own address", 
 
   await act(() => app.router.navigate({ href: "/settings/lazurio/theme" } as never));
   await expect.element(shown("theme")).toBeVisible();
+  expect(screenElement()!.hasAttribute("fit")).toBe(false);
   await searchField.fill("");
   await expect.element(section("Appearance")).toHaveAttribute("aria-current", "page");
   await expect.element(section("Environment theme")).not.toBeInTheDocument();
