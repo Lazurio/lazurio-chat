@@ -178,6 +178,7 @@ vi.mock("./DiffFilePathCopyButton", () => ({ DiffFilePathCopyButton: () => null 
 import DiffPanel from "./DiffPanel";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
+import { PREVIEW_PANEL_DEFAULT_WIDTH } from "~/hooks/usePreviewPanelInlineSize";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 const cwd = "/project-worktree";
@@ -849,6 +850,69 @@ it("defers listRefs queries until the base-ref picker is opened", async () => {
   expect(localRefReads).toBeGreaterThan(0);
   expect(remoteRefReads).toBeGreaterThan(0);
 });
+
+// A project in Lazurio usually covers several repositories, and its panel opens narrower than T3's.
+it.each([null, "api", "customer-portal-frontend"])(
+  "keeps the comparison target readable at the panel's default width with repository %s",
+  async (repository) => {
+    using context = setup(null);
+    const metadata = preview();
+    // A test file adds a toggle, and totals this large take the most room.
+    const files = [
+      { path: "src/notes.ts", previousPath: null, additions: 1284, deletions: 640 },
+      { path: "src/notes.test.ts", previousPath: null, additions: 12, deletions: 4 },
+    ];
+    state.previews.set(
+      "main",
+      Atom.make(
+        AsyncResult.success({ ...metadata, sources: [{ ...metadata.sources[0]!, files }] }),
+      ),
+    );
+    if (repository !== null) {
+      const repositoryPath = `${cwd}/${repository}`;
+      state.project = { ...state.project, trackedFolders: [{}] };
+      state.taskFolder = Atom.make(
+        AsyncResult.success({
+          taskFolder: {
+            root: cwd,
+            repositories: [{ repositoryPath, name: repository, worktreePath: repositoryPath }],
+          },
+        }),
+      );
+      useDiffPanelStore.getState().selectGitRepository(context.threadRef, repositoryPath);
+    }
+    useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
+    await using screen = await render(
+      <RegistryContext.Provider value={context.registry}>
+        <div style={{ width: PREVIEW_PANEL_DEFAULT_WIDTH, height: 600 }}>
+          <DiffPanel
+            mode="embedded"
+            threadRef={context.threadRef}
+            composerDraftTarget={context.threadRef}
+            workspaceMutationId={null}
+            visible
+          />
+        </div>
+      </RegistryContext.Provider>,
+    );
+    await expect.element(screen.getByRole("button", { name: "Hide test files" })).toBeVisible();
+    if (repository !== null) {
+      await expect
+        .element(screen.getByRole("button", { name: `Repository: ${repository}` }))
+        .toBeVisible();
+    }
+
+    const target = screen.getByRole("combobox", { name: /Change comparison target/ }).element();
+    const name = target.querySelector("span")!;
+    expect(name.textContent).toBe("main");
+    expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
+    // Nothing around it cuts it off or covers it.
+    const { left, right, top, height } = target.getBoundingClientRect();
+    for (const x of [left + 2, right - 2]) {
+      expect(target.contains(document.elementFromPoint(x, top + height / 2))).toBe(true);
+    }
+  },
+);
 
 it("preserves unsaved annotation drafts across hide and reopen without reading while hidden", async () => {
   using context = setup("origin/orphan");
