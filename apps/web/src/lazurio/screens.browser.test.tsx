@@ -90,6 +90,7 @@ it("opens Files from the sidebar and keeps each folder in the address and the hi
   await expect.element(link("Files")).toHaveAttribute("aria-current", "page");
   await expect.element(link("Apps")).not.toHaveAttribute("aria-current");
   const element = screenElement();
+  expect(element!.hasAttribute("phone")).toBe(false);
 
   for (let round = 0; round < 10; round++) {
     await button(`Open ${NAMED}`).click();
@@ -215,6 +216,8 @@ it("opens from More on a phone, returns there and goes home to the thread", asyn
   await expect.element(more).toHaveAttribute("aria-current", "page");
   await expect.element(button("Toggle main sidebar")).toBeVisible();
   await expect.element(button("Back to Chat")).not.toBeInTheDocument();
+  // The screen cannot tell a phone from a narrow frame, so Chat says it.
+  expect(screenElement()!.hasAttribute("phone")).toBe(true);
   expect(screenElement()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
     bottom.element().getBoundingClientRect().top,
   );

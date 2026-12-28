@@ -7,7 +7,7 @@ import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "~/componen
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
-import type { OpenPanelScreen } from "./panelScreens";
+import { PANEL_GROUND, type OpenPanelScreen } from "./panelScreens";
 import { ScreenView } from "./ScreenView";
 
 /** One thing that the panel can open, as T3's panel lists it. */
@@ -93,7 +93,10 @@ export function NewTab({
       onKeyDown={moveWithArrows}
       role="group"
       aria-label={gt`New tab`}
-      className="scrollbar-gutter-both @container flex min-h-0 flex-1 flex-col overflow-y-auto outline-none"
+      className={cn(
+        PANEL_GROUND,
+        "scrollbar-gutter-both @container flex min-h-0 flex-1 flex-col overflow-y-auto outline-none",
+      )}
     >
       <div className="mx-auto w-full max-w-257 shrink-0 px-4 pt-5.5 @2xl:px-6">
         <div className="grid grid-cols-2 gap-2">

@@ -3,8 +3,9 @@ import { FolderIcon, LayoutGridIcon } from "lucide-react";
 import { use } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
+import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
-import type { OpenPanelScreen } from "./panelScreens";
+import { PANEL_GROUND, type OpenPanelScreen } from "./panelScreens";
 import { isScreen, shellDrawsScreens } from "./screens";
 import { isNewTab, type ScreenSurface } from "./screenSurface";
 import { ScreenView } from "./ScreenView";
@@ -21,11 +22,13 @@ export function PanelScreen({
   // The panel draws the New tab itself, from the actions it has.
   if (isNewTab(surface)) return null;
   return (
-    <ScreenView
-      screen={isScreen(surface.screen) ? surface.screen : undefined}
-      at={surface.at}
-      onNavigate={(at) => useRightPanelStore.getState().openScreen(threadRef, surface.screen, at)}
-    />
+    <div className={cn(PANEL_GROUND, "flex min-h-0 flex-1 flex-col")}>
+      <ScreenView
+        screen={isScreen(surface.screen) ? surface.screen : undefined}
+        at={surface.at}
+        onNavigate={(at) => useRightPanelStore.getState().openScreen(threadRef, surface.screen, at)}
+      />
+    </div>
   );
 }
 

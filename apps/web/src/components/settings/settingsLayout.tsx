@@ -794,10 +794,10 @@ export function SettingsPageContainer({
       onTargetHandled={clearTargetHash}
     >
       <div
-        className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto"
+        className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto phone:[scrollbar-gutter:auto]"
         data-settings-page-scroll
       >
-        <WorkspacePageContainer width={width} className={cn("gap-8", className)}>
+        <WorkspacePageContainer width={width} className={cn("gap-8 phone:px-4.25", className)}>
           {banner}
           <SettingsScopeSentence />
           {children}

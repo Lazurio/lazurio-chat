@@ -27,9 +27,6 @@ import { Input } from "~/components/ui/input";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Separator } from "~/components/ui/separator";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "~/components/WorkspaceBreadcrumb";
-import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
-import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { textDirection } from "~/textDirection";
@@ -54,8 +51,9 @@ import {
   useApprovalRecords,
   useApprovals,
 } from "./approvalsState";
+import { PageHeader } from "./PageHeader";
+import { PANEL_GROUND } from "./panelScreens";
 import { PhoneOption } from "./PhoneOptions";
-import { ShellPageHeader, useShellPhoneHeader } from "./shellPanel";
 import { useApprovalTime } from "./approvalTime";
 import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecisions";
 
@@ -69,7 +67,7 @@ function ListHeading({ children }: { children?: ReactNode }) {
   const gt = useGT();
   return (
     <div className="mb-[13px] flex flex-wrap items-center gap-x-2 gap-y-4 @max-[641px]/list:mb-1.5 @max-[641px]/list:flex-col @max-[641px]/list:items-stretch">
-      <h2 className={cn(styles.heading, "wrap-anywhere")}>{gt`Approvals`}</h2>
+      <h1 className={cn(styles.heading, "wrap-anywhere")}>{gt`Approvals`}</h1>
       {children}
     </div>
   );
@@ -306,11 +304,11 @@ function ApprovalList({
       </Filters>
       {found.length > 0 ? (
         <div className="flex flex-col gap-2.5">
-          <h3
+          <h2
             className={cn(styles.groupTitle, "leading-normal font-semibold text-muted-foreground")}
           >
             {gt`Waiting on you · ${{ tasks: waiting }}`}
-          </h3>
+          </h2>
           <ul className="flex flex-col gap-2.5">
             {found.map((row) => (
               <li key={row.key}>
@@ -472,32 +470,38 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
           <Separator orientation="vertical" className="@max-3xl/approvals:hidden" />
         )}
         {selected === null ? null : (
-          <ScrollArea
+          // The ground is around the scrolling, which fades out under the header.
+          <div
             key={draftKey}
-            className="@3xl/approvals:w-[clamp(360px,40%,452px)] @3xl/approvals:flex-none"
+            className={cn(
+              PANEL_GROUND,
+              "flex min-h-0 min-w-0 flex-1 @3xl/approvals:w-[clamp(360px,40%,452px)] @3xl/approvals:flex-none",
+            )}
           >
-            <section
-              tabIndex={-1}
-              data-approval-detail
-              aria-label={selected.item.title}
-              className="mx-auto min-h-full max-w-3xl bg-card focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-            >
-              <ApprovalDetail
-                row={selected}
-                account={data.account}
-                environmentId={environmentId}
-                draft={drafts.get(draftKey) ?? EMPTY_DRAFT}
-                onDraft={(change) => changeApprovalDraft(draftKey, change)}
-                onBack={() =>
-                  void navigate({
-                    to: "/approvals",
-                    search: { filter: search.filter, item: undefined },
-                    replace: true,
-                  })
-                }
-              />
-            </section>
-          </ScrollArea>
+            <ScrollArea>
+              <section
+                tabIndex={-1}
+                data-approval-detail
+                aria-label={selected.item.title}
+                className="mx-auto min-h-full max-w-3xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              >
+                <ApprovalDetail
+                  row={selected}
+                  account={data.account}
+                  environmentId={environmentId}
+                  draft={drafts.get(draftKey) ?? EMPTY_DRAFT}
+                  onDraft={(change) => changeApprovalDraft(draftKey, change)}
+                  onBack={() =>
+                    void navigate({
+                      to: "/approvals",
+                      search: { filter: search.filter, item: undefined },
+                      replace: true,
+                    })
+                  }
+                />
+              </section>
+            </ScrollArea>
+          </div>
         )}
       </div>
     </>
@@ -509,41 +513,30 @@ export function ApprovalsPage() {
   const gt = useGT();
   const approvals = useApprovals();
   const { isPending, refresh } = approvals.query;
-  const phone = useShellPhoneHeader();
   return (
     <SidebarInset
       {...workspaceAreaProps("approvals", 1)}
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <div className="@container/approvals flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
-        <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-          {phone ? (
-            <ShellPageHeader>
-              <PhoneOption Icon={RefreshCwIcon} disabled={isPending} onSelect={refresh}>
-                {gt`Refresh approvals`}
-              </PhoneOption>
-            </ShellPageHeader>
-          ) : (
-            <>
-              <WorkspaceBreadcrumb ariaLabel={gt`Approvals breadcrumb`}>
-                <WorkspaceBreadcrumbItem current>
-                  <h1 className="truncate">{gt`Approvals`}</h1>
-                </WorkspaceBreadcrumbItem>
-              </WorkspaceBreadcrumb>
-              <div className="min-w-0 flex-1" />
-              <Button
-                size="icon-sm"
-                variant="ghost-muted"
-                className="[-webkit-app-region:no-drag]"
-                aria-label={gt`Refresh approvals`}
-                onClick={refresh}
-                disabled={isPending}
-              >
-                <RefreshIcon size="md" refreshing={isPending} />
-              </Button>
-            </>
-          )}
-        </WorkspacePageHeader>
+        <PageHeader
+          actions={
+            <Button
+              size="icon-sm"
+              variant="ghost-muted"
+              aria-label={gt`Refresh approvals`}
+              onClick={refresh}
+              disabled={isPending}
+            >
+              <RefreshIcon size="md" refreshing={isPending} />
+            </Button>
+          }
+          options={
+            <PhoneOption Icon={RefreshCwIcon} disabled={isPending} onSelect={refresh}>
+              {gt`Refresh approvals`}
+            </PhoneOption>
+          }
+        />
         <Content {...approvals} />
       </div>
     </SidebarInset>

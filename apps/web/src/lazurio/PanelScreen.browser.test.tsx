@@ -122,6 +122,27 @@ it("offers T3's own surfaces only while the shell is absent or cannot draw a scr
   }
 });
 
+it("stands on the sidebar's color, the New tab and the frame of a screen alike", async () => {
+  fakeShell.defineScreen();
+  await using _panel = await openPanel();
+  const ground = (element: Element) =>
+    ["--background", "--app-chrome-background"].map((name) =>
+      getComputedStyle(element).getPropertyValue(name).trim(),
+    );
+  const sidebar = getComputedStyle(document.documentElement).getPropertyValue("--sidebar").trim();
+  expect(ground(document.documentElement)).not.toContain(sidebar);
+  // The Apps under what the New tab offers.
+  await expect.element(heading("App: root")).toBeVisible();
+  expect(ground(newTab.element())).toEqual([sidebar, sidebar]);
+  expect(ground(screenElement()!)).toEqual([sidebar, sidebar]);
+
+  await offer("More").click();
+  await menuItem("Lazurio Files").click();
+  await expect.element(heading("Folder: root")).toBeVisible();
+  expect(ground(screenElement()!)).toEqual([sidebar, sidebar]);
+  useRightPanelStore.setState(useRightPanelStore.getInitialState());
+});
+
 it("keeps a folder and an app with their thread across threads, a reload and closing", async () => {
   fakeShell.defineScreen();
   {
