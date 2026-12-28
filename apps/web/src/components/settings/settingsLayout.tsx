@@ -447,7 +447,7 @@ export function SettingsRow({
       <SettingsInertControl
         reason={inertReason}
         labelledBy={titleId}
-        className="w-full has-[[data-slot=switch]:only-child,[data-compact-control]]:w-auto @min-[32rem]/settings-row:w-auto"
+        className="w-full has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:w-auto @min-[32rem]/settings-row:w-auto"
       >
         {control}
       </SettingsInertControl>
@@ -504,6 +504,7 @@ export function SettingsRow({
     ) : null;
   const renderedStatus = status;
 
+  // A lone switch stays beside its text in a narrow row. It renders a hidden form input after it.
   return (
     <div
       {...rowProps}
@@ -517,7 +518,7 @@ export function SettingsRow({
         className,
       )}
     >
-      <div className="flex flex-col gap-3 has-[[data-slot=switch]:only-child,[data-compact-control]]:flex-row has-[[data-slot=switch]:only-child,[data-compact-control]]:items-center @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8">
+      <div className="flex flex-col gap-3 has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:flex-row has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:items-center @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3
@@ -555,7 +556,7 @@ export function SettingsRow({
           ) : null}
         </div>
         {renderedControl ? (
-          <div className="flex w-full min-w-0 shrink-0 items-center gap-2 has-[[data-slot=switch]:only-child,[data-compact-control]]:w-auto @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">
+          <div className="flex w-full min-w-0 shrink-0 items-center gap-2 has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:w-auto @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">
             {renderedControl}
           </div>
         ) : null}
