@@ -30,9 +30,11 @@ import * as Effect from "effect/Effect";
 import * as Hex from "effect/encoding/Hex";
 import * as Option from "effect/Option";
 
+import { folders, newWorkProjectId } from "../lazurio/folder.ts";
 import type { OrchestratorV2Error } from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
+import * as ProjectService from "../project/ProjectService.ts";
 import { resolveInteractionMode, resolveRuntimeMode } from "./delegatedTaskModes.ts";
 import { fencingLinkOrigin } from "./linkOrigin.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
@@ -344,11 +346,22 @@ export const targetRequired = (
         : `Pass ${target}: this MCP client is not running inside a T3 thread.`,
   });
 
+/** The project of work that `thread` starts without naming one. */
+export const newWorkProject = Effect.fn("mcp.newWorkProject")(function* (
+  thread: Parameters<typeof newWorkProjectId>[1],
+) {
+  const projects = yield* ProjectService.ProjectService;
+  return yield* newWorkProjectId(folders, thread, (root) =>
+    projects.getByWorkspaceRoot(root).pipe(Effect.map(Option.map(({ id }) => id))),
+  );
+});
+
+/** The project a new thread starts in. */
 export const resolveProjectId = (context: Caller, projectId: ProjectId | undefined) =>
   projectId !== undefined
     ? Effect.succeed(projectId)
     : context.caller !== undefined
-      ? Effect.succeed(context.caller.projectId)
+      ? newWorkProject(context.caller).pipe(Effect.mapError(unavailable))
       : Effect.fail(targetRequired(context.scope, "projectId"));
 
 const resolveThreadId = (context: Caller, threadId: ThreadId | undefined) =>

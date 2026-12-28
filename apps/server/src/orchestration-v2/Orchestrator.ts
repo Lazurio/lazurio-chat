@@ -1,4 +1,12 @@
-import { folders, allowedWorkspace } from "../lazurio/folder.ts";
+import {
+  allowedWorkspace,
+  folders,
+  isPermanentThread,
+  newWorkProjectId,
+  permanentThreadRefusal,
+  workFolder,
+  workspaceRefusal,
+} from "../lazurio/folder.ts";
 import { graphemeSegmenter } from "@t3tools/shared/graphemes";
 
 import {
@@ -7401,6 +7409,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  const newWorkProject = (
+    command: OrchestrationV2ServerCommand,
+    thread: OrchestrationV2AppThread,
+  ) =>
+    newWorkProjectId(folders, thread, (root) =>
+      projects
+        .findActiveByWorkspaceRoot(root)
+        .pipe(Effect.map(Option.map(({ projectId }) => projectId))),
+    ).pipe(mapDispatchError(command));
+
   const checkWorkspace = Effect.fn("orchestrationV2.checkWorkspace")(function* (
     command: OrchestrationV2ServerCommand,
     thread: OrchestrationV2AppThread,
@@ -7409,7 +7427,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       !(yield* allowedWorkspace(
         fileSystem,
-        folders?.root,
+        workFolder(folders, thread),
         Option.getOrUndefined(row),
         thread.worktreePath,
       ))
@@ -7417,7 +7435,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: "Only the managed Folder can start work.",
+        cause: workspaceRefusal(
+          folders,
+          thread,
+          Option.getOrUndefined(row)?.workspaceRoot,
+          "Only the managed Folder can start work.",
+        ),
       });
     }
   });
@@ -7431,6 +7454,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const created = new Set<ThreadId>();
     const ids = new Set(threadsStartingWork(events));
     for (const event of events) {
+      const permanent = permanentThreadRefusal(event);
+      if (permanent !== undefined) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: permanent,
+        });
+      }
       if (
         event.type === "run.created" &&
         event.payload.workspacePreparation &&
@@ -12014,6 +12045,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const taskTurnItemId = idAllocator.derive.delegatedTaskTurnItem({
         commandId: command.commandId,
       });
+      const childProjectId = yield* newWorkProject(command, parentProjection.thread);
       const taskTitle = subagentThreadTitle({
         parentTitle: parentProjection.thread.title,
         prompt: command.task,
@@ -12035,7 +12067,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
-        ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
+        ...(command.workspaceStrategy === undefined &&
+        childProjectId === parentProjection.thread.projectId
+          ? {}
+          : { branch: null, worktreePath: null }),
+        projectId: childProjectId,
       };
       const task: OrchestrationV2Subagent = {
         id: taskNodeId,
@@ -13295,7 +13331,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: `Parent node ${command.parentNodeId} is not the root of run ${command.parentRunId}.`,
         });
       }
-      if (parentProjection.thread.projectId !== targetProjection.thread.projectId) {
+      if (
+        (yield* newWorkProject(command, parentProjection.thread)) !==
+        targetProjection.thread.projectId
+      ) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
@@ -21405,10 +21444,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             thread.limitRecovery.resetAt === input.limitRecovery.resetAt
           )
             return;
-          // An automatic arm never shortens a snooze the user chose.
+          // An automatic arm never shortens a snooze the user chose, nor hides the permanent thread.
           const keepsSnooze =
-            thread.snoozedUntil != null &&
-            DateTime.toEpochMillis(thread.snoozedUntil) > Date.parse(input.limitRecovery.resetAt);
+            isPermanentThread(folders, input.threadId) ||
+            (thread.snoozedUntil != null &&
+              DateTime.toEpochMillis(thread.snoozedUntil) >
+                Date.parse(input.limitRecovery.resetAt));
           let command = {
             type: "thread.metadata.update",
             ...input,

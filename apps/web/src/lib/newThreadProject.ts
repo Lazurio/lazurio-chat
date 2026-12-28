@@ -9,6 +9,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 import { getClientSettings } from "../hooks/useSettings";
+import { newThreadProject } from "../lazurio/mainChat";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject, readProjects } from "../state/entities";
 import { environmentSummaries } from "../state/presentation";
@@ -19,9 +20,10 @@ import { readEnvironmentScope } from "../state/session";
 export function readNewThreadProject(project: EnvironmentProject): EnvironmentProject {
   const configs = appAtomRegistry.get(environmentServerConfigsAtom);
   const connectedIds = appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom);
+  const projects = readProjects();
   return resolveNewThreadProject({
-    project,
-    projects: readProjects(),
+    project: newThreadProject(project, projects, configs.get(project.environmentId)),
+    projects,
     settings: selectProjectGroupingSettings(getClientSettings()),
     hasReadyProvider: ({ environmentId, id }) =>
       projectHasReadyProvider(

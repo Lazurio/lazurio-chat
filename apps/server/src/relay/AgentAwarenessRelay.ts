@@ -455,7 +455,7 @@ export interface AgentAwarenessSource {
     ThreadManagement.ThreadManagementService["Service"],
     "getAgentAwarenessSnapshot" | "streamReactorEvents"
   >;
-  readonly projects: Pick<ProjectService.ProjectService["Service"], "getById" | "snapshot">;
+  readonly projects: Pick<ProjectService.ProjectService["Service"], "getById" | "listShells">;
 }
 
 /** @public */
@@ -1101,7 +1101,8 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       return "unlinked" as const;
     }
     const environmentId = yield* serverEnvironment.getEnvironmentId;
-    const projectSnapshot = yield* projects.snapshot;
+    // The projects clients list, so a thread is announced wherever it can be opened.
+    const projectShells = yield* projects.listShells();
     const activitySnapshot = yield* threads.getAgentAwarenessSnapshot(undefined, {
       completedAfter: DateTime.formatIso(DateTime.makeUnsafe(startedAt)),
     });
@@ -1109,7 +1110,7 @@ export const makeWithSource = Effect.fn("AgentAwarenessRelay.makeWithSource")(fu
       ...resolveAgentAwarenessRelayActiveThreadIds({
         environmentId,
         startedAt,
-        projects: projectSnapshot.projects,
+        projects: projectShells,
         threads: activitySnapshot.threads,
       }),
       ...pendingRemovals,

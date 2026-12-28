@@ -1,4 +1,4 @@
-import { folders, allowedWorkspace } from "../lazurio/folder.ts";
+import { folders, allowedWorkspace, workFolder, workspaceRefusal } from "../lazurio/folder.ts";
 import type { ResolvedTarget } from "../pullRequest/pullRequestTarget.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
@@ -718,7 +718,12 @@ const make = Effect.gen(function* () {
       folders &&
       (input.workspaceStrategy.type !== "root" ||
         input.reusedWorktree !== undefined ||
-        !(yield* allowedWorkspace(fileSystem, folders.root, project, null)))
+        !(yield* allowedWorkspace(
+          fileSystem,
+          workFolder(folders, { id: threadId }),
+          project,
+          null,
+        )))
     ) {
       return yield* mapError(
         input,
@@ -1648,12 +1653,24 @@ const make = Effect.gen(function* () {
       if (
         folders &&
         (input.workspaceStrategy.type !== "root" ||
-          !(yield* allowedWorkspace(fileSystem, folders.root, project, null)))
+          !(yield* allowedWorkspace(
+            fileSystem,
+            workFolder(folders, { id: input.threadId }),
+            project,
+            null,
+          )))
       ) {
         return yield* mapError(
           input,
           "resolve-project",
-        )("Only the managed Folder can launch threads.");
+        )(
+          workspaceRefusal(
+            folders,
+            { id: input.threadId },
+            project.workspaceRoot,
+            "Only the managed Folder can launch threads.",
+          ),
+        );
       }
       if (input.reuseExistingThread === true && input.threadId === undefined) {
         return yield* mapError(

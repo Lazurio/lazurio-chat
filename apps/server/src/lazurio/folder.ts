@@ -1,14 +1,131 @@
+import { ThreadId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2AppThreadLineage,
+  OrchestrationV2DomainEvent,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as CliError from "effect/cli/CliError";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 // Only the host selects these paths. Even an empty or incomplete pair is managed
 // until startup validates it, so a bad value cannot enable ordinary project creation.
 const root = process.env.T3CODE_LAZURIO_FOLDER;
 const buddy = process.env.T3CODE_LAZURIO_BUDDY_FOLDER;
-export const folders =
-  root === undefined && buddy === undefined ? undefined : { root: root ?? "", buddy };
+const coordinator = process.env.T3CODE_LAZURIO_COORDINATOR_FOLDER;
+
+interface ManagedFolders {
+  readonly root: string;
+  readonly buddy: string | undefined;
+  /** Startup clears it when the Coordinator cannot start, before any request is served. */
+  coordinator?: string | undefined;
+  /** The Environment's main Chat, once startup has it ready. */
+  mainChat?: ServerConfig["lazurioMainChat"];
+}
+export const folders: ManagedFolders | undefined =
+  root === undefined && buddy === undefined
+    ? undefined
+    : { root: root ?? "", buddy, ...(coordinator === undefined ? {} : { coordinator }) };
+
+/**
+ * The one thread of the Coordinator's folder. The id outlives names and restarts, and stays
+ * reserved while the folder is missing, so the conversation is still there once it returns.
+ */
+export const COORDINATOR_THREAD_ID = ThreadId.make("lazurio-coordinator");
+
+/** A thread, or the id of one that does not exist yet and so has no lineage. */
+interface FolderThread {
+  readonly id: ThreadId | undefined;
+  readonly lineage?: Pick<OrchestrationV2AppThreadLineage, "parentThreadId" | "sideChat">;
+}
+
+/** The Coordinator's thread and the side chats about it. */
+const isCoordinatorThread = ({ id, lineage }: FolderThread) =>
+  id === COORDINATOR_THREAD_ID ||
+  (lineage?.sideChat === true && lineage.parentThreadId === COORDINATOR_THREAD_ID);
+
+export const PERMANENT_THREAD =
+  "The Coordinator's thread is permanent. It cannot be archived, deleted, moved, settled, snoozed, or unpinned.";
+
+/** Whether the thread is one that nothing may hide, close, or take away. */
+export const isPermanentThread = (managed: ManagedFolders | undefined, id: ThreadId) =>
+  managed !== undefined && id === COORDINATOR_THREAD_ID;
+
+/**
+ * The folders whose projects agents and the CLI are never offered for work. Clients do get the
+ * Coordinator's project, because its thread opens like any other.
+ */
+export const isHiddenFolder = (managed: ManagedFolders | undefined, workspaceRoot: string) =>
+  managed !== undefined &&
+  (workspaceRoot === managed.buddy || workspaceRoot === managed.coordinator);
+
+/**
+ * The only folder a thread may work in: the Coordinator's thread and its side chats in its own
+ * folder, every other thread in the root. Nothing works in Buddy's folder.
+ */
+export const workFolder = (managed: ManagedFolders | undefined, thread: FolderThread) =>
+  isCoordinatorThread(thread) ? managed?.coordinator : managed?.root;
+
+export const COORDINATOR_THREADS_ONLY =
+  "The Coordinator's folder holds only its own thread and its side chats.";
+
+/** Says why `allowedWorkspace` refused, or gives the caller's own words for the root and Buddy. */
+export const workspaceRefusal = (
+  managed: ManagedFolders | undefined,
+  thread: FolderThread,
+  workspaceRoot: string | undefined,
+  otherwise: string,
+) =>
+  isCoordinatorThread(thread)
+    ? "The Coordinator's thread works only in its own folder."
+    : workspaceRoot !== undefined && workspaceRoot === managed?.coordinator
+      ? COORDINATOR_THREADS_ONLY
+      : otherwise;
+
+/**
+ * Why the Coordinator's thread cannot take an event. It stays pinned, and it is only ever cleared:
+ * nothing may hide it, close it, or take it away.
+ */
+export const permanentThreadRefusal = (event: OrchestrationV2DomainEvent) => {
+  if (event.threadId !== COORDINATOR_THREAD_ID) return undefined;
+  switch (event.type) {
+    case "thread.archived":
+    case "thread.deleted":
+    case "thread.settled":
+    case "thread.snoozed":
+    case "thread.unpinned":
+      break;
+    case "thread.auto-settle-set":
+      if (event.payload.autoSettleDisabledAt != null) return undefined;
+      break;
+    case "thread.metadata-updated":
+      // A move to another environment, and the snooze until a usage limit resets.
+      if (
+        (event.payload.handoff === undefined || event.payload.handoff.state === "failed") &&
+        event.payload.snoozedUntil == null
+      )
+        return undefined;
+      break;
+    default:
+      return undefined;
+  }
+  return PERMANENT_THREAD;
+};
+
+/**
+ * Where a thread puts new work that names no project. The Coordinator's project holds one thread
+ * and its side chats, so what they start belongs to the root project.
+ */
+export const newWorkProjectId = <E, R>(
+  managed: ManagedFolders | undefined,
+  thread: FolderThread & { readonly projectId: ProjectId },
+  findProjectId: (workspaceRoot: string) => Effect.Effect<Option.Option<ProjectId>, E, R>,
+): Effect.Effect<ProjectId, E, R> =>
+  managed !== undefined && isCoordinatorThread(thread)
+    ? findProjectId(managed.root).pipe(Effect.map(Option.getOrElse(() => thread.projectId)))
+    : Effect.succeed(thread.projectId);
 
 // Only the service gets the host variables. A stopped service leaves no live
 // runtime record, but its data must still reject offline project mutations.
@@ -48,9 +165,28 @@ export const validFolders = Effect.fn("Lazurio.validFolders")(function* (
   if (!path.isAbsolute(input.root) || !(yield* canonicalDirectory(fs, input.root))) return false;
   if (input.buddy === undefined) return true;
   if (!path.isAbsolute(input.buddy) || !(yield* canonicalDirectory(fs, input.buddy))) return false;
-  return [path.relative(input.root, input.buddy), path.relative(input.buddy, input.root)].every(
+  return areApart(path, input.root, input.buddy);
+});
+
+const areApart = (path: Path.Path, a: string, b: string) =>
+  [path.relative(a, b), path.relative(b, a)].every(
     (p) => p === ".." || p.startsWith(".." + path.sep),
   );
+
+/** Why the Coordinator cannot use its folder. Unlike the other two, a bad one stops only itself. */
+export const coordinatorFolderProblem = Effect.fn("Lazurio.coordinatorFolderProblem")(function* (
+  fs: Files,
+  path: Path.Path,
+  managed: ManagedFolders,
+  folder: string,
+) {
+  if (!path.isAbsolute(folder) || !(yield* canonicalDirectory(fs, folder)))
+    return "The path is not an existing folder, or it is relative or leads through a link.";
+  return [managed.root, managed.buddy].every(
+    (other) => other === undefined || areApart(path, other, folder),
+  )
+    ? undefined
+    : "The folder overlaps another managed folder.";
 });
 
 export const allowedWorkspace = (

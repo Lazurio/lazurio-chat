@@ -17,6 +17,7 @@ import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { pickHomeProject } from "../homeDraft";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
+import { useHomeStartProject } from "../lazurio/mainChat";
 import {
   readProject,
   useAllEnvironmentShellsBootstrapped,
@@ -77,15 +78,16 @@ function IndexDraftLanding() {
     primary,
   });
   const mostRecentProject = waitingForPrimary && !timedOut ? null : homeProject;
+  const startProject = useHomeStartProject(mostRecentProject, projects);
   const attempt = startState.retryRequest;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts a draft thread in the most recent project and navigates to it while still on the index
   useEffect(() => {
     // Starting a draft after the user has left would replace the page they picked.
-    if (mostRecentProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
+    if (startProject === null || startedAttemptRef.current === attempt || !isStillOnIndex()) {
       return;
     }
-    const projectRef = scopeProjectRef(mostRecentProject.environmentId, mostRecentProject.id);
+    const projectRef = scopeProjectRef(startProject.environmentId, startProject.id);
     if (readProject(projectRef) === null) {
       return;
     }
@@ -99,7 +101,7 @@ function IndexDraftLanding() {
       .catch(() => {
         setStartState((state) => ({ ...state, failed: true }));
       });
-  }, [attempt, handleNewThread, mostRecentProject]);
+  }, [attempt, handleNewThread, startProject]);
 
   if (mostRecentProject !== null) {
     return startState.failed ? (

@@ -182,6 +182,7 @@ import {
   withoutAgentModePicks,
 } from "./delegatedTaskModes.ts";
 import {
+  newWorkProject,
   assertSendableThread,
   DEFAULT_WAIT_TIMEOUT_MS,
   MAX_WAIT_TIMEOUT_MS,
@@ -1880,13 +1881,28 @@ const make = Effect.gen(function* () {
     } as const;
   });
 
+  /** The caller as the parent of work it starts, which can belong to another project than its own. */
+  const asWorkParent = Effect.fn("OrchestratorMcpService.asWorkParent")(function* <
+    P extends Pick<OrchestrationV2ThreadProjection, "thread">,
+  >(parent: P) {
+    const projectId = yield* newWorkProject(parent.thread).pipe(
+      Effect.provideService(ProjectService.ProjectService, projects),
+      Effect.mapError((error) => failure("orchestration_error", error.message)),
+    );
+    return projectId === parent.thread.projectId
+      ? parent
+      : { ...parent, thread: { ...parent.thread, projectId, branch: null, worktreePath: null } };
+  });
+
   const loadThreadCaller = Effect.fn("OrchestratorMcpService.loadThreadCaller")(function* (
     scope: McpInvocationScope,
     operation: string,
   ) {
     yield* requireCapability(scope);
     const threadScope = yield* requireThreadScope(scope, operation);
-    const parent = yield* loadCallerRecords(threadScope.thread.threadId, ["runs"]);
+    const parent = yield* asWorkParent(
+      yield* loadCallerRecords(threadScope.thread.threadId, ["runs"]),
+    );
     return { scope: threadScope, parent } as const;
   });
 
@@ -2973,7 +2989,13 @@ const make = Effect.gen(function* () {
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
-      const projectId = yield* resolveProjectTarget(scope, parent, input.projectId);
+      const projectId = yield* resolveProjectTarget(
+        scope,
+        input.bindToCurrentThread === false && parent !== undefined
+          ? yield* asWorkParent(parent)
+          : parent,
+        input.projectId,
+      );
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
       const project = yield* requireProject(projectId);
       const bindToCurrentThread =
@@ -3051,7 +3073,11 @@ const make = Effect.gen(function* () {
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
       function* (scope, input) {
         const { parent } = yield* loadCaller(scope, []);
-        const projectId = input.projectId ?? parent?.thread.projectId;
+        // The caller's own project, and the one its unbound tasks go to when that is another.
+        const projectIds =
+          input.projectId !== undefined
+            ? [input.projectId]
+            : parent && [parent.thread.projectId, (yield* asWorkParent(parent)).thread.projectId];
         const { tasks } = yield* scheduledTasks
           .list()
           .pipe(
@@ -3063,7 +3089,7 @@ const make = Effect.gen(function* () {
           tasks: tasks
             .filter(
               (task) =>
-                (projectId === undefined || task.projectId === projectId) &&
+                (projectIds === undefined || projectIds.includes(task.projectId)) &&
                 (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
             )
             .map((task) => {

@@ -270,9 +270,7 @@ const makeTestRelay = Effect.fnUntraced(function* (
     deletedAt: null,
   });
   const projects: AgentAwarenessRelay.AgentAwarenessSource["projects"] = {
-    snapshot: Ref.get(currentProject).pipe(
-      Effect.map((project) => ({ projects: [project], updatedAt: NOW })),
-    ),
+    listShells: () => Ref.get(currentProject).pipe(Effect.map((project) => [project])),
     getById: () => Ref.get(currentProject).pipe(Effect.asSome),
   };
   const layerSecrets = Layer.succeed(ServerSecretStore.ServerSecretStore, secrets);
