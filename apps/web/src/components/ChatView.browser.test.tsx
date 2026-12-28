@@ -20,6 +20,7 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts/baseSchemas";
+import type { VcsStatusStreamEvent } from "@t3tools/contracts/git";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ProviderThread,
@@ -179,6 +180,56 @@ it("a new draft does not load its reserved thread before the server lists it", a
     .filter((url) => url.includes(`/api/orchestration/threads/${threadId}/`));
   // A 404 here marks the thread deleted, and the view never loads it once the send creates it.
   expect(threadRequests).toEqual([]);
+});
+
+it("a draft follows its folder's branch while its thread details are closed", async () => {
+  // A folder of its own: the app keeps the status subscription of a folder another test opened.
+  const projectId = ProjectId.make("project-folder-branch");
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: projectId, title: "folder-branch" }],
+  });
+  using _refs = answerRpc(WS_METHODS.vcsListRefs, () =>
+    Effect.succeed({
+      refs: [],
+      isRepo: true,
+      hasPrimaryRemote: false,
+      nextCursor: null,
+      totalCount: 0,
+    }),
+  );
+  const onBranch = (refName: string): VcsStatusStreamEvent => ({
+    _tag: "localUpdated",
+    local: {
+      isRepo: true,
+      hasPrimaryRemote: false,
+      isDefaultRef: refName === "main",
+      refName,
+      hasWorkingTreeChanges: false,
+      workingTree: { files: [], insertions: 0, deletions: 0 },
+    },
+  });
+  const switched = Promise.withResolvers<VcsStatusStreamEvent>();
+  using _status = answerRpc(WS_METHODS.subscribeVcsStatus, () =>
+    Stream.make(onBranch("main")).pipe(
+      Stream.concat(Stream.fromEffect(Effect.promise(() => switched.promise))),
+      Stream.concat(Stream.never),
+    ),
+  );
+  const draftId = DraftId.make("draft-folder-branch");
+  const drafts = useComposerDraftStore.getState();
+  drafts.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, projectId), draftId, {
+    threadId: ThreadId.make("thread-folder-branch"),
+    envMode: "local",
+  });
+
+  await using _app = await openApp(`/draft/${draftId}`);
+  await expect.element(page.getByTestId("composer-editor")).toBeVisible();
+  await vi.waitFor(() => expect(drafts.getDraftThread(draftId)?.branch).toBe("main"));
+  switched.resolve(onBranch("feature/next"));
+  await vi.waitFor(() => expect(drafts.getDraftThread(draftId)?.branch).toBe("feature/next"));
+  await expect
+    .element(page.getByRole("button", { name: "Toggle thread details panel" }))
+    .toHaveAttribute("aria-pressed", "false");
 });
 
 it("a first New worktree send reaches launch while Git status is pending", async () => {

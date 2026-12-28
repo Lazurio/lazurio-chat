@@ -184,6 +184,8 @@ interface ThreadGitActionsControlProps extends GitActionsViewProps {
   name: string;
   activeThreadRef: ScopedThreadRef | null;
   draftId?: DraftId;
+  /** Shows nothing and only keeps the draft on the folder's branch, for closed thread details. */
+  recordsBranchOnly?: boolean;
 }
 
 interface PendingDefaultBranchAction {
@@ -2237,6 +2239,7 @@ export default function ThreadGitActionsControl({
   name,
   activeThreadRef,
   draftId,
+  recordsBranchOnly = false,
   ...view
 }: ThreadGitActionsControlProps) {
   const updateThreadMetadata = useAtomCommand(
@@ -2362,6 +2365,7 @@ export default function ThreadGitActionsControl({
     isSelectingWorktreeBase,
   ]);
 
+  if (recordsBranchOnly) return null;
   return (
     <GitActionsControl
       {...view}
