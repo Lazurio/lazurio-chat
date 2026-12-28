@@ -15,16 +15,14 @@ import { T, useGT, Var } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import {
-  ApprovalNote,
-  PullRequestActorAvatar,
-} from "~/components/pullRequest/pullRequestPresentation";
+import { ApprovalNote } from "~/components/pullRequest/pullRequestPresentation";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useDebouncedValue } from "~/state/queries";
 import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
+import { ApprovalAvatar } from "./ApprovalAvatar";
 import {
   personName,
   type ApprovalDraft,
@@ -154,7 +152,7 @@ function PeoplePicker({
               className="h-auto min-h-10 w-full shrink-0 justify-start pointer-coarse:min-h-11"
               onClick={() => onChange({ login, name, avatarUrl })}
             >
-              <PullRequestActorAvatar actor={person} className="size-6" />
+              <ApprovalAvatar actor={person} small />
               <span className="min-w-0 flex-1 truncate text-left">
                 {personName(person)}
                 {personName(person) === login ? null : (

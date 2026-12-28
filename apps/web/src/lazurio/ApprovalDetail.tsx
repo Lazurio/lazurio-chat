@@ -20,7 +20,6 @@ import {
 } from "~/components/pullRequest/PullRequestMarkdown";
 import {
   ApprovalNote,
-  PullRequestActorAvatar,
   pullRequestChecksState,
   pullRequestChecksStatePresentation,
 } from "~/components/pullRequest/pullRequestPresentation";
@@ -35,6 +34,7 @@ import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
+import { ApprovalAvatar } from "./ApprovalAvatar";
 import { ApprovalForm } from "./ApprovalForm";
 import {
   approvalEffect,
@@ -125,7 +125,7 @@ function Comments({
       {comments.map((comment) => (
         <article key={comment.id} className="flex min-w-0 flex-col gap-1.5">
           <h4 className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <PullRequestActorAvatar actor={comment.author} />
+            <ApprovalAvatar actor={comment.author} small />
             <span className="truncate font-medium text-foreground">
               {personName(comment.author)}
             </span>
@@ -396,7 +396,7 @@ function DetailBody({
     <PullRequestMarkdownContext value={markdown}>
       <div ref={region} className="flex flex-1 flex-col gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <PullRequestActorAvatar actor={item.author} className="size-9 text-sm" />
+          <ApprovalAvatar actor={item.author} />
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-medium">{personName(item.author)}</span>
             <span className="truncate text-xs text-muted-foreground">

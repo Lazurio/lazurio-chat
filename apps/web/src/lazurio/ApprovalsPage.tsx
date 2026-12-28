@@ -10,7 +10,6 @@ import {
   PULL_REQUEST_ROW_CLASS,
   PullRequestRowLines,
 } from "~/components/pullRequest/PullRequestListRow";
-import { PullRequestActorAvatar } from "~/components/pullRequest/pullRequestPresentation";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -32,6 +31,7 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { isElectron } from "~/env";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
+import { ApprovalAvatar } from "./ApprovalAvatar";
 import { ApprovalDetail } from "./ApprovalDetail";
 import {
   approvalRows,
@@ -99,7 +99,7 @@ function Row({
         selected && "bg-accent",
       )}
     >
-      <PullRequestActorAvatar actor={item.author} className="size-8 text-xs" />
+      <ApprovalAvatar actor={item.author} />
       <PullRequestRowLines
         number={null}
         title={item.title}
