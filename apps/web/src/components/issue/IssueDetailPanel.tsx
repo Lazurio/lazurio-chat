@@ -48,7 +48,7 @@ import { preloadPullRequestDetailPanel } from "~/components/chat/rightPanelSurfa
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 
 import { issueEnvironment, refreshIssueLists } from "~/state/issues";
-import { useProjects } from "~/state/entities";
+import { useAllProjects } from "~/state/entities";
 import { useEnvironmentQuery } from "~/state/query";
 import { useDebouncedValue } from "~/state/queries";
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -477,7 +477,7 @@ export function IssueDetailPanel({
   const { comments, nextCursor, loadingOlder, canLoadOlder } = useAtomValue(pager.view);
   const detail = detailQuery.data;
   const canWrite = useAtomValue(issueEnvironment.comment.permissionAtom(environmentId));
-  const projects = useProjects();
+  const projects = useAllProjects();
   const cwd =
     projects.find((p) => p.environmentId === environmentId && p.id === reference.projectId)
       ?.workspaceRoot ?? "";

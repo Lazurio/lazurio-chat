@@ -12,7 +12,7 @@ import {
   getProjectOrderKey,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { useProjects } from "../state/entities";
+import { useAllProjects, useProjects } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
 import { projectIconFallbacksByKeyAtom } from "../state/projects";
@@ -99,7 +99,7 @@ export function useEnvironmentLookups() {
 }
 
 export function useProjectLookups() {
-  const projects = useProjects();
+  const projects = useAllProjects();
   const groupingSettings = useClientSettings(selectProjectGroupingSettings);
   const projectIconFallbacksByKey = useAtomValue(projectIconFallbacksByKeyAtom(groupingSettings));
   const projectByKey = new Map(

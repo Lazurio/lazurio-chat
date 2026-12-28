@@ -1619,7 +1619,12 @@ function OpenCommandPaletteDialog(props: {
   if (projects.length > 0) {
     const activeProjectTitle =
       projectPickerEntries.find((entry) => entry.isPreferred)?.group.displayName ??
-      (currentProject && isPickableProjectMember(currentProject) ? currentProject.title : null);
+      (currentProject &&
+      isPickableProjectMember(currentProject) &&
+      // The project of a main Chat takes no other thread.
+      projects.includes(currentProject)
+        ? currentProject.title
+        : null);
 
     if (activeProjectTitle) {
       actionItems.push({

@@ -8,7 +8,7 @@ import type { MouseEvent } from "react";
 import { readIssueListPreferences } from "../components/issue/issueListPreferences";
 import { ISSUES_PANEL_REF, PULL_REQUESTS_PANEL_REF, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readProjects } from "../state/entities";
+import { readAllProjects } from "../state/entities";
 import { environmentServerConfigsAtom } from "../state/server";
 
 /**
@@ -43,7 +43,7 @@ export function useOpenIssueLink(
     if (serverConfigs.get(environmentId)?.environment.capabilities.issues !== true) return false;
     const target = resolveIssueLinkTarget({
       url: targetUrl,
-      projects: readProjects().filter((project) => project.environmentId === environmentId),
+      projects: readAllProjects().filter((project) => project.environmentId === environmentId),
       trackers,
     });
     if (target === null) return false;

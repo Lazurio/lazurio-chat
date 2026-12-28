@@ -26,8 +26,8 @@ vi.mock("~/state/entities", () => ({
     entities.projects.find(
       (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
     ) ?? null,
-  readProjects: () => entities.projects,
-  useProjects: () => entities.projects,
+  readAllProjects: () => entities.projects,
+  useAllProjects: () => entities.projects,
   useThreadWorkspace: () => null,
 }));
 vi.mock("./hooks/useSettings", async () => {

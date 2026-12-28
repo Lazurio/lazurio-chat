@@ -40,6 +40,7 @@ import { I18nProvider } from "../i18n/I18nProvider";
 import {
   readEnvironmentServerConfigLoaded,
   readThreadShell,
+  useAllProjects,
   useProjects,
   useQuietThreadShells,
   useServerConfigEnvironmentIds,
@@ -1851,6 +1852,7 @@ describe("sidebar thread project name", () => {
       repositoryIdentity,
     };
     vi.mocked(useProjects).mockReturnValue([root, storefront]);
+    vi.mocked(useAllProjects).mockReturnValue([root, storefront]);
     vi.mocked(useQuietThreadShells).mockReturnValue([threadShell(storefront.id, 0)]);
     vi.mocked(useThreadRouteTarget).mockReturnValue(null);
 

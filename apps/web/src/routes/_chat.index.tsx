@@ -21,7 +21,7 @@ import { useHomeStartProject } from "../lazurio/mainChat";
 import {
   readProject,
   useAllEnvironmentShellsBootstrapped,
-  useProjects,
+  useAllProjects,
   useVisibleThreadShells,
 } from "../state/entities";
 import {
@@ -46,7 +46,7 @@ function ChatIndexRouteView() {
 }
 
 function IndexDraftLanding() {
-  const projects = useProjects();
+  const projects = useAllProjects();
   const threads = useVisibleThreadShells();
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
   const primary = usePrimaryEnvironment();

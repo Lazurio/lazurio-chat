@@ -23,7 +23,7 @@ vi.mock("../state/server", () => ({
   environmentServerConfigsAtom: {},
 }));
 vi.mock("../state/entities", () => ({
-  readProjects: () => [
+  readAllProjects: () => [
     {
       id: ProjectId.make("project"),
       environmentId,

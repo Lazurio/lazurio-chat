@@ -13216,6 +13216,7 @@
   "211bb8638cf8d929": [["steps", "plural", { "one": [["steps"], " etapa"], "many": [["steps"], " etapas"], "other": [["steps"], " etapas"] }]],
   "ee417533c04625d2": "Processo",
   "0603cea023e843a2": ["today ", ["time"]],
+  "55e48057b26f5938": "Coordenador do Chat",
   "166e8e69d1b33a9b": "Primeiros passos",
   "c0969c7a57ad7859": "configuração primeiros passos início",
   "779da24fa8c3b6ce": "Comunicação dos agentes",

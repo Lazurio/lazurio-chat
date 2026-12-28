@@ -56,7 +56,7 @@ import {
   readEnvironmentSupportsAutoSettleOptOut,
   readEnvironmentThreadRefs,
   readProject,
-  readProjects,
+  readAllProjects,
   readThreadShell,
   readThreadShells,
   waitForThreadShell,
@@ -671,7 +671,7 @@ export function useThreadActions() {
     const findOrphanedWorktreePath = async (
       candidates: ReadonlyArray<Pick<typeof thread, "id" | "worktreePath">>,
     ) => {
-      const liveProjects = readProjects().filter(
+      const liveProjects = readAllProjects().filter(
         (project) => project.environmentId === threadRef.environmentId,
       );
       const archivedProjects =
@@ -714,7 +714,7 @@ export function useThreadActions() {
       const survivingFreshArchived = freshArchived.value.threads.filter(
         (entry) => entry.id !== threadRef.threadId && !removedIds.has(entry.id),
       );
-      const currentLiveProjects = readProjects().filter(
+      const currentLiveProjects = readAllProjects().filter(
         (project) => project.environmentId === threadRef.environmentId,
       );
       return getOrphanedWorktreePathForThread(

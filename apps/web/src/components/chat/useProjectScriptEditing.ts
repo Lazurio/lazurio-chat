@@ -34,7 +34,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useProjects } from "../../state/entities";
+import { useAllProjects } from "../../state/entities";
 import { type NewProjectScriptInput } from "../ProjectScriptsControl";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
@@ -46,7 +46,7 @@ export function useProjectScriptEditing(input: {
 }) {
   const m = useMessages();
   const { environmentId, project } = input;
-  const allProjects = useProjects();
+  const allProjects = useAllProjects();
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const acknowledged = useRef<{
     environmentId: EnvironmentId;

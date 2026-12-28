@@ -1,16 +1,19 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection, sign-in and the Platform script are fake, as in the other tests of the whole app.
 import type * as Context from "effect/Context";
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import * as DateTime from "effect/DateTime";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
+import { useComposerDraftStore } from "~/composerDraftStore";
 import * as primaryAuth from "~/environments/primary/auth";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { fakeApprovals } from "../../test/fakeApprovals";
 import {
   ENVIRONMENT_ID,
+  PROJECT_ID,
   installFakeEnvironment,
   threadWithHistory,
   type FakeDriver,
@@ -49,7 +52,12 @@ const CHATS = [
   chat("Settled invoice", 7, { settledOverride: "settled", settledAt: day(8) }),
 ];
 
-async function openPhone(path = "/", shell: Parameters<typeof fakeShell.setShell>[0] = {}) {
+async function openPhone(
+  path = "/",
+  shell: Parameters<typeof fakeShell.setShell>[0] = {},
+  ...environment: Partial<Parameters<typeof installFakeEnvironment>>
+) {
+  const [chats = CHATS, options] = environment;
   await using stack = new AsyncDisposableStack();
   stack.defer(() => appAtomRegistry.reset());
   stack.defer(() => void vi.restoreAllMocks());
@@ -60,7 +68,7 @@ async function openPhone(path = "/", shell: Parameters<typeof fakeShell.setShell
   fakeShell.resetShell();
   fakeShell.setShell(shell);
   stack.use(fakeApprovals());
-  stack.use(installFakeEnvironment(CHATS));
+  stack.use(installFakeEnvironment(chats, options));
   const { router } = stack.use(await openApp(path));
   await vi.waitFor(() => expect(more.query()).not.toBeNull(), { timeout: 60_000 });
   return { app: stack.move(), router };
@@ -188,6 +196,42 @@ it("lists the chats by name alone in the left panel", async () => {
     expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${CHATS[2]!.id}`),
   );
   await expect.element(drawer).not.toBeInTheDocument();
+});
+
+it("keeps the main Chat first, and starts a new chat beside it", async () => {
+  const projectId = ProjectId.make("project-coordinator");
+  const main = chat("Chat Coordinator", 2, { projectId, pinnedAt: day(1), pinOrderKey: "z" });
+  const chats = [...CHATS.slice(0, 3), main];
+  const { app, router } = await openPhone(`/${ENVIRONMENT_ID}/${main.id}`, {}, chats, {
+    extraProjects: [{ id: projectId, title: "Coordinator" }],
+    managed: {
+      lazurioManagedFolder: "/workspace/render",
+      lazurioMainChat: { threadId: main.id, projectId },
+    },
+  });
+  await using _app = app;
+  await openDrawer.click();
+  const rows = drawer.getByTestId("sidebar-row-phone");
+  await vi.waitFor(() =>
+    expect(rows.elements().map((row) => row.textContent)).toEqual([
+      "Chat Coordinator",
+      "Pinned price list",
+      "Newest offer",
+      "Older plan",
+    ]),
+  );
+  await userEvent.keyboard("{Escape}");
+  await expect.element(drawer).not.toBeInTheDocument();
+
+  // Its own project takes no other chat, so the new one opens in the Folder's.
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page
+    .getByRole("dialog", { name: "Chat options" })
+    .getByRole("button", { name: "New Chat" })
+    .click();
+  await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
+  const drafts = Object.values(useComposerDraftStore.getState().draftThreadsByThreadKey);
+  expect(drafts.map((draft) => draft.projectId)).toEqual([PROJECT_ID]);
 });
 
 it("opens the left panel from Usage, which it leaves", async () => {

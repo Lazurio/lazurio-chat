@@ -77,6 +77,7 @@ import { msg, T, useGT, useMessages, Var, plural, part, n } from "gt-react";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { useRightPanelStore } from "../../rightPanelStore";
+import mainChatStyles from "../../lazurio/mainChat.module.css";
 import { useOpenPrLink } from "../../lib/openPullRequestLink";
 import { useUiStateStore } from "../../uiStateStore";
 import { useThreadSelectionStore } from "../../threadSelectionStore";
@@ -901,6 +902,8 @@ type SidebarThreadRowProps = {
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
   variantAction: SidebarSweepAction;
+  /** The Environment's main Chat, in the color of the Environment. */
+  mainChat?: boolean | undefined;
   settlementSupported: boolean;
   snoozeSupported: boolean;
   pinningSupported: boolean;
@@ -1132,13 +1135,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     props.wokeAt,
     gt,
   );
-  const shouldRecede = shouldRecedeThreadListRow({
-    status,
-    isUnread,
-    isWoke,
-    isActive: props.isActive,
-    isSelected,
-  });
+  const shouldRecede =
+    !props.mainChat &&
+    shouldRecedeThreadListRow({
+      status,
+      isUnread,
+      isWoke,
+      isActive: props.isActive,
+      isSelected,
+    });
   const isWokeStatus = topStatus?.icon === "woke";
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
@@ -1335,6 +1340,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isFileDragOver && !props.isActive && !isSelected && "bg-sidebar-row-hover",
     props.sortable?.isDragging &&
       "bg-sidebar bg-linear-to-b from-sidebar-row-active to-sidebar-row-active text-sidebar-foreground opacity-100 shadow-lg",
+    props.mainChat && mainChatStyles.row,
   );
   const sortable = props.sortable;
   const sortableRootProps = sortable
@@ -1906,7 +1912,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           aria-label={showPin ? `${accessibility.label}, ${gt`Pinned`}` : accessibility.label}
           aria-current={accessibility.current}
           aria-busy={isRegeneratingTitle || undefined}
-          className={PHONE_CHAT_ROW_CLASS}
+          className={cn(PHONE_CHAT_ROW_CLASS, props.mainChat && mainChatStyles.row)}
           onClick={handleClick}
           onPointerDown={intentPrefetch.onPointerDown}
           onDoubleClick={handleDoubleClick}

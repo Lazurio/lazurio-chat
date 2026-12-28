@@ -47,10 +47,12 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
+  readAllProjects,
   readProjects,
   readThreadShell,
 } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
+import { threadMenuItems } from "../lazurio/mainChat";
 import { readLocalApi } from "../localApi";
 import { settleAndAdvance, snoozeAndAdvance } from "../settleAndAdvance";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -148,7 +150,7 @@ export function useThreadActionMenu(input: {
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
     const wasPoppedOut = isThreadPoppedOut(threadRef);
-    const items = buildThreadActionMenuItems(
+    const allItems = buildThreadActionMenuItems(
       {
         canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
         canTriage: threadTriagePermitted(threadRef.environmentId),
@@ -178,6 +180,7 @@ export function useThreadActionMenu(input: {
       },
       m,
     );
+    const items = threadMenuItems(thread, allItems);
     const run = async (action: ThreadActionMenuId) => {
       const api = readLocalApi();
       if (!api) return;
@@ -362,7 +365,7 @@ export function useThreadActionMenu(input: {
           const workspacePath =
             thread.worktreePath ??
             projectCwd ??
-            readProjects().find(
+            readAllProjects().find(
               (candidate) =>
                 candidate.environmentId === thread.environmentId &&
                 candidate.id === thread.projectId,

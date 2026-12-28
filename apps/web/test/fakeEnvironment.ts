@@ -117,11 +117,12 @@ const makeServerConfig = (
   supportsIssues = false,
   settings: Record<string, unknown> = {},
   scratchWorkspaceRoot?: string,
+  capabilities?: Record<string, unknown>,
 ): ServerConfig => ({
   ...decodeServerConfig({
     environment: {
       ...descriptor,
-      capabilities: { ...descriptor.capabilities, issues: supportsIssues },
+      capabilities: { ...descriptor.capabilities, issues: supportsIssues, ...capabilities },
     },
     auth,
     cwd: "/workspace/render",
@@ -245,18 +246,8 @@ export interface FakeThread {
   readonly olderSettled?: true;
   /** Makes this a thread whose snooze has ended, which the sidebar marks Woke until it is visited. */
   readonly woke?: true;
-  /** What the sidebar's list goes by, where it differs from a plain thread. */
-  readonly shell?: Partial<
-    Pick<
-      OrchestrationV2ThreadShell,
-      | "latestUserMessageAt"
-      | "pinnedAt"
-      | "settledAt"
-      | "settledOverride"
-      | "snoozedAt"
-      | "snoozedUntil"
-    >
-  >;
+  /** Fields of the shell that this thread sets differently. */
+  readonly shell?: Partial<OrchestrationV2ThreadShell>;
   /** Makes this a thread deleted on the server: the shell leaves it out and its detail says so. */
   readonly deleted?: true;
   readonly id: ThreadId;
@@ -637,6 +628,7 @@ export function installFakeEnvironment(
     readonly providers?: ReadonlyArray<unknown>;
     readonly settings?: Record<string, unknown>;
     readonly scratchWorkspaceRoot?: string;
+    readonly capabilities?: Record<string, unknown>;
     /** The host's managed Folder and main Chat. */
     readonly managed?: Pick<ServerConfig, "lazurioManagedFolder" | "lazurioMainChat">;
     /** Groups the project with its copy on another machine. */
@@ -650,6 +642,7 @@ export function installFakeEnvironment(
       fixtures.some((thread) => (thread.issues?.length ?? 0) > 0),
       options?.settings,
       options?.scratchWorkspaceRoot,
+      options?.capabilities,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
     ...options?.managed,

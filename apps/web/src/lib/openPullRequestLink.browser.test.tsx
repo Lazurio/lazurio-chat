@@ -22,8 +22,8 @@ vi.mock(import("../state/environments"), async (original) => ({
 }));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
-  readProjects: () => state.projects ?? [project],
-  useProjects: () => [project],
+  readAllProjects: () => state.projects ?? [project],
+  useAllProjects: () => [project],
   readProject: () => project,
   readThreadShell: (ref: ScopedThreadRef) =>
     state.threadShells?.[scopedThreadKey(ref)] ?? { projectId: "project", worktreePath: null },

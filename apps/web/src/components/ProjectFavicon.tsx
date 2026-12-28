@@ -16,6 +16,7 @@ import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { LazurioStone } from "~/lazurio/LazurioStone";
+import { MainChatIcon } from "~/lazurio/MainChatIcon";
 import { cn } from "~/lib/utils";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
@@ -232,6 +233,7 @@ function ProjectFaviconFallback({
   readonly projectName?: string | undefined;
 }) {
   if (projectName?.trim() === "Lazurio") return <LazurioStone className={className} />;
+  if (projectName?.trim() === "Coordinator") return <MainChatIcon className={className} />;
   if (projectName && projectName.trim().length > 0) {
     const identity = deriveProjectIdentity(projectName);
     return (

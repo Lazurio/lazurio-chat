@@ -13,7 +13,7 @@ import { useRef, useState } from "react";
 
 import { usePullRequestPreviewTarget } from "~/lib/openPullRequestLink";
 import { cn } from "~/lib/utils";
-import { useProjects } from "~/state/entities";
+import { useAllProjects } from "~/state/entities";
 import { linkedPullRequestDetailAtom } from "~/state/pullRequests";
 import { environmentThreadShells } from "~/state/threads";
 import { useDebouncedValue } from "~/state/queries";
@@ -153,7 +153,7 @@ function LinkPullRequestDialog({ open, threadRef, onOpenChange }: LinkPullReques
   const [submitError, setSubmitError] = useState<string | null>(null);
   const projectId =
     useAtomValue(environmentThreadShells.threadWorkspaceAtom(threadRef))?.projectId ?? null;
-  const projects = useProjects();
+  const projects = useAllProjects();
   const project = projects.find(
     (project) => project.environmentId === threadRef.environmentId && project.id === projectId,
   );

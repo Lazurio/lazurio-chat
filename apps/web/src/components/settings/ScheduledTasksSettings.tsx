@@ -110,6 +110,7 @@ import {
 } from "../../state/environments";
 import {
   useDestinationThreadShells,
+  useProject,
   useProjects,
   useQuietThreadShellSelector,
   useThreadModelSelection,
@@ -1721,7 +1722,19 @@ function ScheduledTaskEditorForm({
     connected ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null,
     messages,
   );
-  const allProjects = useProjects();
+  const offeredProjects = useProjects();
+  const taskProject = useProject(
+    task && { environmentId: initialEnvironmentId, projectId: task.projectId },
+  );
+  // A task of the main Chat keeps its project, which no list offers.
+  const allProjects =
+    taskProject === null ||
+    offeredProjects.some(
+      ({ environmentId, id }) =>
+        environmentId === taskProject.environmentId && id === taskProject.id,
+    )
+      ? offeredProjects
+      : [...offeredProjects, taskProject];
   const projectsOn = (id: EnvironmentId) =>
     allProjects.filter(
       (project) => project.environmentId === id && matchesScheduledTaskScope(scope, id, project.id),

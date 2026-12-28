@@ -69,7 +69,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { readLinkedThreadOpen, useLinkedThreadOpener } from "../../state/linkedThreadView";
 import {
-  useProjects,
+  useAllProjects,
   useQuietThreadProjection,
   useQuietThreadShellSelector,
   useThreadRelationshipShells,
@@ -560,7 +560,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   const threadHasSubagents = useThreadHasSubagents(ref);
   const hiddenKeys = useHiddenThreadKeys();
   const hidingAnywhere = useAnyEnvironmentHiding();
-  const allProjects = useProjects();
+  const allProjects = useAllProjects();
   const archived = useArchivedThreadSnapshots([props.environmentId]);
   const archivedShells = archived.snapshots.find(
     (entry) => entry.environmentId === props.environmentId,

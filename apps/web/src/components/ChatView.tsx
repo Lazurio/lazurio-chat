@@ -231,6 +231,7 @@ import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useTheme } from "../hooks/useTheme";
 import { FigureRoom } from "../lazurio/Buddy";
+import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
 import { copyActiveReference } from "../lib/copyThreadReference";
@@ -1267,6 +1268,7 @@ export default function ChatView(props: ChatViewProps) {
     return labels;
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
+  const isMainChat = useIsMainChat(activeThreadRef);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
@@ -1393,6 +1395,8 @@ export default function ChatView(props: ChatViewProps) {
       ? scopeProjectRef(activeThreadEnvironmentId, activeThreadProjectId)
       : null;
   const activeProject = useProject(activeProjectRef);
+  // In the main Chat and its side chats: the server takes no other thread there.
+  const inMainChatProject = useIsMainChatProject(activeProjectRef);
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
   const missingPath = missingWorkspacePath(serverRuntime?.lastError);
@@ -1422,6 +1426,7 @@ export default function ChatView(props: ChatViewProps) {
           changeProject: !activeThread?.worktreePath && activeProject?.isScratch !== true,
           canMove:
             canMoveWorkspace &&
+            !inMainChatProject &&
             canOperateThread &&
             activeThreadShell?.archivedAt === null &&
             activeThreadShell.lineage.relationshipToParent !== "subagent" &&
@@ -3204,6 +3209,7 @@ export default function ChatView(props: ChatViewProps) {
           requestPending: pendingApprovals.length > 0 || pendingUserInputs.length > 0,
           recovery: activeThreadShell.limitRecovery ?? null,
           snoozedUntil: activeThreadShell.snoozedUntil,
+          canSnooze: !isMainChat,
           timestampFormat,
           onChange: async (limitRecovery) => {
             const result = await updateThreadMetadata({
@@ -3589,7 +3595,7 @@ export default function ChatView(props: ChatViewProps) {
       composerDraftTarget,
       setThreadError,
     });
-  const canForkInView = !embedded || sideThreadKind === "side-chat";
+  const canForkInView = (!embedded || sideThreadKind === "side-chat") && !inMainChatProject;
   const forkEnabled = Boolean(
     activeThread &&
     canRunThreadCommand &&
@@ -4260,9 +4266,12 @@ export default function ChatView(props: ChatViewProps) {
               originThreadEnvironmentId={originRef?.environmentId}
               originThreadId={originRef?.threadId}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
-              // Pop-outs and archived history show the project as a label.
+              // Pop-outs, archived history and the main Chat show the project as a label. The phone's
+              // header shows none, only the option, which leaves the main Chat for the Folder.
               onNewThreadInProject={
-                poppedOut || activeProject?.archivedAt != null
+                poppedOut ||
+                activeProject?.archivedAt != null ||
+                (inMainChatProject && !shellPhoneHeader)
                   ? undefined
                   : handleNewThreadInActiveProjectStable
               }

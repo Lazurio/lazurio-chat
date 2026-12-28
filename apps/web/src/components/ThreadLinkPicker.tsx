@@ -19,7 +19,7 @@ import { CheckIcon, MessageSquareIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
 
-import { useProjects } from "~/state/entities";
+import { useAllProjects } from "~/state/entities";
 import { useConnectedEnvironmentIds, useEnvironmentLabel } from "~/state/environments";
 import { useThreadSearch } from "~/state/queries";
 import { environmentThreadShells } from "~/state/threads";
@@ -110,7 +110,7 @@ export function ThreadLinkPicker({
 }) {
   const gt = useGT();
   const threads = useAtomValue(threadLinkPickerThreadsAtomFamily(environmentId));
-  const projects = useProjects();
+  const projects = useAllProjects();
   const otherEnvironmentIds = useConnectedEnvironmentIds().filter((id) => id !== environmentId);
   const environmentLabel = useEnvironmentLabel(environmentId) ?? gt`this environment`;
   const [query, setQuery] = useState("");
