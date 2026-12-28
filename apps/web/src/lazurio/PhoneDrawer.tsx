@@ -174,7 +174,7 @@ export function PhoneDrawerActions({
         onClick={onNewChat}
       >
         <SquarePenIcon />
-        <span>{gt`New chat`}</span>
+        <span>{gt`New Chat`}</span>
       </button>
       <div className={styles.drawerTools}>
         <button

@@ -154,13 +154,13 @@ it("shares recent searches across tabs and keeps them for the session when stora
   await expect.element(recent).not.toBeInTheDocument();
 });
 
-it("keeps New chat and search above the scrolling project scope during search", async () => {
+it("keeps New Chat and search above the scrolling project scope during search", async () => {
   // With one project there is nothing to choose, so its row stays away.
   const { app, search, results } = await openSearchApp([], undefined, {
     extraProjects: [{ id: ProjectId.make("project-other"), title: "Other" }],
   });
   await using _app = app;
-  const newChat = page.getByRole("button", { name: "New chat", exact: true });
+  const newChat = page.getByRole("button", { name: "New Chat", exact: true });
   const projects = page.getByRole("combobox", { name: "Projects" });
   await expect.element(newChat).toBeVisible();
   newChat.element().focus();
@@ -179,7 +179,7 @@ it("keeps New chat and search above the scrolling project scope during search", 
   await expect.element(search).toHaveValue("search-");
 });
 
-it("keeps a single New chat and search toggle at the bottom of the phone drawer", async () => {
+it("keeps a single New Chat and search toggle at the bottom of the phone drawer", async () => {
   const touch = async (enabled: boolean) => {
     await cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
   };
@@ -191,7 +191,7 @@ it("keeps a single New chat and search toggle at the bottom of the phone drawer"
   await page.viewport(390, 844);
   await page.getByRole("button", { name: "Toggle main sidebar" }).click();
   const projects = page.getByRole("combobox", { name: "Projects" });
-  const newChat = page.getByRole("button", { name: "New chat", exact: true });
+  const newChat = page.getByRole("button", { name: "New Chat", exact: true });
   const toggle = page.getByRole("button", { name: "Search threads" });
   const search = page.getByRole("combobox", { name: "Search threads" });
   await expect.element(projects).toBeVisible();
