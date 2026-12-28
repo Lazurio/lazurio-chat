@@ -1,5 +1,6 @@
 import { msg, useGT, useMessages, type Msg } from "gt-react";
 
+import { useSettingsLabels } from "../../lazurio/settings";
 import {
   WorkspaceBreadcrumb,
   WorkspaceBreadcrumbItem,
@@ -15,15 +16,15 @@ const SETTINGS_BREADCRUMB_LABELS: Readonly<Record<string, string | Msg>> = {
   "/settings/open-source-licenses": msg("Open source licenses"),
 };
 
-function settingsBreadcrumbLabel(pathname: string): string | Msg | null {
+export function useSettingsPageLabel(pathname: string): string | Msg | null {
   const normalizedPathname = pathname.replace(/\/+$/, "") || "/";
-  return SETTINGS_BREADCRUMB_LABELS[normalizedPathname] ?? null;
+  return useSettingsLabels(SETTINGS_BREADCRUMB_LABELS)[normalizedPathname] ?? null;
 }
 
 export function SettingsBreadcrumb({ pathname }: { pathname: string }) {
   const gt = useGT();
   const m = useMessages();
-  const sectionLabel = settingsBreadcrumbLabel(pathname);
+  const sectionLabel = useSettingsPageLabel(pathname);
 
   return (
     <WorkspaceBreadcrumb ariaLabel={gt`Settings breadcrumb`}>

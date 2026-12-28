@@ -248,17 +248,17 @@ export function SettingsSection({
       {...sectionProps}
       ref={targetRef}
       tabIndex={sectionProps.id ? -1 : sectionProps.tabIndex}
-      className={cn(!hideTitle && "space-y-2.5", className)}
+      className={cn(!hideTitle && "space-y-3 phone:space-y-2", className)}
     >
       {hideTitle ? (
         <h2 className="sr-only">{title}</h2>
       ) : (
         <div
           data-settings-scroll-target
-          className="flex min-h-7 flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3 sm:px-4"
+          className="flex min-h-7 flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3.5 phone:min-h-5 phone:px-4.5"
         >
           <div className="flex min-w-0 items-center gap-1">
-            <h2 className="flex min-h-7 items-center gap-2 text-base font-semibold text-foreground">
+            <h2 className="flex min-h-7 items-center gap-2 text-base font-bold text-foreground phone:min-h-5 phone:text-sm phone:font-medium phone:text-muted-foreground">
               {icon}
               <span dir={typeof title === "string" ? textDirection(title) : undefined}>
                 {title}
@@ -447,7 +447,7 @@ export function SettingsRow({
       <SettingsInertControl
         reason={inertReason}
         labelledBy={titleId}
-        className="w-full @min-[32rem]/settings-row:w-auto"
+        className="w-full has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:w-auto @min-[32rem]/settings-row:w-auto"
       >
         {control}
       </SettingsInertControl>
@@ -504,6 +504,7 @@ export function SettingsRow({
     ) : null;
   const renderedStatus = status;
 
+  // A lone switch stays beside its text in a narrow row. It renders a hidden form input after it.
   return (
     <div
       {...rowProps}
@@ -511,15 +512,19 @@ export function SettingsRow({
       tabIndex={rowProps.tabIndex ?? -1}
       data-slot="settings-row"
       className={cn(
-        "group/settings-row @container/settings-row rounded-xl px-3 sm:px-4 aria-disabled:opacity-64 aria-disabled:[&_*]:text-muted-foreground",
-        children ? "pt-3 pb-1" : "py-3",
+        "group/settings-row @container/settings-row rounded-xl px-4 aria-disabled:opacity-64 aria-disabled:[&_*]:text-muted-foreground",
+        "phone:px-4.5",
+        children ? "pt-3.5 pb-1" : "py-3.5 phone:py-3",
         className,
       )}
     >
-      <div className="flex flex-col gap-3 @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8">
+      <div className="flex flex-col gap-3 has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:flex-row has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:items-center @min-[32rem]/settings-row:grid @min-[32rem]/settings-row:grid-cols-[minmax(0,1fr)_auto] @min-[32rem]/settings-row:items-center @min-[32rem]/settings-row:gap-8">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex min-h-5 items-center gap-1.5">
-            <h3 id={titleId} className="min-w-0 text-sm font-medium text-foreground">
+            <h3
+              id={titleId}
+              className="min-w-0 text-row font-medium text-foreground phone:text-base phone:font-normal"
+            >
               {title}
             </h3>
             {renderedReset ? (
@@ -542,7 +547,7 @@ export function SettingsRow({
             ) : null}
           </div>
           {description ? (
-            <p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">
+            <p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground phone:text-sm">
               {description}
             </p>
           ) : null}
@@ -551,7 +556,7 @@ export function SettingsRow({
           ) : null}
         </div>
         {renderedControl ? (
-          <div className="flex w-full min-w-0 shrink-0 items-center gap-2 @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">
+          <div className="flex w-full min-w-0 shrink-0 items-center gap-2 has-[[data-slot=switch]:first-child+input:last-child,[data-compact-control]]:w-auto @min-[32rem]/settings-row:w-auto @min-[32rem]/settings-row:justify-end @min-[32rem]/settings-row:[&_[data-slot=select-trigger]]:min-w-40">
             {renderedControl}
           </div>
         ) : null}

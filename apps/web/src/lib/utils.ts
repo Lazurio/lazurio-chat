@@ -15,6 +15,7 @@ const twMerge = extendTailwindMerge({
     theme: {
       text: ["2xs", "3xs", "4xs", "5xs", "row", "brand", "control", "greeting"],
       "font-weight": ["brand", "lead", "greeting", "greeting-phone"],
+      radius: ["tile"],
     },
     classGroups: { "bg-image": [{ bg: ["composer-seam-below", "composer-seam-above"] }] },
   },
