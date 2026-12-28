@@ -150,10 +150,12 @@ export function useApprovalDecisions({
     const said = text.startsWith(GITHUB_SAID) ? text.slice(GITHUB_SAID.length) : null;
     return said === null ? text : gt`GitHub refused it: ${{ detail: said }}`;
   };
-  const problemOfWrite = (result: Failed, describe = (reason: string) => reason) =>
-    isAnswerLost(result)
-      ? gt`The answer did not come, so it is not known what was written. Trying again is safe.`
-      : describe(problemOf(result));
+  const problemOfWrite = (result: Failed, describe?: (reason: string) => string) => {
+    if (isAnswerLost(result))
+      return gt`The answer did not come, so it is not known what was written. Trying again is safe.`;
+    const reason = problemOf(result);
+    return describe?.(reason) ?? reason;
+  };
   /** What GitHub did not confirm once the first step was done, and why. */
   const withoutText = (to: PullRequestActor) => (reason: string) => {
     const text = gt`${{ name: personName(to) }} already has it, but GitHub did not confirm the text.`;
