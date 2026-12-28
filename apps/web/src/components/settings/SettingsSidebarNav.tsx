@@ -455,33 +455,36 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
       {...navProps}
       className="flex w-60 shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground"
     >
+      {/* Above the scroll area: a link to a section far down must not scroll the search away. */}
+      <div className="px-2 pt-2">
+        <div className="flex h-9 items-center gap-2 rounded-lg border border-input px-2 text-sidebar-muted-foreground focus-within:border-ring">
+          <SearchIcon className="size-4 shrink-0 text-sidebar-muted-foreground/80" />
+          {/* Native search inputs clear on Escape even during IME composition. */}
+          <SidebarInput
+            ref={searchInputRef}
+            nativeInput
+            {...searchInputProps}
+            className="min-w-0 flex-1"
+          />
+          {isSearching ? (
+            <Button
+              type="button"
+              size="icon-micro"
+              variant="ghost-muted"
+              className="shrink-0"
+              aria-label={gt`Clear settings search`}
+              onClick={clearSearchAndFocus}
+            >
+              <XIcon className="size-3" />
+            </Button>
+          ) : (
+            <Kbd>/</Kbd>
+          )}
+        </div>
+      </div>
       <SidebarContent className="overflow-x-hidden">
         <SidebarGroup>
           <div className="flex flex-col gap-2">
-            <div className="flex h-9 items-center gap-2 rounded-lg border border-input px-2 text-sidebar-muted-foreground focus-within:border-ring">
-              <SearchIcon className="size-4 shrink-0 text-sidebar-muted-foreground/80" />
-              {/* Native search inputs clear on Escape even during IME composition. */}
-              <SidebarInput
-                ref={searchInputRef}
-                nativeInput
-                {...searchInputProps}
-                className="min-w-0 flex-1"
-              />
-              {isSearching ? (
-                <Button
-                  type="button"
-                  size="icon-micro"
-                  variant="ghost-muted"
-                  className="shrink-0"
-                  aria-label={gt`Clear settings search`}
-                  onClick={clearSearchAndFocus}
-                >
-                  <XIcon className="size-3" />
-                </Button>
-              ) : (
-                <Kbd>/</Kbd>
-              )}
-            </div>
             {isSearching && results.length === 0 ? (
               <p
                 role="status"
