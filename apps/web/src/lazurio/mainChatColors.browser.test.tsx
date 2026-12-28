@@ -19,6 +19,7 @@ import {
 } from "~/themePalette";
 import { render } from "../../test/render";
 import { SERVER_THEME_ID } from "./palette";
+import { PHONE_DRAWER } from "./PhoneDrawer";
 
 /** The accents that an Environment can publish, for the light and the dark appearance. */
 const ACCENTS = {
@@ -101,14 +102,16 @@ function backgrounds(element: Element): ReadonlyArray<Layer> {
 
 /** Every visible text of the row and its mark, with the contrast on what is painted under it. */
 function contrasts(row: HTMLElement) {
-  const parts: Array<{ part: string; ratio: number }> = [];
+  const parts: Array<{ part: string; ratio: number; needed: number }> = [];
   for (const element of row.querySelectorAll<HTMLElement | SVGElement>("*")) {
     const text = [...element.childNodes]
       .filter((node) => node.nodeType === Node.TEXT_NODE)
       .map((node) => node.textContent!.trim())
       .join("");
     const isMark = element.matches('[data-slot="main-chat-icon"]');
-    if (text === "" && !isMark) continue;
+    // A phone's row says its status with an icon alone.
+    const isIcon = element.matches('[data-testid="sidebar-row-phone"] svg');
+    if (text === "" && !isMark && !isIcon) continue;
     const box = element.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
     let opacity = 1;
@@ -119,7 +122,12 @@ function contrasts(row: HTMLElement) {
     const under = luminance(grounds);
     const ink = luminance([...grounds, { color: getComputedStyle(element).color, opacity }]);
     const [low, high] = [under, ink].toSorted((a, b) => a - b);
-    parts.push({ part: isMark ? "mark" : text, ratio: (high! + 0.05) / (low! + 0.05) });
+    parts.push({
+      part: isMark ? "mark" : text || "icon",
+      ratio: (high! + 0.05) / (low! + 0.05),
+      // WCAG 2.2 asks less of an icon (1.4.11) than of a text (1.4.3).
+      needed: isIcon ? 3 : 4.5,
+    });
   }
   return parts;
 }
@@ -220,27 +228,32 @@ it.each(THEMES.flatMap((theme) => (["light", "dark"] as const).map((mode) => ({ 
     using _theme = wearTheme(theme, mode);
     await using screen = await render(
       <div className="flex">
-        {/* On a phone the sheet around the sidebar paints its background. */}
-        {(["desktop", "phone"] as const).map((place) => (
+        {(["desktop", "phone", "drawer"] as const).map((place) => (
           <div
             key={place}
             data-ground
             className="flex bg-sidebar"
+            // On a phone the sheet around the sidebar paints its background, beside the Lazurio
+            // panel another one.
             {...(place === "desktop" ? { "data-app-sidebar": "" } : {})}
+            {...(place === "drawer"
+              ? { style: { backgroundColor: PHONE_DRAWER.style.backgroundColor } }
+              : {})}
           >
-            {(["card", "folder"] as const).map((variant) =>
-              [false, true].map((isActive) => (
-                <ul key={`${variant}:${isActive}`} data-app-sidebar className="w-72 p-1">
-                  {rows.map((sample) => (
-                    <Row
-                      key={sample.thread.title}
-                      sample={sample}
-                      variant={variant}
-                      isActive={isActive}
-                    />
-                  ))}
-                </ul>
-              )),
+            {(place === "drawer" ? (["phone"] as const) : (["card", "folder"] as const)).map(
+              (variant) =>
+                [false, true].map((isActive) => (
+                  <ul key={`${variant}:${isActive}`} data-app-sidebar className="w-72 p-1">
+                    {rows.map((sample) => (
+                      <Row
+                        key={sample.thread.title}
+                        sample={sample}
+                        variant={variant}
+                        isActive={isActive}
+                      />
+                    ))}
+                  </ul>
+                )),
             )}
           </div>
         ))}
@@ -252,9 +265,9 @@ it.each(THEMES.flatMap((theme) => (["light", "dark"] as const).map((mode) => ({ 
     const measure = (row: HTMLElement, state: string) => {
       const ground = painted(backgrounds(row));
       expect(ground).not.toEqual(painted(backgrounds(row.closest("[data-ground]")!)));
-      for (const { part, ratio } of contrasts(row)) {
+      for (const { part, ratio, needed } of contrasts(row)) {
         measured += 1;
-        if (ratio < 4.5) unreadable.push(`${state}: ${part} ${ratio.toFixed(2)}`);
+        if (ratio < needed) unreadable.push(`${state}: ${part} ${ratio.toFixed(2)}`);
       }
       return ground;
     };
@@ -264,6 +277,11 @@ it.each(THEMES.flatMap((theme) => (["light", "dark"] as const).map((mode) => ({ 
     expect(measure(shown[0]!, "hovered")).not.toEqual(ground);
     const hovered = getComputedStyle(shown[0]!).backgroundColor;
     await userEvent.unhover(shown[0]!);
+    // One color for a state, whatever the row is like. The pointer rests on one of them.
+    const colors = shown
+      .filter((row) => !row.matches(":hover"))
+      .map((row) => `${row.ariaCurrent} ${getComputedStyle(row).backgroundColor}`);
+    expect(new Set(colors).size).toBe(2);
     for (const row of shown) {
       if (row.hasAttribute("aria-current")) {
         measure(row, "open");

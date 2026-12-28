@@ -4266,9 +4266,12 @@ export default function ChatView(props: ChatViewProps) {
               originThreadEnvironmentId={originRef?.environmentId}
               originThreadId={originRef?.threadId}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
-              // Pop-outs, archived history and the main Chat show the project as a label.
+              // Pop-outs, archived history and the main Chat show the project as a label. The phone's
+              // header shows none, only the option, which leaves the main Chat for the Folder.
               onNewThreadInProject={
-                poppedOut || activeProject?.archivedAt != null || inMainChatProject
+                poppedOut ||
+                activeProject?.archivedAt != null ||
+                (inMainChatProject && !shellPhoneHeader)
                   ? undefined
                   : handleNewThreadInActiveProjectStable
               }

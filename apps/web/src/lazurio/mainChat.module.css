@@ -55,6 +55,7 @@
   --contrast-secondary-label: var(--dim);
   --contrast-muted-foreground: var(--dim);
   --contrast-icon-muted: var(--dim);
+  --sidebar-muted-foreground: var(--dim);
   --info-foreground: var(--row-info);
   --warning-foreground: var(--row-warning);
   --error-foreground: var(--row-error);
@@ -80,12 +81,12 @@
   color: color-mix(in oklab, var(--tint), var(--ink) 45%);
 }
 
-.row:hover {
+/* The attribute, which every row has, puts these over the states of the phone's own rows. */
+.row[data-sidebar-row]:is(:hover, :active) {
   background: color-mix(in oklab, var(--tint) var(--hover), transparent);
 }
 
-.row[aria-current],
-.row[aria-current]:hover {
+.row[data-sidebar-row][aria-current] {
   background: color-mix(in oklab, var(--tint) var(--open), transparent);
 }
 
