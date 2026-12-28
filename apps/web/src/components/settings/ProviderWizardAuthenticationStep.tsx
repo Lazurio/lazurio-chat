@@ -2,6 +2,10 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
+  managedInstanceLocks,
+  missingProviderProgram,
+} from "@t3tools/client-runtime/provider-instance-settings";
+import {
   isProviderSignedIn,
   isProviderSignInActive,
   providerNames,
@@ -12,10 +16,12 @@ import {
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useGT, useMessages } from "gt-react";
 
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironmentQuery } from "../../state/query";
 import { providersIgnoringCheckedAtAtom, serverEnvironment } from "../../state/server";
 import { Button } from "../ui/button";
 import { WizardFooter, WizardPanel } from "../ui/wizard";
+import { InlineCodeText } from "./InlineCodeText";
 import { ProviderAuthenticationSection, SignInStatus } from "./ProviderAuthenticationSection";
 import { ProviderSetupSection } from "./ProviderSetupSection";
 import { SettingsGroup } from "./SettingsGroup";
@@ -33,13 +39,19 @@ export function ProviderWizardAuthenticationStep({
   readonly onFinish: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const provider = useAtomValue(providersIgnoringCheckedAtAtom(environmentId), (providers) =>
     providers.find((candidate) => candidate.instanceId === instanceId),
   );
   const query = useEnvironmentQuery(
     serverEnvironment.providerAuthState({ environmentId, input: { instanceId } }),
-    useMessages(),
+    m,
   );
+  const config = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (value) => value?.settings.providerInstances[instanceId]?.config,
+  );
+  const managedPolicy = useManagedPolicy(environmentId);
   const auth = query.data;
   const active = isProviderSignInActive(auth);
   const signedIn = provider !== undefined && isProviderSignedIn(provider, auth);
@@ -56,13 +68,26 @@ export function ProviderWizardAuthenticationStep({
       signedIn ||
       provider.auth.status === "unauthenticated" ||
       !isProviderSnapshotHealthy(provider));
+  const missing =
+    provider &&
+    missingProviderProgram(
+      provider,
+      config,
+      m,
+      managedInstanceLocks(managedPolicy, provider.driver, m),
+    );
   const done = signedIn || (!checking && !needsAccount);
 
   return (
     <>
       <WizardPanel className="min-h-72">
         <SettingsGroup variant="plain">
-          {provider?.setup?.canInstall ? (
+          {missing?.managed && !checking ? (
+            <SettingsRow
+              title={<InlineCodeText>{missing.title}</InlineCodeText>}
+              description={<InlineCodeText>{missing.detail}</InlineCodeText>}
+            />
+          ) : provider?.setup?.canInstall && !missing?.managed ? (
             // Installs the provider's CLI first when it is missing, then signs in.
             <ProviderSetupSection
               environmentId={environmentId}

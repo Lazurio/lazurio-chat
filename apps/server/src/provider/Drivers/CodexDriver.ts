@@ -90,6 +90,16 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
+const decodeAuthFileAccount = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      OPENAI_API_KEY: Schema.optional(Schema.NullOr(Schema.String)),
+      tokens: Schema.optional(
+        Schema.NullOr(Schema.Struct({ account_id: Schema.optional(Schema.NullOr(Schema.String)) })),
+      ),
+    }),
+  ),
+);
 
 const DRIVER_KIND = ProviderDriverKind.make("codex");
 const CODEX_STANDALONE_HOME_PATTERN = /^(.*)\/packages\/standalone\//is;
@@ -298,6 +308,22 @@ export const CodexDriver: ProviderDriver<
         Effect.map((capabilities) => withCodexNativeLatestVersion(capabilities, httpClient)),
       );
 
+    // The auth.json directory. Auth overlays use effectiveHomePath; the continuation key would
+    // conflate them with shared homes.
+    const accountKey = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
+    // A running app-server reloads auth.json only while its account ID stays the same. Its protocol
+    // reports neither that ID nor which API key it uses, so compare a digest of the saved one.
+    const digest = yield* Digest.Digest;
+    const loginAccount = fileSystem.readFileString(pathService.join(accountKey, "auth.json")).pipe(
+      Effect.flatMap((json) => {
+        const auth = Option.getOrUndefined(decodeAuthFileAccount(json));
+        const account = auth?.tokens?.account_id || auth?.OPENAI_API_KEY;
+        return account
+          ? digest.digestHex(Digest.sha256, new TextEncoder().encode(account))
+          : Effect.undefined;
+      }),
+      Effect.orElseSucceed(() => undefined),
+    );
     const skillNamesByCwd = new Map<string, ReadonlySet<string>>();
     const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
@@ -322,6 +348,7 @@ export const CodexDriver: ProviderDriver<
           {
             onUsageLimits: (update) => snapshot.applyUsageLimits(update),
             usageLogin: () => login,
+            loginAccount,
             models: Effect.suspend(() => snapshot.getSnapshot).pipe(
               Effect.map((value) => value.models),
             ),
@@ -403,9 +430,6 @@ export const CodexDriver: ProviderDriver<
           }),
       ),
     );
-    // The auth.json directory. Auth overlays use effectiveHomePath; the continuation key would
-    // conflate them with shared homes.
-    const accountKey = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
     const auth = yield* makeCodexCliAuth({
       instanceId,
       credentialKey: `codex:${accountKey}`,

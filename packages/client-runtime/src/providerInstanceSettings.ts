@@ -163,6 +163,7 @@ export function providerEnvironmentUnavailableText(
 }
 
 export interface ManagedInstanceLocks {
+  readonly organization: string;
   /** Keys inside the instance's `config` users cannot change. */
   readonly configKeys: ReadonlySet<string>;
   /** Environment variables users cannot edit, rename, or remove. */
@@ -183,6 +184,7 @@ export function managedInstanceLocks(
   const fieldsUnder = (prefix: string) =>
     new Set(paths.flatMap((path) => (path.startsWith(prefix) ? [path.slice(prefix.length)] : [])));
   return {
+    organization: policy.organization,
     configKeys: fieldsUnder("config."),
     environmentNames: fieldsUnder("environment."),
     wholeEnvironment: paths.includes("environment"),
@@ -600,6 +602,7 @@ export function missingProviderProgram(
   provider: ServerProvider | undefined,
   config: unknown,
   resolve: M = mSource,
+  locks?: ManagedInstanceLocks,
 ) {
   if (provider === undefined || provider.installed || provider.driver === "antigravity")
     return null;
@@ -615,8 +618,19 @@ export function missingProviderProgram(
   const isUsual = configured === usual;
   const command = `\`${configured}\``;
   const usualCommand = `\`${usual}\``;
+  const title = resolve(msg`Can't start ${{ command }}`);
+  if (locks?.configKeys.has("binaryPath")) {
+    return {
+      title,
+      managed: true,
+      detail: resolve(
+        msg`${{ organization: locks.organization }} manages this command. Ask its administrator to install the program.`,
+      ),
+    };
+  }
   return {
-    title: resolve(msg`Can't start ${{ command }}`),
+    title,
+    managed: false,
     detail: isUsual
       ? resolve(msg`Install ${{ provider: definition.label }}, or enter the full path to it.`)
       : resolve(msg`Change the command, or clear it to use ${{ command: usualCommand }}.`),

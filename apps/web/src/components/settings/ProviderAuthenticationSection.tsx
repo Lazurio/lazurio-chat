@@ -1,5 +1,3 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -37,6 +35,9 @@ import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useFinishedToast } from "../../hooks/useFinishedToast";
 import { isWebUrl } from "@t3tools/shared/url";
 import { ensureLocalApi } from "../../localApi";
+import { requiresProviderSignOut } from "@t3tools/contracts/managedPolicy";
+import { accountFailureText } from "../../lazurio/accountFailure";
+import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { textDirection } from "../../textDirection";
@@ -118,6 +119,7 @@ export function ProviderAuthenticationSection({
   const auth = query.data;
   const interaction = auth?.interaction;
   const active = isProviderSignInActive(auth);
+  const signOutFirst = requiresProviderSignOut(useManagedPolicy(environmentId), provider.driver);
   const signedIn = isProviderSignedIn(provider, auth);
   const isDiscovering = !query.error && isDiscoveringSignInMethods(provider, auth);
   const needsExternalSetup = signsInOutsideApp(provider, auth);
@@ -197,11 +199,7 @@ export function ProviderAuthenticationSection({
       if (result._tag === "Success") succeeded = true;
       else if (!isAtomCommandInterrupted(result)) {
         const failure = squashAtomCommandFailure(result);
-        setError(
-          failure instanceof Error
-            ? (thrownErrorMessage(failure, m) ?? failure.message)
-            : gt`Provider sign-in failed. Try again.`,
-        );
+        setError(accountFailureText(failure, m) ?? gt`Provider sign-in failed. Try again.`);
       }
     } catch {
       setError(gt`Provider sign-in failed. Try again.`);
@@ -363,7 +361,7 @@ export function ProviderAuthenticationSection({
             {signedIn ? (
               <ProviderAccountMenu
                 switchLabel={
-                  provider.setup?.canAuthenticate !== false && canStart
+                  !signOutFirst && provider.setup?.canAuthenticate !== false && canStart
                     ? usesCredentials
                       ? gt`Reconnect`
                       : gt`Switch account`

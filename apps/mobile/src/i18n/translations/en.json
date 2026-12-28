@@ -7401,6 +7401,7 @@
   "589d377cc1945adc": ["Reset the ", ["provider"], " provider to its defaults?"],
   "5331d5657b1f0a31": "Its saved settings, including any custom command, will be removed. It will also be turned off.",
   "434e8eab2cae6cc0": ["Can't start ", ["command"]],
+  "b79c7fd0c83f0f3d": [["organization"], " manages this command. Ask its administrator to install the program."],
   "19f8f13ec6f2eb91": ["Install ", ["provider"], ", or enter the full path to it."],
   "6fb46dcb3fdcdc6b": ["Change the command, or clear it to use ", ["command"], "."],
   "9b48dee535176302": ["The selected project has no checkout on ", ["environment"], "."],

@@ -7857,6 +7857,7 @@
   "589d377cc1945adc": ["Redefinir o provedor ", ["provider"], " para os padrões?"],
   "5331d5657b1f0a31": "As configurações salvas dele, incluindo qualquer comando personalizado, serão removidas. Ele também será desativado.",
   "434e8eab2cae6cc0": ["Não foi possível iniciar ", ["command"]],
+  "b79c7fd0c83f0f3d": [["organization"], " gerencia este comando. Peça ao administrador da organização que instale o programa."],
   "19f8f13ec6f2eb91": ["Instale o ", ["provider"], " ou informe o caminho completo."],
   "6fb46dcb3fdcdc6b": ["Altere o comando ou limpe-o para usar ", ["command"], "."],
   "9b48dee535176302": ["O projeto selecionado não tem checkout em ", ["environment"], "."],

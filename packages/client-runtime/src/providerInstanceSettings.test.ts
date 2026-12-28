@@ -2,12 +2,14 @@ import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ServerSettings } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildProviderInstanceOverridePatch,
   managedInstanceLocks,
+  missingProviderProgram,
   canWriteProviderOverride,
   resolveProviderInstanceEnablement,
   resolveRemoteOperateAccess,
@@ -166,3 +168,53 @@ describe("managedInstanceLocks", () => {
     expect(locks?.reason).toBe("Managed by Example Corp.");
   });
 });
+
+it.each(["codex", "claudeAgent", "pi"])(
+  "directs a missing %s command to whoever can fix it",
+  (kind) => {
+    const driver = ProviderDriverKind.make(kind);
+    const provider: ServerProvider = {
+      driver,
+      instanceId: ProviderInstanceId.make(kind),
+      enabled: true,
+      installed: false,
+      version: null,
+      status: "error",
+      auth: { status: "unknown" },
+      checkedAt: "2026-08-23T00:00:00.000Z",
+      models: [],
+      slashCommands: [],
+      skills: [],
+    };
+    const locks = managedInstanceLocks(
+      {
+        ...policy,
+        limits: { providers: { lockedInstanceFields: { [driver]: ["config.binaryPath"] } } },
+      },
+      driver,
+    );
+    const config = { binaryPath: "/missing/tool" };
+    const advice =
+      "Example Corp manages this command. Ask its administrator to install the program.";
+    for (const settings of [config, {}]) {
+      const own = missingProviderProgram(provider, settings);
+      const managed = missingProviderProgram(provider, settings, undefined, locks);
+      expect(own?.detail).toContain(settings === config ? "Change the command" : "Install ");
+      expect(own?.managed).toBe(false);
+      expect(managed).toMatchObject({ title: own?.title, detail: advice, managed: true });
+      expect(managed?.installCommand).toBeUndefined();
+      if (kind === "pi" && settings !== config)
+        expect(own?.installCommand).toContain("npm install");
+    }
+    const otherLock = managedInstanceLocks(
+      {
+        ...policy,
+        limits: { providers: { lockedInstanceFields: { [driver]: ["config.homePath"] } } },
+      },
+      driver,
+    );
+    expect(missingProviderProgram(provider, config, undefined, otherLock)).toEqual(
+      missingProviderProgram(provider, config),
+    );
+  },
+);
