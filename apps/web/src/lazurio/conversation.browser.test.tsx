@@ -76,7 +76,7 @@ it.each([
 it("names who answers once per reply and folds its steps under one row", async () => {
   const container = document.createElement("div");
   container.style.cssText = "height: 800px; width: 900px; display: flex; flex-direction: column;";
-  await using screen = await render(
+  await using _screen = await render(
     <MessagesTimeline
       {...timelineProps([
         message("question", "user", "What changed in the offer?"),
