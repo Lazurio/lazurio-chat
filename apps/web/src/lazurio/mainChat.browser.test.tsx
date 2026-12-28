@@ -5,6 +5,7 @@ import {
   DEFAULT_RESOLVED_KEYBINDINGS,
   compileResolvedKeybindingsConfig,
 } from "@t3tools/shared/keybindings";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -93,17 +94,22 @@ const listed = () =>
 async function open({
   managed = true,
   folders = true,
-  at = plain as { id: string },
-}: { managed?: boolean; folders?: boolean; at?: { id: string } } = {}) {
+  group,
+  at = plain,
+}: { managed?: boolean; folders?: boolean; group?: ThreadGroup; at?: { id: string } } = {}) {
   await using stack = new AsyncDisposableStack();
   stack.defer(() => {
     useThreadSelectionStore.getState().clearSelection();
     localStorage.clear();
   });
+  const grouped = (thread: typeof main) =>
+    group ? { ...thread, shell: { ...thread.shell, group } } : thread;
   appAtomRegistry.reset();
+  useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
   await page.viewport(1280, 900);
   stack.use(
-    installFakeEnvironment([main, first, second, plain], {
+    installFakeEnvironment([grouped(main), grouped(first), second, plain], {
+      settings: { threadGroupsEnabled: group !== undefined },
       acceptCommands: true,
       // In the browser the numbers belong to its own tabs.
       keybindings: [
@@ -203,6 +209,22 @@ describe("the main Chat in the app", () => {
     expect(buttons(first)).toContain("Unpin thread");
   });
 
+  it("joins no group, so a new Chat in one never opens in its project", async () => {
+    await using _app = await open({ group: { id: "desk", name: "Desk" } });
+    // The submenu with its group entries.
+    expect(await menuOf(main)).not.toContain("Organize");
+    expect(await menuOf(first)).toContain("Organize");
+    // Another client put it in this group. Here it still stands alone at the top.
+    expect(rowOf(main).dataset.testid).toBe("sidebar-row-card");
+    expect(rowOf(first).dataset.testid).toBe("sidebar-row-outline");
+    await userEvent.click(page.getByRole("button", { name: "Group actions for Desk" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "New thread in group" }));
+    await vi.waitFor(() => {
+      const drafts = Object.values(useComposerDraftStore.getState().draftThreadsByThreadKey);
+      expect(drafts.map(({ projectId }) => projectId)).toEqual([PROJECT_ID]);
+    });
+  });
+
   it("leaves the shortcuts for settling and unpinning without effect", async () => {
     await using _app = await open({ at: main });
     await expect.element(page.getByTestId("composer-editor")).toBeVisible();
@@ -231,16 +253,33 @@ describe("the main Chat in the app", () => {
     await expect.element(page.getByText("/fork", { exact: true })).not.toBeInTheDocument();
   });
 
-  it("keeps its project out of the lists and its name on the row", async () => {
-    await using _app = await open();
+  it("keeps its project out of the lists, also while it is open", async () => {
+    await using app = await open({ at: main });
     expect(rowOf(main).textContent).toContain("Coordinator");
+    const starts = () => page.getByRole("button", { name: /^New thread in / }).elements();
+    // The folder of the Lazurio project in the sidebar.
+    expect(starts().map((button) => button.ariaLabel)).toEqual(["New thread in render"]);
     await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
-    await userEvent.keyboard("Coordinator");
-    await expect
-      .element(page.getByRole("dialog").getByText("Chat Coordinator").first())
-      .toBeVisible();
-    const options = page.getByRole("option").elements();
-    expect(options.filter(({ textContent }) => textContent?.startsWith("Coordinator"))).toEqual([]);
+    const found = async (query: string) => {
+      await userEvent.fill(page.getByRole("dialog").getByRole("combobox"), query);
+      await expect.element(page.getByRole("option").first()).toBeVisible();
+      return page
+        .getByRole("option")
+        .elements()
+        .map(({ textContent }) => textContent);
+    };
+    // Finds the Chat, which names its project, and no entry for the project itself.
+    await vi.waitFor(async () => {
+      const options = await found("Coordinator");
+      expect(options).toHaveLength(1);
+      expect(options[0]).toMatch(/^Chat Coordinator/);
+    });
+    await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
+    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.keyboard("{ControlOrMeta>}{Shift>}o{/Shift}{/ControlOrMeta}");
+    await vi.waitFor(() => expect(app.path()).toMatch(/^\/draft\//));
+    const drafts = Object.values(useComposerDraftStore.getState().draftThreadsByThreadKey);
+    expect(drafts.map(({ projectId }) => projectId)).toEqual([PROJECT_ID]);
   });
 
   it("shows its default name in the user's language", async () => {

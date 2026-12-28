@@ -4264,9 +4264,9 @@ export default function ChatView(props: ChatViewProps) {
               originThreadEnvironmentId={originRef?.environmentId}
               originThreadId={originRef?.threadId}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
-              // Pop-outs and archived history show the project as a label.
+              // Pop-outs, archived history and the main Chat show the project as a label.
               onNewThreadInProject={
-                poppedOut || activeProject?.archivedAt != null
+                poppedOut || activeProject?.archivedAt != null || isMainChat
                   ? undefined
                   : handleNewThreadInActiveProjectStable
               }
