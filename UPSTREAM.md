@@ -34,6 +34,20 @@ Compare the following pairs separately, using exact paths and file status with r
 
 For the initial comparison, use the initial source and candidate. Mark comparisons without a predecessor as inapplicable. For each local difference, record its origin, purpose, consumer, affected path, decision to keep, adapt, or remove it, test evidence, and removal condition. Include conflicts, manual resolutions, and interface changes that merged without a conflict. Recheck workflows, permissions requested by automation, install links, and update destinations before publishing any branch.
 
+## Review an update
+
+The review of an update covers what this project answers for, not the whole upstream release. It reads:
+
+- every file that differs from the new upstream commit (`git diff --stat <new upstream commit> HEAD`), and every place where such a difference meets upstream code,
+- how upstream changed what this project and its deployments rely on, also in files this project leaves alone: sign-in and access, the managed policy, what leaves the machine, the calls and files that other programs rely on, how the app updates itself, and database migrations,
+- the record of the differences, with everything that changes for people.
+
+A defect in any of these holds the update. Every other file must be byte for byte that of the upstream release. The reviewer checks that, does not read those files one by one, and names in the verdict what was left out.
+
+A defect found there holds the update only when it makes something work worse for people than the version they use now. A defect that version has too is recorded as an issue. A deliberate change made upstream is taken as it is and listed. An Owner decides first only when it affects something this project relies on, or who can access what.
+
+State this scope in the request for the review.
+
 ## Verify behavior and measure two successive updates
 
 When authorized, compare a clean upstream baseline and the candidate under equivalent conditions. Record tool versions, cache state, dependency inputs, exact checks, expected and actual results, and reproducible evidence for each revision. Distinguish upstream failures from regressions and expected project differences.
