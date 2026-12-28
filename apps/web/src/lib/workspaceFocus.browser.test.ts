@@ -41,6 +41,16 @@ function conversationScroller(height: number) {
   return timeline;
 }
 
+/** A device whose main pointer is a finger. */
+function touchScreen() {
+  const realMatchMedia = window.matchMedia.bind(window);
+  return vi
+    .spyOn(window, "matchMedia")
+    .mockImplementation((query) =>
+      realMatchMedia(query === "(pointer: coarse)" ? "(min-width: 0px)" : query),
+    );
+}
+
 /** After a garbage collection, a pop-out's event recreates the root as its own window's class. */
 function moveToPopoutRealm(root: ShadowRoot) {
   const frame = document.createElement("iframe");
@@ -271,6 +281,27 @@ describe("workspace area focus", () => {
     // F6 from the message input moves on to the panel's own controls.
     expect(fixture.controller.move(1)).toBe(true);
     expect(document.activeElement).toBe(bringBack);
+  });
+
+  it("leaves a text field to a tap on touch, and F6 of a real keyboard still reaches it", () => {
+    using fixture = setup();
+    using _touch = touchScreen();
+    const composer = fixture.area("composer", 2);
+    const panel = fixture.area("panel", 3);
+    const search = document.createElement("input");
+    search.dataset.workspaceFocusDefault = "";
+    panel.element.prepend(search);
+    expect(fixture.controller.focus("panel")).toBe(true);
+    expect(document.activeElement).toBe(panel.button);
+    // Coming back to the panel does not raise the keyboard of the field used in it either.
+    search.focus();
+    composer.button.focus();
+    fixture.controller.focus("panel");
+    expect(document.activeElement).toBe(panel.button);
+    search.focus();
+    composer.button.focus();
+    fixture.controller.move(1);
+    expect(document.activeElement).toBe(search);
   });
 
   it("visits a side chat's areas in the panel's place in the cycle", () => {
