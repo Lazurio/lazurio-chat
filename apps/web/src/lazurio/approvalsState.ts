@@ -53,6 +53,12 @@ export const reassignApproval = createEnvironmentRpcCommand(connectionAtomRuntim
   tag: WS_METHODS.approvalsReassign,
 });
 
+/** A request read once, to see what an earlier attempt got through. */
+export const readApprovalRequest = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:request-now",
+  tag: WS_METHODS.approvalsRequest,
+});
+
 /** Finished work read once, to compare it right before a decision about it is written. */
 export const readApprovalWork = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "environment-data:approvals:work",
@@ -86,7 +92,11 @@ const approvalRecordsAtom = Atom.make<ApprovalRecords>(new Map()).pipe(
 
 export const useApprovalRecords = () => useAtomValue(approvalRecordsAtom);
 
-export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
+/** GitHub keeps what was decided, so the list is read again. Its search trails the write a little. */
+export function recordApproval(
+  environmentId: EnvironmentId,
+  record: Omit<ApprovalRecord, "at" | "left">,
+) {
   const next = new Map(appAtomRegistry.get(approvalRecordsAtom));
   next.set(ownKey(record.account, approvalKey(record.kind, record.item)), {
     ...record,
@@ -94,6 +104,7 @@ export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
     left: false,
   });
   appAtomRegistry.set(approvalRecordsAtom, next);
+  appAtomRegistry.refresh(approvalsQuery({ environmentId, input: {} }));
 }
 
 /**

@@ -33,6 +33,13 @@ export const inFilter = (kind: ApprovalKind, filter: ApprovalFilter | undefined)
 export const includesLogin = (people: ReadonlyArray<PullRequestActor>, login: string) =>
   people.some((person) => sameLogin(person.login, login));
 
+/** GitHub names a team it asks for a check as `owner/team`. */
+export const isTeam = ({ login }: PullRequestActor) => login.includes("/");
+
+/** Through whom GitHub asks the person for a check: themselves, or else a team. */
+export const askedThrough = (reviewers: ReadonlyArray<PullRequestActor>, me: string) =>
+  includesLogin(reviewers, me) ? me : reviewers.find(isTeam)?.login;
+
 /** What an approval leads to: a merge by somebody, one by GitHub itself, or nothing at all. */
 export type ApprovalEffect = "merge" | "auto-merge" | "advisory";
 
@@ -44,28 +51,18 @@ export type ApprovalOutcome =
       readonly kind: "passed";
       readonly to: PullRequestActor;
       readonly message: string | null;
-      /** This hand-over surely gave the item to `to`, so they lose it when it is taken back. */
+      /**
+       * GitHub confirmed that `to` got the item from here, in the very attempt that finished the
+       * hand-over. Only then do they lose it when it is taken back.
+       */
       readonly added: boolean;
-      /** GitHub had the item with the person themselves, not only with a team of theirs. */
+      /** The person had the item themselves, not only through a team of theirs. */
       readonly named: boolean;
       /** A request for the person's team stays on GitHub, so the item may stay listed. */
       readonly teamAsked: boolean;
     };
 
 export type ApprovalFormKind = "approve" | "changes" | "hand" | "author";
-
-/**
- * The draft since the first attempt to write it. GitHub may have any part of it, so every later
- * attempt reads what is there and writes only the rest.
- */
-export interface ApprovalSending {
-  /** Tells the text on GitHub from the same words sent another time, see `sentBody`. */
-  readonly id: string;
-  /** As in the outcome. Only the first attempt can tell, a later one may find the person gone. */
-  readonly named: boolean;
-  /** The login that got the item from one of the attempts, once GitHub confirmed it. */
-  readonly gaveTo: string | null;
-}
 
 /** What the person has started on one item. Only they give it up, by sending or closing it. */
 export interface ApprovalDraft {
@@ -74,7 +71,11 @@ export interface ApprovalDraft {
   readonly headSha: string | null;
   readonly note: string;
   readonly to: PullRequestActor | null;
-  readonly sent: ApprovalSending | null;
+  /**
+   * Names the last attempt that did not finish, whose text GitHub may have, see `sentBody`. It is
+   * all that is kept of an attempt. The rest is read from GitHub every time.
+   */
+  readonly sent: string | null;
   readonly sending: boolean;
   /** Why the last attempt did not finish. */
   readonly problem: string | null;

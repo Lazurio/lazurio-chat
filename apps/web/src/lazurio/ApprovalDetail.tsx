@@ -38,6 +38,7 @@ import { textDirection } from "~/textDirection";
 import { ApprovalForm } from "./ApprovalForm";
 import {
   approvalEffect,
+  askedThrough,
   includesLogin,
   isReady,
   personName,
@@ -199,10 +200,12 @@ function Written({ text }: { text: string | null }) {
 function Outcome({
   row,
   draft,
+  canTakeBack,
   onTakeBack,
 }: {
   row: ApprovalRow;
   draft: ApprovalDraft;
+  canTakeBack: boolean;
   onTakeBack: () => void;
 }) {
   const gt = useGT();
@@ -210,7 +213,8 @@ function Outcome({
   const { outcome } = row;
   if (outcome === null) return null;
   // Whoever had it only through a team, and handed it to somebody who had it too, changed nothing.
-  const passed = outcome.kind === "passed" && (outcome.named || outcome.added) ? outcome : null;
+  const passed =
+    canTakeBack && outcome.kind === "passed" && (outcome.named || outcome.added) ? outcome : null;
   const [title, text, note] = ((): readonly [string, ReactNode, string | null] => {
     switch (outcome.kind) {
       case "approved":
@@ -229,7 +233,7 @@ function Outcome({
         return [gt`Sent back for changes`, null, outcome.note];
       case "passed":
         return [
-          gt`${{ name: personName(outcome.to) }} has it now`,
+          gt`Handed over to ${{ name: personName(outcome.to) }}`,
           outcome.teamAsked ? gt`The request for a team stays, so it may stay in your list.` : null,
           outcome.message,
         ];
@@ -289,6 +293,7 @@ function DetailBody({
   reference,
   work = null,
   holders,
+  outdated,
   allowed,
   blocked,
   onWritten,
@@ -300,8 +305,10 @@ function DetailBody({
   reference: PullRequestRef | null;
   /** The version of finished work on screen, or null for a request. */
   work?: PullRequestDetail | null;
-  /** Everyone GitHub has the item with. */
+  /** Everyone GitHub had the item with when it was last read. */
   holders: ReadonlyArray<PullRequestActor>;
+  /** That was before the person decided or took it back. */
+  outdated: boolean;
   allowed: ReadonlyArray<ApprovalFormKind>;
   /** Shown in place of the decision when none can be made. */
   blocked: ReactNode;
@@ -323,9 +330,12 @@ function DetailBody({
   const region = useRef<HTMLDivElement>(null);
   const open = outcome === null;
   const form = open && draft.form !== null && allowed.includes(draft.form) ? draft.form : null;
+  const to = outcome?.kind === "passed" ? outcome.to : null;
   const others =
-    open && allowed.length > 0
-      ? holders.filter(({ login }) => !sameLogin(login, account.login))
+    !outdated && (open ? allowed.length > 0 : to !== null)
+      ? holders.filter(
+          ({ login }) => ![account, to].some((one) => sameLogin(login, one?.login ?? "")),
+        )
       : [];
 
   // Only the reason is left of a decision that cannot be made any more. A newer version of the work
@@ -375,7 +385,7 @@ function DetailBody({
     }
   };
   const start = (next: ApprovalFormKind) => () =>
-    onDraft({ form: next, headSha: work?.headSha ?? null, problem: null });
+    onDraft({ form: next, headSha: work?.headSha ?? null, sent: null, problem: null });
   const primary = allowed.includes("approve");
   return (
     <PullRequestMarkdownContext value={markdown}>
@@ -404,6 +414,7 @@ function DetailBody({
           <Outcome
             row={row}
             draft={draft}
+            canTakeBack={allowed.includes("hand")}
             onTakeBack={() => {
               if (outcome?.kind === "passed") void write(() => decisions.takeBack(outcome));
             }}
@@ -440,36 +451,40 @@ function DetailBody({
             </div>
           )
         ) : (
-          <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 py-4">
-            {primary ? (
-              <Button data-approval-focus size="lg" className="w-full" onClick={start("approve")}>
-                <CheckIcon aria-hidden />
-                {gt({ context: "verb, approve finished work" })`Approve`}
-              </Button>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  ["hand", gt({ context: "verb, pass a task to a colleague" })`Hand over`],
-                  ["changes", gt`Send back for changes`],
-                  ["author", gt`Return to author`],
-                ] as const
-              ).map(([next, label], index) =>
-                allowed.includes(next) ? (
-                  <Button
-                    key={next}
-                    size="lg"
-                    variant="outline"
-                    className="flex-1"
-                    data-approval-focus={!primary && index === 0 ? "" : undefined}
-                    onClick={start(next)}
-                  >
-                    {label}
-                  </Button>
-                ) : null,
-              )}
+          <>
+            {/* Of a form that cannot be sent any more. */}
+            {draft.form === null ? null : <Written text={draft.note} />}
+            <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 py-4">
+              {primary ? (
+                <Button data-approval-focus size="lg" className="w-full" onClick={start("approve")}>
+                  <CheckIcon aria-hidden />
+                  {gt({ context: "verb, approve finished work" })`Approve`}
+                </Button>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["hand", gt({ context: "verb, pass a task to a colleague" })`Hand over`],
+                    ["changes", gt`Send back for changes`],
+                    ["author", gt`Return to author`],
+                  ] as const
+                ).map(([next, label], index) =>
+                  allowed.includes(next) ? (
+                    <Button
+                      key={next}
+                      size="lg"
+                      variant="outline"
+                      className="flex-1"
+                      data-approval-focus={!primary && index === 0 ? "" : undefined}
+                      onClick={start(next)}
+                    >
+                      {label}
+                    </Button>
+                  ) : null,
+                )}
+              </div>
             </div>
-          </div>
+          </>
         )}
       </div>
     </PullRequestMarkdownContext>
@@ -516,6 +531,16 @@ function DetailGhost({ label }: { label: string }) {
 const isOutdated = ({ decidedAt }: ApprovalRow, readAt: number) =>
   decidedAt !== null && readAt < decidedAt;
 
+/** An attempt may have moved the item already. Where it was to go, the person can still finish it. */
+function isSentTo(
+  { form, sent, to }: ApprovalDraft,
+  author: PullRequestActor | null,
+  holders: ReadonlyArray<PullRequestActor>,
+) {
+  const target = form === "author" ? author : form === "hand" ? to : null;
+  return sent !== null && target !== null && includesLogin(holders, target.login);
+}
+
 /** Any project does: it only lends its folder and its connection to GitHub. */
 const useAnyProject = (environmentId: EnvironmentId) =>
   useProjects().find((project) => project.environmentId === environmentId) ?? null;
@@ -534,15 +559,12 @@ function RequestDetail(props: DetailProps) {
   );
   const { data } = query;
   const outdated = isOutdated(row, query.dataUpdatedAt);
-  const has = (person: PullRequestActor | null) =>
-    data !== null && person !== null && includesLogin(data.assignees, person.login);
-  // An attempt may have moved it already. Where it was to go, the person can still finish it.
-  const isSentThere = draft.sent !== null && has(draft.form === "author" ? item.author : draft.to);
+  const holders = data?.assignees ?? [];
   const mine =
     data === null ||
     outcome !== null ||
     outdated ||
-    (data.open && (includesLogin(data.assignees, account.login) || isSentThere));
+    (data.open && (includesLogin(holders, account.login) || isSentTo(draft, item.author, holders)));
   const allowed: ApprovalFormKind[] = [];
   if (data !== null && mine && canWrite) {
     if (data.canReassign) allowed.push("hand");
@@ -554,7 +576,8 @@ function RequestDetail(props: DetailProps) {
       body={data?.body ?? null}
       cwd={cwd}
       reference={null}
-      holders={data === null || outdated ? [] : data.assignees}
+      holders={holders}
+      outdated={outdated}
       allowed={allowed}
       blocked={
         !mine ? (
@@ -665,12 +688,20 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   const checksState = pullRequestChecksState(checks);
   const checksLook = checksState === null ? null : pullRequestChecksStatePresentation(checksState);
   const otherAccount = shown?.viewer !== undefined && !sameLogin(shown.viewer, account.login);
+  const outdated = isOutdated(row, query.dataUpdatedAt);
+  // Who has the work is the same for all its versions.
+  const holders = shown === null || latest === null ? [] : latest.reviewers;
+  const mine =
+    outcome !== null ||
+    outdated ||
+    askedThrough(holders, account.login) !== undefined ||
+    isSentTo(draft, null, holders);
   const permissions = shown?.viewerPermissions;
   const allowed: ApprovalFormKind[] = [];
   if (permissions && isReady(shown) && !newer && canWrite && !otherAccount) {
     const hasVersion = shown.headSha !== undefined;
     if (hasVersion && permissions.verdicts.includes("approve")) allowed.push("approve");
-    if (permissions.requestReviewers) allowed.push("hand");
+    if (permissions.requestReviewers && mine) allowed.push("hand");
     if (hasVersion && permissions.verdicts.includes("request-changes")) allowed.push("changes");
   }
   const comments = activityQuery.data?.comments.filter(({ body }) => body.trim() !== "");
@@ -680,7 +711,8 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
       body={shown?.body ?? null}
       cwd={shown?.workspaceRoot ?? ""}
       work={shown}
-      holders={shown === null || isOutdated(row, query.dataUpdatedAt) ? [] : shown.reviewers}
+      holders={holders}
+      outdated={outdated}
       allowed={allowed}
       blocked={
         newer ? null : otherAccount ? (
@@ -800,7 +832,12 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
                       ...(draft.form === "approve" ? { form: null } : {}),
                     });
                     if (decided !== null)
-                      recordApproval({ account: account.id, kind: row.kind, item, outcome: null });
+                      recordApproval(environmentId, {
+                        account: account.id,
+                        kind: row.kind,
+                        item,
+                        outcome: null,
+                      });
                     setAskedAt(Date.now());
                     void readAgain();
                   }}
@@ -811,7 +848,11 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
             >
               <T>There is a new version meanwhile. Load it and decide again.</T>
             </Notice>
-          ) : null}
+          ) : mine || allowed.length === 0 ? null : (
+            <Notice>
+              <T>GitHub no longer asks you for this check. You can still decide about it.</T>
+            </Notice>
+          )}
         </>
       )}
     </DetailBody>

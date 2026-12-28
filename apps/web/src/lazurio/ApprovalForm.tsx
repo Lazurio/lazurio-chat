@@ -327,7 +327,7 @@ export function ApprovalForm({
           variant="outline"
           className="flex-1"
           disabled={sending}
-          onClick={() => onDraft({ form: null, sent: null, problem: null })}
+          onClick={() => onDraft({ form: null, problem: null })}
         >
           {gt({ context: "close a form without sending it" })`Cancel`}
         </Button>

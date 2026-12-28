@@ -135,6 +135,8 @@ export function fakeApprovals() {
     answersAfterMs: 0,
     /** What a read of one item waits for. */
     reads: (() => Promise.resolve()) as () => Promise<unknown>,
+    /** How many of them came back. */
+    itemReads: 0,
     /** Refuses the next write with this start, with GitHub's words. */
     refuse: null as { readonly write: string; readonly says: string } | null,
     /**
@@ -272,7 +274,12 @@ export function fakeApprovals() {
   );
   /** The way GitHub is when the read comes back, not when it was asked. */
   const read = <A>(look: () => A) =>
-    Effect.promise(() => github.reads()).pipe(Effect.map(() => look()));
+    Effect.promise(() => github.reads()).pipe(
+      Effect.map(() => {
+        github.itemReads += 1;
+        return look();
+      }),
+    );
   answer(WS_METHODS.approvalsRequest, ({ number }: ApprovalRequestRef) =>
     read(() => {
       const item = [...github.list.issues.items, ...issues].find(

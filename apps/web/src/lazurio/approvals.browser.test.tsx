@@ -60,6 +60,7 @@ const REQUEST_CHANGED =
   "This request may have changed on GitHub meanwhile. Check it and decide again.";
 const NO_ANSWER =
   "The answer did not come, so it is not known what was written. Trying again is safe.";
+const NOT_ASKED = "GitHub no longer asks you for this check. You can still decide about it.";
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
 // Loading the whole app takes most of a test's time on a busy computer, so no test pays for it.
@@ -84,6 +85,25 @@ const rows = () =>
     element.getAttribute("data-approval-row")!,
   );
 const entry = (name: string) => expect.element(button(name)).toBeInTheDocument();
+const message = () => page.getByRole("textbox", { name: "Message (optional)" });
+/** The open item is about to go to Jan. Only sending it is left. */
+const prepareForJan = async () => {
+  await click("Hand over");
+  await click("Jan Horák jan");
+  await type("Message (optional)", "Prosím o ověření.");
+};
+/** Who has the open item changes on GitHub, without the person. */
+const nowWith = (...people: typeof github.request.assignees) => {
+  github.request = { ...github.request, assignees: people };
+  github.asked = people.map(({ login }) => login);
+};
+/** Sends the open form, which fails, and lets the screen read the item again after it. */
+const fail = async (name: string, text: string | RegExp, reads = 2) => {
+  const before = github.itemReads;
+  await click(name);
+  await refused(text);
+  await vi.waitFor(() => expect(github.itemReads).toBeGreaterThanOrEqual(before + reads));
+};
 
 describe("the list", () => {
   it("shows everything that waits in one list, newest first, filters it and searches it", async () => {
@@ -226,14 +246,14 @@ describe("the list", () => {
     await click("Hand over");
     await click("Jan Horák jan");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     github.list = { ...github.list, account };
     github.request = { ...github.request, assignees: [ME, PETRA] };
     await click("Refresh approvals");
     await expect
       .element(page.getByRole("textbox", { name: "Reason" }))
       .toHaveValue("Chybí číslo zakázky.");
-    expect(page.getByText("Jan Horák has it now").query()).toBeNull();
+    expect(page.getByText("Handed over to Jan Horák").query()).toBeNull();
   });
 
   it("says when GitHub has more, and does not call a cut-short list empty", async () => {
@@ -303,6 +323,7 @@ describe("the count at the entry", () => {
     await entry("Approvals, 4 waiting");
     await click("Approvals, 4 waiting");
     await userEvent.click(row(/Počítat pouze/));
+    expect(github.listReads).toBe(1);
     await click("Approve");
     await click("Approve");
     // The search still returns it. The row stays with what became of it until the person leaves.
@@ -312,7 +333,8 @@ describe("the count at the entry", () => {
     await click("Approvals, 3 waiting");
     await expect.element(row(/Doprava v nabídce/)).toBeVisible();
     expect(rows()).not.toContain("review/acme/web/42");
-    expect(github.listReads).toBe(1);
+    // GitHub keeps what was decided, so the list was read again right after.
+    expect(github.listReads).toBe(2);
   });
 
   it("does not claim to be whole when GitHub has more", async () => {
@@ -583,18 +605,52 @@ describe("finished work", () => {
     );
   });
 
-  it("is decided by whoever GitHub no longer asks only after they were told", async () => {
+  it.each(
+    ["Approve", "Send back for changes"].flatMap((name) =>
+      ["nothing", "a refusal", "a lost answer"].map((before) => ({ name, before })),
+    ),
+  )(
+    "is decided by whoever GitHub no longer asks only once they know it: $name after $before",
+    async ({ name, before }) => {
+      const write =
+        name === "Approve" ? "approve: sha-1" : "request-changes: sha-1 Opravte součet.";
+      await using _github = await start();
+      await using _screen = await openApp(REVIEW);
+      await click(name);
+      if (name === "Approve") await see("Approve this version?");
+      else await type("Note", "Opravte součet.");
+      if (before === "a refusal") {
+        github.refuse = { write, says: "Server error" };
+        await fail(name, /Server error/);
+      }
+      if (before === "a lost answer") {
+        github.lose = { write, when: "before", by: "app" };
+        await fail(name, NO_ANSWER);
+      }
+      nowWith(EVA);
+      await click(name);
+      await refused(WORK_CHANGED);
+      await refused(NOT_ASKED);
+      await see("Also with eva");
+      expect(github.writes).toEqual([]);
+      await click(name);
+      await says(name === "Approve" ? "Approved" : "Sent back for changes");
+      expect(github.writes).toEqual([write]);
+      expect(page.getByText(NOT_ASKED).query()).toBeNull();
+    },
+  );
+
+  it.each([
+    ["their team", [], true],
+    ["them, no longer their team", ["me"], false],
+  ] as const)("is decided at once while GitHub asks %s", async (_whom, asked, teamAsked) => {
     await using _github = await start();
+    github.asked = [];
+    github.teamAsked = true;
     await using _screen = await openApp(REVIEW);
     await click("Approve");
     await see("Approve this version?");
-    github.asked = ["jan"];
-    await click("Approve");
-    await refused(
-      "GitHub no longer asks you for this check. If you still want to decide, send it again.",
-    );
-    expect(github.writes).toEqual([]);
-    await see("Also with jan");
+    Object.assign(github, { asked, teamAsked });
     await click("Approve");
     await says("It is waiting to be merged.");
     expect(github.writes).toEqual(["approve: sha-1"]);
@@ -612,8 +668,9 @@ describe("finished work", () => {
     await userEvent.fill(page.getByRole("searchbox", { name: "Search colleagues" }), "jan");
     await click("Jan Horák jan");
     await type("Message (optional)", "Mrkneš na to?");
+    await see("Everyone who can see acme/web will see the text.");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     expect(github.writes).toEqual(["ask: jan", "message: Mrkneš na to?", "unask: me"]);
     expect(page.getByText(/keeps it too/).query()).toBeNull();
     await click("Take back");
@@ -623,25 +680,49 @@ describe("finished work", () => {
     await entry("Approvals, 4 waiting");
   });
 
-  it.each([
-    ["it went to a colleague", ["jan"], []],
-    ["a colleague got it too", ["me", "jan"], ["unask: me"]],
-  ])("is not handed over from an old window when %s", async (_when, asked, last) => {
+  it("is not handed over from an old window when a colleague got it too", async () => {
     await using _github = await start();
     await using _screen = await openApp(REVIEW);
     await click("Hand over");
     await click("Eva Tichá eva");
-    await type("Message (optional)", "Mrkneš na to?");
-    github.asked = asked;
+    nowWith(ME, JAN);
     await click("Hand over");
     await refused(WORK_CHANGED);
     await see("Also with jan");
     expect(github.writes).toEqual([]);
     // Now they know, so it is theirs to decide. The form is as they left it.
     await click("Hand over");
-    await says("Eva Tichá has it now");
-    expect(github.writes).toEqual(["ask: eva", "message: Mrkneš na to?", ...last]);
+    await says("Handed over to Eva Tichá");
+    expect(github.writes).toEqual(["ask: eva", "unask: me"]);
   });
+
+  it.each([
+    ["the person", "to nobody", [], []],
+    ["the person", "to a colleague", [], [EVA]],
+    ["a team", "to nobody", ["team"], []],
+    ["a team", "to a colleague", ["team"], [EVA]],
+  ] as const)(
+    "is no longer handed over once it went from %s %s",
+    async (_from, _to, [team], people) => {
+      await using _github = await start();
+      if (team !== undefined) {
+        github.asked = [];
+        github.teamAsked = true;
+      }
+      await using _screen = await openApp(REVIEW);
+      await prepareForJan();
+      github.teamAsked = false;
+      nowWith(...people);
+      await click("Hand over");
+      await refused(WORK_CHANGED);
+      await refused(NOT_ASKED);
+      // They have nothing to hand over any more, but still may decide, with the text at hand.
+      await expect.element(button("Approve")).toBeVisible();
+      expect(button("Hand over").query()).toBeNull();
+      await see("Prosím o ověření.");
+      expect(github.writes).toEqual([]);
+    },
+  );
 
   it("is not taken back from a colleague who no longer has it", async () => {
     await using _github = await start();
@@ -649,11 +730,11 @@ describe("finished work", () => {
     await click("Hand over");
     await click("Jan Horák jan");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     github.asked = ["eva"];
     await click("Take back");
     await refused(WORK_CHANGED);
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     expect(github.writes).toEqual(["ask: jan", "unask: me"]);
   });
 
@@ -672,6 +753,40 @@ describe("finished work", () => {
     expect(github.writes).toEqual(["ask: jan", "unask: jan"]);
   });
 
+  it("is taken off the person who got it themselves after their team", async () => {
+    await using _github = await start();
+    github.asked = [];
+    github.teamAsked = true;
+    await using _screen = await openApp(REVIEW);
+    await prepareForJan();
+    github.lose = { write: "ask", when: "before", by: "app" };
+    await fail("Hand over", NO_ANSWER);
+    github.teamAsked = false;
+    nowWith(ME);
+    await click("Hand over");
+    await says("Handed over to Jan Horák");
+    expect(github.writes).toEqual(["ask: jan", "message: Prosím o ověření.", "unask: me"]);
+  });
+
+  it("is given back to the team alone when only the team had it at the end", async () => {
+    await using _github = await start();
+    github.teamAsked = true;
+    await using _screen = await openApp(REVIEW);
+    await prepareForJan();
+    github.lose = { write: "ask", when: "before", by: "app" };
+    await fail("Hand over", NO_ANSWER);
+    nowWith();
+    // Without a word it would now go to Jan as something that was only the team's all along.
+    await click("Hand over");
+    await refused(WORK_CHANGED);
+    await see("Also with Checks");
+    await click("Hand over");
+    await says("Handed over to Jan Horák");
+    await click("Take back");
+    await expect.element(button("Hand over")).toBeVisible();
+    expect(github.writes).toEqual(["ask: jan", "message: Prosím o ověření.", "unask: jan"]);
+  });
+
   it("offers nothing to take back when the team and the colleague had it before", async () => {
     await using _github = await start();
     github.asked = ["jan"];
@@ -681,7 +796,7 @@ describe("finished work", () => {
     await click("Jan Horák jan");
     await type("Message (optional)", "Mrkneš na to?");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     expect(button("Take back").query()).toBeNull();
     expect(github.writes).toEqual(["message: Mrkneš na to?"]);
   });
@@ -697,6 +812,17 @@ describe("finished work", () => {
     await see("Your GitHub account may not decide about this work.");
     for (const name of ["Approve", "Send back for changes", "Hand over"])
       expect(button(name).query()).toBeNull();
+    // Nor does it say that they may once GitHub no longer asks them.
+    nowWith(EVA);
+    github.forgetDetails();
+    const before = github.itemReads;
+    wait(60_000);
+    await userEvent.click(row(/Doprava v nabídce/));
+    await see(/A request for you/);
+    await userEvent.click(row(/Počítat pouze/));
+    await vi.waitFor(() => expect(github.itemReads).toBeGreaterThan(before + 1));
+    await see("Your GitHub account may not decide about this work.");
+    expect(page.getByText(NOT_ASKED).query()).toBeNull();
   });
 
   it("is not decided with another account than the list was read with", async () => {
@@ -732,9 +858,10 @@ describe("a request", () => {
     expect(button("Approve").query()).toBeNull();
     await click("Return to author");
     await expect.element(button("Return to author")).toBeDisabled();
+    await see("Everyone who can see acme/web will see the text.");
     await type("Reason", "Chybí číslo zakázky.");
     await click("Return to author");
-    await says("Petra Malá has it now");
+    await says("Handed over to Petra Malá");
     expect(github.writes).toEqual([
       "assign: petra",
       "message: Chybí číslo zakázky.",
@@ -757,7 +884,7 @@ describe("a request", () => {
     await click("Hand over");
     await click("Jan Horák jan");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     await see("If you take it back, Jan Horák keeps it too.");
     await click("Take back");
     await see("Also with Jan Horák");
@@ -771,7 +898,7 @@ describe("a request", () => {
     await click("Hand over");
     await click("Jan Horák jan");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     // What was read before says that it is with Jan, and the next read takes its time.
     const { promise, resolve } = Promise.withResolvers<void>();
     github.reads = () => promise;
@@ -793,7 +920,7 @@ describe("a request", () => {
     await see("Also with Jan Horák");
     expect(github.writes).toEqual([]);
     await click("Hand over");
-    await says("Eva Tichá has it now");
+    await says("Handed over to Eva Tichá");
     expect(github.writes).toEqual(["assign: eva", "unassign: me"]);
   });
 
@@ -861,6 +988,14 @@ describe("a request", () => {
     expect(github.writes).toEqual([]);
   });
 
+  it("goes only to a colleague when its author cannot take it", async () => {
+    await using _github = await start();
+    github.request = { ...github.request, canReturnToAuthor: false };
+    await using _screen = await openApp(REQUEST);
+    await expect.element(button("Hand over")).toBeVisible();
+    expect(button("Return to author").query()).toBeNull();
+  });
+
   it.each([
     [
       "somebody else has it",
@@ -907,22 +1042,9 @@ const LOST = KINDS.flatMap((kind) =>
     ),
   ),
 );
-const NOBODY_KNOWS = {
-  app: NO_ANSWER,
-  server: /GitHub did not answer as expected|Could not reach GitHub/,
-};
-const message = () => page.getByRole("textbox", { name: "Message (optional)" });
-/** The open item is about to go to Jan. Only sending it is left. */
-const prepareForJan = async () => {
-  await click("Hand over");
-  await click("Jan Horák jan");
-  await type("Message (optional)", "Prosím o ověření.");
-};
-/** Who has the open item changes on GitHub, without the person. */
-const nowWith = (...people: typeof github.request.assignees) => {
-  github.request = { ...github.request, assignees: people };
-  github.asked = people.map(({ login }) => login);
-};
+/** What the person reads. The server tells more about a request, which it moves itself. */
+const nobodyKnows = (kind: (typeof KINDS)[number], by: "app" | "server") =>
+  kind === "review" || by === "app" ? NO_ANSWER : /GitHub did not answer as expected\. Try again\./;
 
 /** The account wrote the same words before: with nothing to tell them by, and as another sending. */
 const sayElsewhere = (text: string) => {
@@ -957,16 +1079,17 @@ describe("a hand-over that did not get through", () => {
       await prepareForJan();
       github.lose = { write: steps[step]!, when, by };
       await click("Hand over");
-      await refused(NOBODY_KNOWS[by]);
+      await refused(nobodyKnows(kind, by));
       // Nothing is decided here until GitHub has confirmed all of it.
       await expect.element(message()).toHaveValue("Prosím o ověření.");
-      expect(page.getByText("Jan Horák has it now").query()).toBeNull();
+      expect(page.getByText("Handed over to Jan Horák").query()).toBeNull();
       await click("Hand over");
-      await says("Jan Horák has it now");
+      await says("Handed over to Jan Horák");
       expect(github.writes).toEqual(steps);
 
-      // Jan loses it again only if GitHub confirmed that he has it from here.
-      const isSure = step === 0 ? when === "before" : kind === "review" || by === "server";
+      // Jan loses it again only if the attempt that finished it also gave it to him. Between two
+      // attempts somebody else may have done so.
+      const isSure = step === 0 && when === "before";
       expect(page.getByText("If you take it back, Jan Horák keeps it too.").query() === null).toBe(
         isSure,
       );
@@ -984,11 +1107,11 @@ describe("a hand-over that did not get through", () => {
       await using _screen = await openApp(address);
       await prepareForJan();
       await click("Hand over");
-      await says("Jan Horák has it now");
+      await says("Handed over to Jan Horák");
       github.lose = { write: back[step]!, when, by };
       await click("Take back");
-      await refused(NOBODY_KNOWS[by]);
-      await says("Jan Horák has it now");
+      await refused(nobodyKnows(kind, by));
+      await says("Handed over to Jan Horák");
       await click("Take back");
       await expect.element(button("Hand over")).toBeVisible();
       expect(github.writes.slice(3)).toEqual(back);
@@ -1013,7 +1136,7 @@ describe("a hand-over that did not get through", () => {
     await expect.element(message()).toHaveValue("Prosím o ověření.");
     await type("Message (optional)", "");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     expect(github.writes).toEqual([steps[0], steps[2]]);
   });
 
@@ -1051,7 +1174,7 @@ describe("a hand-over that did not get through", () => {
     await expect.element(message()).toHaveValue("Prosím o ověření.");
     expect(page.getByText(/Server error/).query()).toBeNull();
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     expect(github.writes).toEqual(steps);
     await screen.router.navigate({ to: "/" });
     await entry("Approvals, 3 waiting");
@@ -1087,7 +1210,7 @@ describe("a hand-over that did not get through", () => {
     await see(withJan);
     await click("Eva Tichá eva");
     await click("Hand over");
-    await says("Eva Tichá has it now");
+    await says("Handed over to Eva Tichá");
     const toEva = steps[0].replace("jan", "eva");
     expect(github.writes).toEqual([steps[0], toEva, steps[1], steps[2]]);
     await click("Take back");
@@ -1107,7 +1230,7 @@ describe("a hand-over that did not get through", () => {
     await click("Hand over");
     await expect.element(message()).toHaveValue("Prosím o ověření.");
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     expect(github.writes).toEqual([steps[0], steps[1], steps[1], steps[2]]);
     const { comments } = kind === "request" ? github.request : github;
     const texts = comments.map(({ body }) => body).filter((body) => body.startsWith("Prosím"));
@@ -1128,23 +1251,37 @@ describe("a hand-over that did not get through", () => {
     expect(github.writes).toEqual(steps.slice(0, 2));
     await see(/^Also with .*, (eva|Eva Tichá)$/);
     await click("Hand over");
-    await says("Jan Horák has it now");
+    await says("Handed over to Jan Horák");
     expect(github.writes).toEqual(steps);
   });
 
-  it.each(KINDS)("starts over when the colleague gave it back meanwhile: %s", async (kind) => {
-    const { address, steps, withJan } = PASSING[kind];
-    await using _github = await start();
-    await using _screen = await openApp(address);
-    await prepareForJan();
-    github.lose = { write: steps[2], when: "before", by: "app" };
-    await click("Hand over");
-    await see(withJan);
-    nowWith(ME);
-    await click("Hand over");
-    await says("Jan Horák has it now");
-    expect(github.writes).toEqual([...steps.slice(0, 2), ...steps]);
-  });
+  it.each(["request", "review", "author"] as const)(
+    "tells the colleague again when they gave it back meanwhile: %s",
+    async (to) => {
+      const { address, steps } = PASSING[to === "author" ? "request" : to];
+      const [send, words] =
+        to === "author" ? ["Return to author", "Prosím o ověření."] : ["Hand over", null];
+      const written = to === "author" ? ["assign: petra", ...steps.slice(1)] : steps;
+      await using _github = await start();
+      await using _screen = await openApp(address);
+      if (words === null) await prepareForJan();
+      else {
+        await click(send);
+        await type("Reason", words);
+      }
+      github.lose = { write: written[2]!, when: "before", by: "app" };
+      await fail(send, NO_ANSWER, 1);
+      nowWith(ME);
+      // They get it again, but not the message. The first one was about what they gave back.
+      github.refuse = { write: "message", says: "Comments are locked" };
+      await click(send);
+      await refused(/Comments are locked/);
+      expect(github.writes).toEqual([...written.slice(0, 2), written[0]]);
+      await click(send);
+      await says(/^Handed over to/);
+      expect(github.writes).toEqual([...written.slice(0, 2), ...written]);
+    },
+  );
 
   it("leaves only the text to copy once a request is with somebody else", async () => {
     await using _github = await start();
@@ -1162,22 +1299,65 @@ describe("a hand-over that did not get through", () => {
     expect(github.writes).toEqual(["assign: jan", "message: Prosím o ověření."]);
   });
 
-  it("asks a colleague anew once finished work is with somebody else", async () => {
+  it("is not taken for a verdict with the same words", async () => {
     await using _github = await start();
     await using _screen = await openApp(REVIEW);
     await prepareForJan();
     github.lose = { write: "unask", when: "before", by: "app" };
-    await click("Hand over");
-    await see("Also with jan");
+    await fail("Hand over", NO_ANSWER);
     nowWith(EVA);
     await click("Hand over");
     await refused(WORK_CHANGED);
-    await see("Also with eva");
-    const written = ["ask: jan", "message: Prosím o ověření."];
-    expect(github.writes).toEqual(written);
+    await click("Send back for changes");
+    await expect
+      .element(page.getByRole("textbox", { name: "Note" }))
+      .toHaveValue("Prosím o ověření.");
+    await click("Send back for changes");
+    await says("Sent back for changes");
+    expect(github.writes).toEqual([
+      "ask: jan",
+      "message: Prosím o ověření.",
+      "request-changes: sha-1 Prosím o ověření.",
+    ]);
+  });
+
+  it.each(KINDS)("is not taken back past somebody the person has not seen: %s", async (kind) => {
+    const { address, back, changed } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
     await click("Hand over");
-    await says("Jan Horák has it now");
-    expect(github.writes).toEqual([...written, ...written]);
+    await says("Handed over to Jan Horák");
+    nowWith(JAN, EVA);
+    // Whoever has it is the same for the version that came with them.
+    github.detail = { ...github.detail, headSha: "sha-2" };
+    await click("Take back");
+    await refused(changed);
+    await see(/^Also with (eva|Eva Tichá)$/);
+    expect(github.writes).toHaveLength(3);
+    await click("Take back");
+    await expect.element(button("Take back")).not.toBeInTheDocument();
+    expect(github.writes.slice(3)).toEqual(back);
+  });
+
+  it.each(KINDS)("is not offered back once the account may not do it: %s", async (kind) => {
+    await using _github = await start();
+    await using _screen = await openApp(PASSING[kind].address);
+    await prepareForJan();
+    await click("Hand over");
+    await says("Handed over to Jan Horák");
+    await expect.element(button("Take back")).toBeVisible();
+    github.request = { ...github.request, canReassign: false, canReturnToAuthor: false };
+    const { viewerPermissions } = github.detail;
+    github.detail = {
+      ...github.detail,
+      viewerPermissions: { ...viewerPermissions!, requestReviewers: false },
+    };
+    github.lose = { write: "assign: me", when: "before", by: "app" };
+    github.refuse = { write: "ask: me", says: "Must have write access" };
+    await click("Take back");
+    await expect.element(button("Take back")).not.toBeInTheDocument();
+    await says("Handed over to Jan Horák");
   });
 
   it.each(KINDS)("can still be confirmed after the list dropped it: %s", async (kind) => {
@@ -1201,8 +1381,8 @@ describe("a hand-over that did not get through", () => {
     await click("Refresh approvals");
     await vi.waitFor(() => expect(rows()).toHaveLength(2));
     await click("Hand over");
-    await says("Jan Horák has it now");
-    await expect.element(row(/Jan Horák has it now/)).toBeVisible();
+    await says("Handed over to Jan Horák");
+    await expect.element(row(/Handed over to Jan Horák/)).toBeVisible();
     expect(github.writes).toEqual(steps);
   });
 });
@@ -1220,7 +1400,7 @@ describe("a verdict whose answer got lost", () => {
       await type("Note", "Opravte součet.");
       github.lose = { write: "request-changes", when, by };
       await click("Send back for changes");
-      await refused(NOBODY_KNOWS[by]);
+      await refused(nobodyKnows("review", by));
       await expect
         .element(page.getByRole("textbox", { name: "Note" }))
         .toHaveValue("Opravte součet.");
@@ -1239,7 +1419,7 @@ describe("a verdict whose answer got lost", () => {
       await see("Approve this version?");
       github.lose = { write: "approve", when, by };
       await click("Approve");
-      await refused(NOBODY_KNOWS[by]);
+      await refused(nobodyKnows("review", by));
       await click("Approve");
       await says("It is waiting to be merged.");
       // An approval has no text to be found by. A second one changes nothing about the first.
@@ -1247,7 +1427,29 @@ describe("a verdict whose answer got lost", () => {
     },
   );
 
-  it("is not mistaken for a request GitHub took back while the screen is behind", async () => {
+  it("is not taken for one about the version that came right after it", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REVIEW);
+    await click("Send back for changes");
+    await type("Note", "Opravte součet.");
+    github.lose = { write: "request-changes", when: "after", by: "app" };
+    const { promise, resolve } = Promise.withResolvers<void>();
+    github.reads = () => (github.lose === null ? promise : Promise.resolve());
+    await click("Send back for changes");
+    await refused(NO_ANSWER);
+    github.detail = { ...github.detail, headSha: "sha-2", body: "Druhá verze." };
+    resolve();
+    await click("Load the new version");
+    await see("Druhá verze.");
+    await click("Send back for changes");
+    await says("Sent back for changes");
+    expect(github.writes).toEqual([
+      "request-changes: sha-1 Opravte součet.",
+      "request-changes: sha-2 Opravte součet.",
+    ]);
+  });
+
+  it("is given again once the screen has caught up with what it did", async () => {
     await using _github = await start();
     await using _screen = await openApp(REVIEW);
     await click("Approve");
@@ -1258,6 +1460,10 @@ describe("a verdict whose answer got lost", () => {
     await click("Approve");
     await refused(NO_ANSWER);
     github.reads = () => Promise.resolve();
+    // The approval ended the request, which the person learns first.
+    await click("Approve");
+    await refused(WORK_CHANGED);
+    await refused(NOT_ASKED);
     await click("Approve");
     await says("It is waiting to be merged.");
   });

@@ -97,8 +97,8 @@ export const ApprovalReassignInput = Schema.Struct({
   assign: Login,
   unassign: Login,
   /** Who had the issue on the person's screen. Anybody else who has it by now stops the move. */
-  seen: Schema.optional(Schema.Array(Login)),
-  /** Both have the issue afterwards. */
+  seen: Schema.Array(Login),
+  /** `unassign` has the issue afterwards too. */
   keep: Schema.optional(Schema.Boolean),
   /** Written as it is. Its last line tells this sending from the same words sent another time. */
   message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(65_536))),

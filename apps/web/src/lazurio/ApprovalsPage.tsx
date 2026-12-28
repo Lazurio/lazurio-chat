@@ -63,7 +63,7 @@ function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
       case "returned":
         return gt`Sent back for changes`;
       case "passed":
-        return gt`${{ name: personName(outcome.to) }} has it now`;
+        return gt`Handed over to ${{ name: personName(outcome.to) }}`;
     }
   })();
   return (

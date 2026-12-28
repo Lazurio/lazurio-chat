@@ -5,14 +5,14 @@
 export const sameLogin = (left: string, right: string) =>
   left.toLowerCase() === right.toLowerCase();
 
-/** The item goes from `unassign` to `assign`. Null when that side has nobody to change. */
+/** The item goes from `unassign` to `assign`, or only away from `unassign` with nobody to add. */
 export interface ApprovalMove {
   readonly assign: string | null;
-  readonly unassign: string | null;
-  /** Both have the item afterwards. */
+  readonly unassign: string;
+  /** `unassign` has the item afterwards too. */
   readonly keep?: boolean | undefined;
   /** Who had the item on the person's screen. */
-  readonly seen?: ReadonlyArray<string> | undefined;
+  readonly seen: ReadonlyArray<string>;
 }
 
 /**
@@ -25,11 +25,11 @@ export function missingOf(
 ): { readonly add: boolean; readonly remove: boolean } | null {
   const holds = (login: string) => holders.some((holder) => sameLogin(holder, login));
   const add = assign !== null && !holds(assign);
-  const gone = unassign !== null && !holds(unassign);
+  const gone = !holds(unassign);
   const isUnseen = (holder: string) =>
-    ![...(seen ?? []), assign ?? ""].some((login) => sameLogin(login, holder));
-  if ((add && gone) || (seen !== undefined && holders.some(isUnseen))) return null;
-  return { add, remove: unassign !== null && !gone && keep !== true };
+    ![...seen, assign ?? ""].some((login) => sameLogin(login, holder));
+  if ((add && gone) || holders.some(isUnseen)) return null;
+  return { add, remove: !gone && keep !== true };
 }
 
 /**

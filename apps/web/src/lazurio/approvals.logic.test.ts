@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   approvalRows,
   approvalsSearch,
+  askedThrough,
   isSameWork,
   matchesApproval,
   ownKey,
@@ -64,6 +65,17 @@ describe("approvalsSearch", () => {
     [{ item: "request/acme/../../12" }, false],
   ])("reads %j", (raw, valid) => {
     expect(approvalsSearch(raw)).toEqual(valid ? raw : { filter: undefined, item: undefined });
+  });
+});
+
+describe("askedThrough", () => {
+  it.each([
+    [["eva", "acme/checks", "Me"], "me"],
+    [["eva", "acme/checks"], "acme/checks"],
+    [["eva"], undefined],
+  ])("%j", (logins, through) => {
+    const reviewers = logins.map((login) => ({ login, name: null, avatarUrl: null }));
+    expect(askedThrough(reviewers, "me")).toBe(through);
   });
 });
 

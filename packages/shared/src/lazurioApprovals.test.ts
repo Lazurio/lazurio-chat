@@ -3,10 +3,10 @@ import { describe, expect, it } from "vite-plus/test";
 import { isSaid, missingOf, sentBody, type ApprovalMove } from "./lazurioApprovals.ts";
 
 const handOver = { assign: "jan", unassign: "me", seen: ["me"] };
-const takeBack = { assign: "me", unassign: "jan" };
+const takeBack = { assign: "me", unassign: "jan", seen: ["me", "jan"] };
 /** Only a team is asked, so the person has nothing of their own to give up or get back. */
-const forTeam = { assign: "jan", unassign: null, seen: ["me", "acme/checks"] };
-const fromTeam = { assign: null, unassign: "jan" };
+const forTeam = { assign: "jan", unassign: "acme/checks", keep: true, seen: ["me", "acme/checks"] };
+const fromTeam = { assign: null, unassign: "jan", seen: ["me", "jan", "acme/checks"] };
 const nothing = { add: false, remove: false };
 
 describe("missingOf", () => {
@@ -25,15 +25,11 @@ describe("missingOf", () => {
       ["me", "eva"],
       { add: true, remove: true },
     ],
-    [
-      "it says nothing of who else has it",
-      { ...handOver, seen: undefined },
-      ["me", "eva"],
-      { add: true, remove: true },
-    ],
     ["only a team has it", forTeam, ["acme/checks"], { add: true, remove: false }],
     ["the colleague has it beside a team", forTeam, ["acme/checks", "jan"], nothing],
     ["another team got it", forTeam, ["acme/checks", "acme/leads"], null],
+    ["the team has it no longer", forTeam, [], null],
+    ["the colleague has it instead of the team", forTeam, ["jan"], nothing],
     ["it is with the colleague", takeBack, ["jan"], { add: true, remove: true }],
     [
       "the colleague had it before",
@@ -49,6 +45,8 @@ describe("missingOf", () => {
     ],
     ["it is back with the person", takeBack, ["me"], nothing],
     ["the colleague passed it on", takeBack, ["eva"], null],
+    ["the colleague gave it up", takeBack, [], null],
+    ["somebody else got it beside the colleague", takeBack, ["jan", "eva"], null],
     [
       "the colleague has it from the person's team",
       fromTeam,
@@ -56,6 +54,7 @@ describe("missingOf", () => {
       { add: false, remove: true },
     ],
     ["the team has it alone again", fromTeam, ["acme/checks"], nothing],
+    ["somebody else got it from the team", fromTeam, ["acme/checks", "eva"], null],
   ])("when %s", (_when, move, holders, missing) => {
     expect(missingOf(move, holders)).toEqual(missing);
   });

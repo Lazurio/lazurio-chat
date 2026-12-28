@@ -14,7 +14,7 @@ import type {
   PullRequestDetail,
   PullRequestRef,
 } from "@t3tools/contracts/pullRequest";
-import { isSaid, missingOf, sameLogin, sentBody } from "@t3tools/shared/lazurioApprovals";
+import { isSaid, missingOf, sentBody } from "@t3tools/shared/lazurioApprovals";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 
@@ -26,18 +26,20 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { formatShortTimestamp } from "~/timestampFormat";
 import {
   approvalEffect,
+  askedThrough,
   EMPTY_DRAFT,
   includesLogin,
   isReady,
   isSameWork,
+  isTeam,
   personName,
   type ApprovalDraft,
   type ApprovalOutcome,
   type ApprovalRow,
-  type ApprovalSending,
 } from "./approvals.logic";
 import {
   readApprovalComments,
+  readApprovalRequest,
   readApprovalWork,
   reassignApproval,
   recordApproval,
@@ -82,8 +84,14 @@ export function useApprovalsFailureText() {
 }
 
 const GITHUB_SAID = "GitHub returned an error: ";
+/** The server's words when GitHub gave it no answer. */
+const GITHUB_SILENT = /^(?:Could not reach GitHub at |GitHub returned HTTP 5)/;
 
 type Failed = Extract<AtomCommandResult<unknown, unknown>, { readonly _tag: "Failure" }>;
+/** Nobody knows what became of it, neither the app nor the server. */
+const isAnswerLost = (result: Failed) =>
+  isAtomCommandOutcomeUnknown(result) ||
+  GITHUB_SILENT.test(readableFailure(squashAtomCommandFailure(result), ""));
 /** What an attempt changes in the draft. GitHub has confirmed all of it once nothing is left. */
 type Attempt = Promise<Partial<ApprovalDraft>>;
 
@@ -111,7 +119,7 @@ export function useApprovalDecisions({
   reference: PullRequestRef | null;
   /** Finished work as the person sees it, which is what they decide about. Null for a request. */
   work: PullRequestDetail | null;
-  /** Who has the item on the person's screen. */
+  /** Who had the item when the screen last read it. */
   holders: ReadonlyArray<PullRequestActor>;
 }) {
   const gt = useGT();
@@ -119,6 +127,7 @@ export function useApprovalDecisions({
   const quiet = { reportFailure: false };
   const reassign = useAtomCommand(reassignApproval, quiet);
   const invalidate = useAtomCommand(pullRequestEnvironment.invalidate, quiet);
+  const readRequest = useAtomCommand(readApprovalRequest, quiet);
   const readWork = useAtomCommand(readApprovalWork, quiet);
   const readComments = useAtomCommand(readApprovalComments, quiet);
   const submitReview = useAtomCommand(pullRequestEnvironment.submitReview, quiet);
@@ -126,11 +135,12 @@ export function useApprovalDecisions({
   const comment = useAtomCommand(pullRequestEnvironment.comment, quiet);
   const me = account.login;
   const { item, kind } = row;
+  const request = { repository: item.repository, number: item.number };
 
   const unexpected = gt`GitHub did not answer as expected. Try again.`;
   const workChanged = gt`This work has changed on GitHub meanwhile. Check it and decide again.`;
   const problemOf = (result: Failed) => {
-    if (isAtomCommandOutcomeUnknown(result)) return unexpected;
+    if (isAnswerLost(result)) return unexpected;
     const failure = squashAtomCommandFailure(result);
     if (isApprovalsError(failure)) return failureText(failure);
     const text = readableFailure(failure, unexpected);
@@ -139,7 +149,7 @@ export function useApprovalDecisions({
     return said === null ? text : gt`GitHub refused it: ${{ detail: said }}`;
   };
   const problemOfWrite = (result: Failed, describe = (reason: string) => reason) =>
-    isAtomCommandOutcomeUnknown(result)
+    isAnswerLost(result)
       ? gt`The answer did not come, so it is not known what was written. Trying again is safe.`
       : describe(problemOf(result));
   /** What GitHub did not confirm once the first step was done, and why. */
@@ -167,47 +177,37 @@ export function useApprovalDecisions({
       input: { ...reviewed, reviewers: [{ id: login, kind: "user" }], requested },
     });
 
-  const sending = (named: boolean): ApprovalSending =>
-    draft.sent ?? { id: randomUUID(), named, gaveTo: null };
   const settle = (outcome: ApprovalOutcome | null) => {
-    recordApproval({ account: account.id, kind, item, outcome });
+    recordApproval(environmentId, { account: account.id, kind, item, outcome });
     return EMPTY_DRAFT;
   };
-  const passed = (
-    to: PullRequestActor,
-    message: string | null,
-    { gaveTo, named }: ApprovalSending,
-    teamAsked: boolean,
-  ) =>
-    settle({
-      kind: "passed",
-      to,
-      message,
-      added: gaveTo !== null && sameLogin(gaveTo, to.login),
-      named,
-      teamAsked,
-    });
+  /** Anybody else who has the item by now came after the person last saw it. */
+  const seenWith = (to: PullRequestActor) => [me, to.login, ...logins(holders)];
+  /** Whoever has yet to get the item has not been told, whatever an earlier attempt wrote. */
+  const sendingTo = (to: PullRequestActor, now: ReadonlyArray<PullRequestActor>) =>
+    (includesLogin(now, to.login) ? draft.sent : null) ?? randomUUID();
 
   const passRequest = async (to: PullRequestActor, message: string | null): Attempt => {
-    const sent = sending(true);
+    const read = draft.sent === null ? null : await readRequest({ environmentId, input: request });
+    if (read?._tag === "Failure") return { problem: problemOf(read) };
+    const sent = sendingTo(to, read?.value.assignees ?? []);
     const result = await reassign({
       environmentId,
       input: {
-        repository: item.repository,
-        number: item.number,
+        ...request,
         account: me,
         assign: to.login,
         unassign: me,
-        seen: [me, ...logins(holders)],
-        ...(message === null ? {} : { message: sentBody(message, sent.id) }),
+        seen: seenWith(to),
+        ...(message === null ? {} : { message: sentBody(message, sent) }),
       },
     });
     if (result._tag === "Failure") return { problem: problemOfWrite(result), sent };
     const { added, failed } = result.value;
-    const now = added ? { ...sent, gaveTo: to.login } : sent;
-    if (failed === null) return passed(to, message, now, false);
+    if (failed === null)
+      return settle({ kind: "passed", to, message, added, named: true, teamAsked: false });
     const describe = failed.step === "message" ? withoutText(to) : stillYours(to);
-    return { problem: describe(failureText(failed)), sent: now };
+    return { problem: describe(failureText(failed)), sent };
   };
 
   /** In the order the server keeps for a request: add, then write the message, then remove. */
@@ -219,29 +219,23 @@ export function useApprovalDecisions({
     const read = await readNow(reviewed);
     if (read._tag === "Failure") return { problem: problemOf(read) };
     const { reviewers } = read.value;
-    let sent = sending(includesLogin([...holders, ...reviewers], me));
+    // Asked only through a team, the person passes on what stays with the team as well.
+    const from = includesLogin(holders, me) ? me : (askedThrough(reviewers, me) ?? me);
+    const named = from === me;
     const missing = missingOf(
-      // Asked only through a team, the person has nothing of their own to give up.
-      { assign: to.login, unassign: sent.named ? me : null, seen: [me, ...logins(holders)] },
+      { assign: to.login, unassign: from, keep: !named, seen: seenWith(to) },
       logins(reviewers),
     );
-    if (missing === null || !isReady(read.value)) {
-      const isTheirs = includesLogin(reviewers, me) || includesLogin(reviewers, to.login);
-      // Once neither of them has it, the person decides anew about what they see now.
-      return { problem: workChanged, ...(isTheirs ? {} : { sent: null }) };
-    }
+    if (missing === null || !isReady(read.value)) return { problem: workChanged };
+    const sent = sendingTo(to, reviewers);
     if (missing.add) {
       const result = await ask(reviewed, to.login, true);
       if (result._tag === "Failure") return { problem: problemOfWrite(result), sent };
-      sent = { ...sent, gaveTo: to.login };
     }
     if (message !== null) {
-      const body = sentBody(message, sent.id);
-      // Whoever has just got it has not been told about it, whatever was written before.
+      const body = sentBody(message, sent);
       const earlier =
-        draft.sent === null || missing.add
-          ? null
-          : await readComments({ environmentId, input: reviewed });
+        sent === draft.sent ? await readComments({ environmentId, input: reviewed }) : null;
       if (earlier?._tag === "Failure") return { problem: problemOf(earlier), sent };
       if (earlier === null || !isSaid(earlier.value.comments, me, body)) {
         const result = await comment({ environmentId, input: { ...reviewed, body } });
@@ -254,9 +248,8 @@ export function useApprovalDecisions({
       if (result._tag === "Failure")
         return { problem: problemOfWrite(result, stillYours(to)), sent };
     }
-    // A team stands among them as `owner/team`.
-    const teamAsked = reviewers.some(({ login }) => login.includes("/"));
-    return passed(to, message, sent, teamAsked);
+    const teamAsked = reviewers.some(isTeam);
+    return settle({ kind: "passed", to, message, added: missing.add, named, teamAsked });
   };
 
   return {
@@ -266,24 +259,23 @@ export function useApprovalDecisions({
       const { headSha } = work;
       const read = await readNow(reference);
       if (read._tag === "Failure") return { problem: problemOf(read) };
-      const isAsked = ({ reviewers }: PullRequestDetail) => includesLogin(reviewers, me);
-      const sent = sending(isAsked(work));
-      const body = form === "approve" ? "" : sentBody(note, sent.id);
+      const sent = form === "approve" ? null : (draft.sent ?? randomUUID());
+      const body = sent === null ? "" : sentBody(note, sent);
       const outcome: ApprovalOutcome =
         form === "approve"
           ? { kind: "approved", headSha, effect: approvalEffect(work) }
           : { kind: "returned", headSha, note };
-      if (draft.sent !== null && form === "changes") {
+      if (sent !== null && sent === draft.sent) {
         const earlier = await readComments({ environmentId, input: reference });
         if (earlier._tag === "Failure") return { problem: problemOf(earlier) };
         if (isSaid(earlier.value.comments, me, body)) return settle(outcome);
       }
-      // After an attempt it may be the verdict itself that ended the request.
-      if (draft.sent === null && isAsked(work) && !isAsked(read.value))
-        return {
-          problem: gt`GitHub no longer asks you for this check. If you still want to decide, send it again.`,
-        };
-      if (!isSameWork(form, work, read.value)) return { problem: workChanged };
+      // Once the screen says that GitHub no longer asks them, the person may still decide.
+      const through = askedThrough(holders, me);
+      const isAsked =
+        through === undefined ||
+        [me, through].some((login) => includesLogin(read.value.reviewers, login));
+      if (!isAsked || !isSameWork(form, work, read.value)) return { problem: workChanged };
       const result = await submitReview({
         environmentId,
         input: {
@@ -310,16 +302,17 @@ export function useApprovalDecisions({
       added,
       named,
     }: ApprovalOutcome & { readonly kind: "passed" }): Attempt => {
+      const seen = seenWith(to);
       if (kind === "request") {
         const result = await reassign({
           environmentId,
           input: {
-            repository: item.repository,
-            number: item.number,
+            ...request,
             account: me,
             assign: me,
             unassign: to.login,
-            ...(added ? {} : { keep: true }),
+            seen,
+            keep: !added,
           },
         });
         if (result._tag === "Failure") return { problem: problemOfWrite(result) };
@@ -330,7 +323,7 @@ export function useApprovalDecisions({
       const read = await readNow(reference);
       if (read._tag === "Failure") return { problem: problemOf(read) };
       const missing = missingOf(
-        { assign: named ? me : null, unassign: to.login, keep: !added },
+        { assign: named ? me : null, unassign: to.login, keep: !added, seen },
         logins(read.value.reviewers),
       );
       if (missing === null || read.value.state !== "open") return { problem: workChanged };

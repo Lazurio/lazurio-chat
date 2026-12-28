@@ -302,8 +302,8 @@ function issueHarness(options?: IssueOptions) {
 }
 
 const ref = { repository: "acme/web", number: 9 };
-const handOver = { ...ref, account: "me", assign: "colleague", unassign: "me" };
-const takeBack = { ...ref, account: "me", assign: "me", unassign: "colleague" };
+const handOver = { ...ref, account: "me", assign: "colleague", unassign: "me", seen: ["me"] };
+const takeBack = { ...handOver, assign: "me", unassign: "colleague", seen: ["colleague"] };
 const message = sentBody("Yours.", "1");
 
 describe("GitHub approvals", () => {
@@ -450,10 +450,10 @@ describe("GitHub approval requests", () => {
   it.effect("hands over by adding, then writing the message, then removing", () => {
     const { run, github, tokens } = issueHarness({ assignees: ["other", "me"] });
     return Effect.gen(function* () {
-      expect(yield* run((approvals) => approvals.reassign({ ...handOver, message }))).toEqual({
-        added: true,
-        failed: null,
-      });
+      const seen = ["Me", "other"];
+      expect(yield* run((approvals) => approvals.reassign({ ...handOver, seen, message }))).toEqual(
+        { added: true, failed: null },
+      );
       expect(github.writes).toEqual(["add colleague", "message", "remove me"]);
       expect(github.assignees).toEqual(["other", "colleague"]);
       expect(github.comments).toEqual([{ author: "me", body: message }]);
@@ -467,7 +467,9 @@ describe("GitHub approval requests", () => {
       yield* run((approvals) => approvals.reassign({ ...handOver, assign: "author", message }));
       expect(github.assignees).toEqual(["author"]);
       expect(
-        yield* run((approvals) => approvals.reassign({ ...takeBack, unassign: "author" })),
+        yield* run((approvals) =>
+          approvals.reassign({ ...takeBack, unassign: "author", seen: ["author"] }),
+        ),
       ).toEqual({ added: true, failed: null });
       expect(github.assignees).toEqual(["me"]);
       expect(github.comments).toEqual([{ author: "me", body: message }]);
@@ -554,7 +556,14 @@ describe("GitHub approval requests", () => {
     return Effect.gen(function* () {
       expect(
         yield* Effect.flip(
-          run((approvals) => approvals.reassign({ ...handOver, assign: "stranger", message })),
+          run((approvals) =>
+            approvals.reassign({
+              ...handOver,
+              assign: "stranger",
+              seen: ["me", "other"],
+              message,
+            }),
+          ),
         ),
       ).toMatchObject({ reason: "unassignable" });
       expect(github.assignees).toEqual(["me", "other"]);
@@ -570,13 +579,19 @@ describe("GitHub approval requests", () => {
     [
       "another window gave it to somebody the person did not see",
       { assignees: ["me", "other"] },
-      { seen: ["me"] },
+      {},
       "moved",
     ],
     [
       "the colleague passed it on before it was taken back",
       { assignees: ["other"] },
-      { assign: "me", unassign: "colleague" },
+      { ...takeBack, seen: ["colleague", "other"] },
+      "moved",
+    ],
+    [
+      "somebody the person did not see got it before it was taken back",
+      { assignees: ["colleague", "other"] },
+      takeBack,
       "moved",
     ],
     ["the server changed its account", { viewer: "somebody" }, {}, "account-changed"],
@@ -627,9 +642,7 @@ describe("a write whose answer got lost", () => {
     ["remove me", "after", []],
   ])("adds only what is missing when it was lost at: %s, %s", ([step, when, rest]) => {
     const { run, github } = losing(step, when);
-    const send = run((approvals) =>
-      Effect.result(approvals.reassign({ ...handOver, seen: ["me"], message })),
-    );
+    const send = run((approvals) => Effect.result(approvals.reassign({ ...handOver, message })));
     return Effect.gen(function* () {
       const attempt = yield* send;
       expect(
@@ -713,7 +726,7 @@ describe("a write whose answer got lost", () => {
 
   it.effect("writes nothing once somebody has it whom the person has not seen", () => {
     const { run, github } = losing("remove me", "before");
-    const send = run((approvals) => approvals.reassign({ ...handOver, seen: ["me"], message }));
+    const send = run((approvals) => approvals.reassign({ ...handOver, message }));
     return Effect.gen(function* () {
       yield* send;
       github.assignees.push("other");
