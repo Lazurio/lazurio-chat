@@ -14,6 +14,27 @@
     light-dark(var(--color-indigo-600), var(--color-indigo-300)),
     var(--ink) 45%
   );
+  /* The states of a pull request. */
+  --row-open: color-mix(
+    in oklab,
+    light-dark(var(--color-emerald-600), var(--color-emerald-300)),
+    var(--ink) 60%
+  );
+  --row-draft: color-mix(
+    in oklab,
+    light-dark(var(--color-zinc-500), var(--color-zinc-400)),
+    var(--ink) 60%
+  );
+  --row-closed: color-mix(
+    in oklab,
+    light-dark(var(--color-red-600), var(--color-red-300)),
+    var(--ink) 45%
+  );
+  --row-merged: color-mix(
+    in oklab,
+    light-dark(var(--color-violet-600), var(--color-violet-300)),
+    var(--ink) 45%
+  );
 
   background: color-mix(in oklab, var(--tint) 14%, var(--sidebar));
   color: var(--ink);
@@ -31,6 +52,18 @@
   --guest-foreground: var(--row-guest);
   --color-indigo-600: var(--row-question);
   --color-indigo-300: var(--row-question);
+  --color-emerald-600: var(--row-open);
+  --color-emerald-300: var(--row-open);
+  --color-zinc-500: var(--row-draft);
+  --color-zinc-400: var(--row-draft);
+  --color-red-600: var(--row-closed);
+  --color-red-300: var(--row-closed);
+  --color-violet-600: var(--row-merged);
+  --color-violet-300: var(--row-merged);
+}
+
+.row [data-slot="project-monogram"] svg {
+  color: var(--ink);
 }
 
 .row:hover {

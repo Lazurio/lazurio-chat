@@ -1,0 +1,248 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { previewThreads } from "@t3tools/client-runtime/thread-row-preview-threads";
+import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
+import type { ComponentProps } from "react";
+import { expect, it } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+
+import { SidebarThreadRow } from "~/components/sidebar/SidebarThreadRow";
+import { DEFAULT_SIDEBAR_ROW_LAYOUT } from "~/components/sidebar/sidebarRowLayout";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import {
+  applyThemePalette,
+  environmentThemeDefinitionsAtom,
+  publishedThemeDefinitions,
+} from "~/themePalette";
+import { render } from "../../test/render";
+import { SERVER_THEME_ID } from "./palette";
+
+/** The accents that an Environment can publish, for the light and the dark appearance. */
+const ACCENTS = {
+  quartz: ["0.520 0.200 260", "0.640 0.190 260"],
+  onyx: ["0.280 0.020 265", "0.930 0.010 265"],
+  lapis: ["0.420 0.270 266", "0.630 0.210 266"],
+  "lapis, brighter": ["0.420 0.270 266", "0.715 0.210 266"],
+  aquamarine: ["0.535 0.120 200", "0.800 0.130 200"],
+  emerald: ["0.535 0.140 162", "0.790 0.170 162"],
+  topaz: ["0.740 0.160 85", "0.850 0.160 85"],
+  carnelian: ["0.630 0.190 45", "0.730 0.170 45"],
+  ruby: ["0.550 0.220 15", "0.670 0.210 15"],
+  amethyst: ["0.520 0.200 305", "0.710 0.170 305"],
+} as const;
+const THEMES = [...Object.keys(ACCENTS), ...BUILT_IN_THEMES.map(({ id }) => id), "none"];
+
+const root = document.documentElement;
+
+function wearTheme(name: string, mode: "light" | "dark"): Disposable {
+  const accents = ACCENTS[name as keyof typeof ACCENTS];
+  if (accents) {
+    const [light, dark] = accents.map((accent) => ({ accent: `oklch(${accent})` }));
+    const published = publishedThemeDefinitions([
+      {
+        id: SERVER_THEME_ID,
+        name,
+        appearance: "light",
+        colors: light!,
+        variants: { dark: dark! },
+      },
+    ]);
+    localStorage.setItem("t3code:environment-themes:v1", JSON.stringify(published));
+    appAtomRegistry.refresh(environmentThemeDefinitionsAtom);
+  }
+  root.classList.toggle("dark", mode === "dark");
+  applyThemePalette(accents ? SERVER_THEME_ID : name === "none" ? mode : name, mode);
+  return {
+    [Symbol.dispose]() {
+      localStorage.clear();
+      appAtomRegistry.refresh(environmentThemeDefinitionsAtom);
+      applyThemePalette("light", "light");
+      root.classList.remove("dark");
+    },
+  };
+}
+
+const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
+
+/** The luminance of `layers` painted over each other, each with its opacity. */
+function luminance(layers: ReadonlyArray<{ color: string; opacity: number }>): number {
+  context.globalAlpha = 1;
+  context.clearRect(0, 0, 1, 1);
+  for (const { color, opacity } of layers) {
+    context.globalAlpha = opacity;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+  }
+  return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+    .map((value) => value / 255)
+    .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+}
+
+/** Every visible text of the row with its contrast on what is painted under it. */
+function contrasts(row: HTMLElement) {
+  const parts: Array<{ part: string; ratio: number }> = [];
+  for (const element of row.querySelectorAll<HTMLElement | SVGElement>("*")) {
+    const text = [...element.childNodes]
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.textContent!.trim())
+      .join("");
+    if (text === "") continue;
+    const box = element.getBoundingClientRect();
+    if (box.width <= 1 || box.height <= 1) continue;
+    let opacity = 1;
+    const grounds: Array<{ color: string; opacity: number }> = [];
+    for (let node: Element = element; ; node = node.parentElement!) {
+      const style = getComputedStyle(node);
+      opacity *= Number(style.opacity);
+      if (style.visibility === "hidden") opacity = 0;
+      grounds.unshift({ color: style.backgroundColor, opacity: 1 });
+      if (node === row) break;
+    }
+    if (opacity === 0) continue;
+    const under = luminance(grounds);
+    const ink = luminance([...grounds, { color: getComputedStyle(element).color, opacity }]);
+    const [low, high] = [under, ink].toSorted((a, b) => a - b);
+    parts.push({ part: text, ratio: (high! + 0.05) / (low! + 0.05) });
+  }
+  return parts;
+}
+
+const environmentId = EnvironmentId.make("environment-colors");
+const samples = previewThreads({
+  environmentId,
+  providerInstanceId: ProviderInstanceId.make("codex"),
+  now: Date.parse("2026-03-17T19:12:28.000Z"),
+  random: null,
+});
+const idle = samples.find(({ wokeAt, thread }) => wokeAt === null && thread.latestRun === null)!;
+const like = (name: string, thread: Partial<EnvironmentThreadShell>) => ({
+  ...idle,
+  thread: { ...idle.thread, title: name, ...thread },
+});
+const working = samples.find(({ thread }) => thread.runtime?.status === "running")!;
+const failed = samples.find(({ thread }) => thread.runtime?.status === "failed")!;
+/** One row for each status that a row can show. */
+const rows = [
+  ...samples,
+  like("asks for an action", {
+    hasPendingUserInput: true,
+    pendingBackgroundTasks: [{ taskId: "task", kind: "subagent", needsUserAction: true }],
+  } as Partial<EnvironmentThreadShell>),
+  like("guest", { pendingGuestMessageCount: 1 }),
+  like("offline", {
+    connectionPhase: "offline",
+    runtime: { ...working.thread.runtime! },
+  }),
+  {
+    ...failed,
+    thread: {
+      ...failed.thread,
+      title: "limited",
+      runtime: { ...failed.thread.runtime!, lastErrorClass: "usage_limit" as const },
+    },
+  },
+];
+
+const noop = () => {};
+type RowProps = ComponentProps<typeof SidebarThreadRow>;
+const Row = ({
+  sample,
+  ...props
+}: { sample: (typeof rows)[number] } & Pick<RowProps, "variant" | "isActive">) => (
+  <SidebarThreadRow
+    preview
+    mainChat
+    thread={sample.thread}
+    layout={DEFAULT_SIDEBAR_ROW_LAYOUT}
+    variantAction="settle"
+    settlementSupported={false}
+    snoozeSupported={false}
+    pinningSupported={false}
+    multiplePullRequestsSupported
+    isPinned
+    dropVerb={null}
+    dragOverPinned={false}
+    sweepAction={null}
+    snoozedUntil={null}
+    wokeAt={sample.wokeAt}
+    isRouteThread={props.isActive}
+    readOpensPullRequestsInRightPanel={() => false}
+    jumpLabel={null}
+    environmentLabel="Workspace"
+    environmentMachine="server"
+    project={sample.project}
+    projectDisplayName={sample.project.title}
+    providerEntryByInstanceId={new Map()}
+    timestampFormat="24-hour"
+    onThreadClick={noop}
+    onThreadActivate={noop}
+    onStartRename={noop}
+    onRenameTitleChange={noop}
+    onCommitRename={noop}
+    onCancelRename={noop}
+    isRenaming={false}
+    renamingTitle=""
+    onContextMenu={noop}
+    onSettle={noop}
+    onActionSweepStart={noop}
+    onUnsettle={noop}
+    onSnooze={noop}
+    onUnsnooze={noop}
+    onUnpin={noop}
+    onAcknowledgeWoke={noop}
+    {...props}
+  />
+);
+
+it.each(THEMES.flatMap((theme) => (["light", "dark"] as const).map((mode) => ({ theme, mode }))))(
+  "is readable on $theme $mode in every state",
+  async ({ theme, mode }) => {
+    await page.viewport(1280, 900);
+    using _theme = wearTheme(theme, mode);
+    await using screen = await render(
+      <div data-app-sidebar data-testid="sidebar" className="flex bg-sidebar">
+        {(["card", "folder"] as const).map((variant) =>
+          [false, true].map((isActive) => (
+            <ul key={`${variant}:${isActive}`} className="w-72 p-1">
+              {rows.map((sample) => (
+                <Row
+                  key={sample.thread.title}
+                  sample={sample}
+                  variant={variant}
+                  isActive={isActive}
+                />
+              ))}
+            </ul>
+          )),
+        )}
+      </div>,
+    );
+    const sidebar = getComputedStyle(page.getByTestId("sidebar").element()).backgroundColor;
+    const painted = [...screen.container.querySelectorAll<HTMLElement>("[data-sidebar-row]")];
+    const unreadable: Array<string> = [];
+    let measured = 0;
+    const measure = (row: HTMLElement, state: string) => {
+      const ground = getComputedStyle(row).backgroundColor;
+      expect(ground).not.toBe(sidebar);
+      for (const { part, ratio } of contrasts(row)) {
+        measured += 1;
+        if (ratio < 4.5) unreadable.push(`${state}: ${part} ${ratio.toFixed(2)}`);
+      }
+      return ground;
+    };
+    for (const row of painted) {
+      const state = row.hasAttribute("aria-current") ? "open" : "rest";
+      const ground = measure(row, state);
+      // One-line and open rows hover on the same colors.
+      if (state === "open" || row.dataset.testid !== "sidebar-row-card") continue;
+      await userEvent.hover(row);
+      expect(measure(row, "hovered")).not.toBe(ground);
+    }
+    expect(unreadable).toEqual([]);
+    expect(measured).toBeGreaterThan(rows.length * 2 * 4);
+  },
+);

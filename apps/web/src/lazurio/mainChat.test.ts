@@ -1,7 +1,14 @@
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 
-import { homeStartProject, newThreadProject } from "./mainChat";
+import {
+  homeStartProject,
+  mainChatMenuItems,
+  newThreadProject,
+  presentMainChat,
+  splitMainChats,
+} from "./mainChat";
 
 const environmentId = EnvironmentId.make("local");
 const project = (id: string, workspaceRoot: string, archivedAt: string | null = null) => ({
@@ -56,4 +63,52 @@ it.each([
 it("starts the draft before the connection where there is only one project to pick", () => {
   const lone = projects.filter((candidate) => candidate !== coordinator);
   expect(homeStartProject(root, lone, null, "connecting")).toBe(root);
+});
+
+it("takes the main Chats out of the pinned threads, in the order of the Environments", () => {
+  const pinned = ["other-main", "a", "own-main", "b"];
+  expect(splitMainChats(pinned, ["own-main", "other-main"], String)).toEqual({
+    mainChats: ["own-main", "other-main"],
+    pinnedThreads: ["a", "b"],
+  });
+  // The order of the others is the very same list, so nothing else sees a change.
+  expect(splitMainChats(pinned, [], String).pinnedThreads).toBe(pinned);
+});
+
+it("translates only the default title and shows no group", () => {
+  const shell = (title: string) =>
+    ({ title, group: { id: "group", name: "Group" } }) as unknown as OrchestrationV2ThreadShell;
+  expect(presentMainChat(shell("Chat Coordinator"), "Koordinátor Chatu")).toEqual({
+    title: "Koordinátor Chatu",
+    group: null,
+  });
+  expect(presentMainChat(shell("My desk"), "Koordinátor Chatu").title).toBe("My desk");
+});
+
+it("leaves in a menu what the main Chat can do", () => {
+  const item = (id: string, rest = {}) => ({ id, label: id, ...rest });
+  expect(
+    mainChatMenuItems([
+      item("unpin"),
+      item("rename", { separatorBefore: true }),
+      item("settle", { separatorBefore: true }),
+      item("copy-link"),
+      item("more", { children: [item("archive"), item("copy-id")] }),
+      item("groups", { children: [item("group-1")] }),
+      item("organize", { children: [item("delete")] }),
+      item("copy", { children: [item("copy-path"), item("copy-branch")] }),
+      item("delete", { separatorBefore: true }),
+    ]),
+  ).toEqual([
+    item("rename", { separatorBefore: false }),
+    item("copy-link", { separatorBefore: true }),
+    item("copy-id", { separatorBefore: false }),
+    item("copy", {
+      separatorBefore: false,
+      children: [
+        item("copy-path", { separatorBefore: false }),
+        item("copy-branch", { separatorBefore: false }),
+      ],
+    }),
+  ]);
 });
