@@ -74,9 +74,23 @@ it("keeps the design's order and folds the rest of T3 away", () => {
   expect(list(true, false).advanced).not.toContain("/settings/secrets");
 });
 
-it("has T3's environments in the place of the Environment without the Platform", () => {
+it("has the same short list without the Platform, with T3's environments in the Environment's place", () => {
   const { groups, advanced } = list(false);
-  expect(groups.at(-1)?.paths).toEqual(["/settings/connections"]);
-  expect(groups.every(({ paths }) => paths.length > 0)).toBe(true);
-  expect(allOf({ groups, advanced }).some(inPlatform)).toBe(false);
+  expect(groups.map(({ heading, paths }) => [heading, ...paths])).toEqual([
+    [
+      "Preferences",
+      "/settings/general",
+      "/settings/appearance",
+      "/settings/chat",
+      "/settings/keybindings",
+    ],
+    ["Agents", "/settings/providers", "/settings/scheduled-tasks"],
+    ["Code", "/settings/projects"],
+    ["Connections", "/settings/connections"],
+  ]);
+  // The rest is folded in T3's order, also "Diffs & pull requests", which T3 lists before Keybindings.
+  const listed = new Set(groups.flatMap(({ paths }) => paths));
+  const t3Order = settingsNavGroups(true).flatMap(({ paths }) => paths);
+  expect(advanced[0]).toBe("/settings/diffs");
+  expect(advanced).toEqual(t3Order.filter((path) => !listed.has(path)));
 });
