@@ -1340,12 +1340,16 @@ export default function DiffPanel({
     }
   };
 
-  // Two pickers leave no room for these in a phone-width panel, where a split view cannot fit anyway.
+  const hasGitRepositoryPicker = isGitSelection && gitRepositories.length > 0;
+  // A second picker or a comparison leaves no room for these in a phone-width panel, where a split
+  // view cannot fit anyway.
   const narrowHeaderHidden =
-    repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
+    repositorySections.length > 0 || hasGitRepositoryPicker || canSelectBranchBase
+      ? "@max-[30rem]/diff-header:hidden"
+      : undefined;
   const headerRow = (
     <>
-      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
+      <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 @max-[30rem]/diff-header:gap-2 [-webkit-app-region:no-drag]">
         <DropdownMenu
           onOpenChange={(open) => {
             setScopeMenuOpen(open);
@@ -1358,6 +1362,8 @@ export default function DiffPanel({
               "max-w-full",
               headerCommitSha !== null && "min-w-0 shrink",
               repositorySections.length > 0 && "min-w-14 shrink",
+              // Both names give way before the comparison target beside them.
+              hasGitRepositoryPicker && "min-w-14 shrink-[9999]",
             )}
             aria-label={gt`Diff scope: ${{ scope: selectedScopeLabel }}`}
             data-workspace-focus-default
@@ -1557,11 +1563,11 @@ export default function DiffPanel({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-        {isGitSelection && gitRepositories.length > 0 && (
+        {hasGitRepositoryPicker && (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={<Button size="xs" variant="ghost-muted" />}
-              className="min-w-14 max-w-48 shrink"
+              className="min-w-14 max-w-48 shrink-[9999]"
               aria-label={gt`Repository: ${{ name: gitRepository?.name ?? threadFolderName }}`}
             >
               <span dir={gitRepository ? "ltr" : "auto"} className="truncate">
@@ -1808,7 +1814,13 @@ export default function DiffPanel({
         )}
       >
         {codeViewFiles.length > 0 || (isGitSelection && selectedGitSource?.files?.length) ? (
-          <span className={cn("contents", narrowHeaderHidden)}>
+          <span
+            className={cn(
+              "contents",
+              narrowHeaderHidden,
+              canSelectBranchBase && "@max-[40rem]/diff-header:hidden",
+            )}
+          >
             <DiffStatLabel
               additions={diffLineStat.additions}
               deletions={diffLineStat.deletions}
