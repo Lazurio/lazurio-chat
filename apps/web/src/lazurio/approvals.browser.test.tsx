@@ -897,12 +897,16 @@ describe("a request", () => {
     await using screen = await openApp(REQUEST);
     await click("Return to author");
     await type("Reason", "Chybí číslo zakázky.");
+    github.refuse = { write: "assign", says: "Server error" };
+    await click("Return to author");
+    await refused(/Server error/);
     await screen.router.navigate({ to: "/" });
     await entry("Approvals, 4 waiting");
     screen.router.history.back();
     await expect
       .element(page.getByRole("textbox", { name: "Reason" }))
       .toHaveValue("Chybí číslo zakázky.");
+    expect(page.getByText(/Server error/).query()).toBeNull();
     github.request = { ...github.request, assignees: [JAN] };
     await click("Return to author");
     await refused(REQUEST_CHANGED);

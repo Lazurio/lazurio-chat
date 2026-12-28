@@ -92,10 +92,17 @@ export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
   appAtomRegistry.set(approvalRecordsAtom, next);
 }
 
-/** Decided rows stay only while the person can see them, or while they hold text not sent. */
+/**
+ * Decided rows stay only while the person can see them, or while they hold text not sent. What they
+ * wrote stays, but not why the last attempt failed, which may be long over when they return.
+ */
 export function leaveApprovals() {
   const records = appAtomRegistry.get(approvalRecordsAtom);
-  if (records.size === 0) return;
+  const drafts = appAtomRegistry.get(approvalDraftsAtom);
+  appAtomRegistry.set(
+    approvalDraftsAtom,
+    new Map([...drafts].map(([key, draft]) => [key, { ...draft, problem: null }])),
+  );
   appAtomRegistry.set(
     approvalRecordsAtom,
     new Map(
