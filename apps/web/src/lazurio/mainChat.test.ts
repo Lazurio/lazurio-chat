@@ -52,3 +52,8 @@ it.each([
 ] as const)("waits for the config of an Environment that is %s", (phase, expected) => {
   expect(homeStartProject(coordinator, projects, null, phase)).toBe(expected);
 });
+
+it("starts the draft before the connection where there is only one project to pick", () => {
+  const lone = projects.filter((candidate) => candidate !== coordinator);
+  expect(homeStartProject(root, lone, null, "connecting")).toBe(root);
+});

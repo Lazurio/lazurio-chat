@@ -34,8 +34,8 @@ export function newThreadProject<TProject extends Project>(
 
 /**
  * Where the home page starts its draft when it picked `project`: in a managed Environment only the
- * Folder's project takes one. Null until the Environment has said which that is, so the page waits
- * for it instead of trying a project that cannot open.
+ * Folder's project takes one. Null until the Environment with several projects has said which that
+ * is, so the page waits for it instead of trying a project that cannot open.
  */
 export function homeStartProject<TProject extends Project>(
   project: TProject,
@@ -44,10 +44,16 @@ export function homeStartProject<TProject extends Project>(
   phase: EnvironmentConnectionPhase,
 ): TProject | null {
   if (config === null) {
+    // A main Chat's project is listed beside the Folder's, so a lone project needs no waiting.
+    const alone = !projects.some(
+      (candidate) =>
+        candidate.id !== project.id &&
+        candidate.environmentId === project.environmentId &&
+        candidate.archivedAt == null,
+    );
     // A first connection still brings the config. An unreachable Environment does not.
-    return phase === "available" || phase === "connecting" || phase === "connected"
-      ? null
-      : project;
+    const pending = phase === "available" || phase === "connecting" || phase === "connected";
+    return pending && !alone ? null : project;
   }
   if (config.lazurioManagedFolder === undefined) return project;
   return managedProject(project, projects, config.lazurioManagedFolder) ?? null;
