@@ -31,6 +31,7 @@ import {
   useRightPanelStore,
   withPullRequestUrlHost,
 } from "../../rightPanelStore";
+import { NEW_TAB } from "../../lazurio/screenSurface";
 import { closeRightPanel } from "../../lib/closeRightPanel";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { readThreadPreviewState, setActivePreviewTab } from "../../previewStateStore";
@@ -276,7 +277,10 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       closePreviewPanel();
       return;
     }
-    useRightPanelStore.getState().toggleVisibility(activeThreadRef, view !== window);
+    const panels = useRightPanelStore.getState();
+    if (selectThreadRightPanelState(panels.byThreadKey, activeThreadRef).surfaces.length === 0)
+      panels.openScreen(activeThreadRef, NEW_TAB);
+    else panels.toggleVisibility(activeThreadRef, view !== window);
     dockFloatingPreviewInPanel(activeThreadRef);
     focusActivePanelTerminal(activeThreadRef);
   };
