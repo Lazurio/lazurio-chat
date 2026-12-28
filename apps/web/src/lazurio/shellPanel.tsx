@@ -29,6 +29,7 @@ import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
 import { ApprovalsRow, ApprovalsTile } from "./ApprovalsSidebarItem";
+import { closeBuddyWindow } from "./buddyWindow";
 import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
 import { ENVIRONMENT_SETTINGS } from "./settings";
 import { closeShellMore } from "./shellMore";
@@ -41,7 +42,7 @@ interface ShellProfileElement extends HTMLElement {
 }
 
 // The shell draws in Chat's colors through the roles its version 1 already offers.
-const SHELL_COLORS = {
+export const SHELL_COLORS = {
   "--lazurio-surface": "transparent",
   "--lazurio-ink": "var(--foreground)",
   "--lazurio-ink-muted": "var(--muted-foreground)",
@@ -344,7 +345,11 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
               className="w-16"
               aria-label={label}
               aria-current={current ? "page" : undefined}
-              onClick={open}
+              onClick={() => {
+                // Buddy's window would cover the page.
+                closeBuddyWindow();
+                open();
+              }}
             >
               <Icon />
             </Button>

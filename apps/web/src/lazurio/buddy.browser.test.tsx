@@ -1,0 +1,280 @@
+// oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection and the Platform script are fake, as in the other tests of the whole app.
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type * as Context from "effect/Context";
+import { expect, it, vi } from "vite-plus/test";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+// The route loads ChatView lazily, and its first transform would count into the test's timeout.
+import "~/components/ChatView";
+import { useRightPanelStore } from "~/rightPanelStore";
+import { useTerminalUiStateStore } from "~/terminalUiStateStore";
+import {
+  ENVIRONMENT_ID,
+  installFakeEnvironment,
+  threadWithHistory,
+  type FakeDriver,
+} from "../../test/fakeEnvironment";
+import * as fakeShell from "../../test/fakeShell";
+import { openApp } from "../../test/openApp";
+import { act } from "../../test/render";
+
+vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
+  const [actual, { fakeDriver }, Layer] = await Promise.all([
+    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+    import("../../test/fakeEnvironment"),
+    import("effect/Layer"),
+  ]);
+  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+});
+
+const { shell } = vi.hoisted(() => ({
+  shell: { load: (): Promise<unknown> => Promise.reject(new Error("No shell")) },
+}));
+vi.mock("./shellScript", () => ({ loadShell: () => shell.load() }));
+const loadFakeShell = async () => ({ subscribePanel: fakeShell.subscribePanel });
+shell.load = loadFakeShell;
+
+const figure = page.getByRole("button", { name: "Buddy", exact: true });
+const composer = page.getByTestId("composer-editor");
+const part = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+/** The whole app draws here, which takes more than the usual second on a loaded runner. */
+const settles = (check: () => void) => vi.waitFor(check, { timeout: 8000 });
+const COMPOSER = "[data-chat-composer-stack]";
+const TERMINAL = '[data-terminal-owner="drawer"]';
+const PANEL = '[data-preview-panel-mode="inline"]';
+const LONG = Array.from({ length: 12 }, (_, line) => `Line ${line} of an unsent message`).join(
+  "\n",
+);
+
+async function openThread(name: string, [width, height]: readonly [number, number]) {
+  await using stack = new AsyncDisposableStack();
+  fakeShell.resetShell();
+  await page.viewport(width, height);
+  const thread = threadWithHistory(name, 12);
+  stack.use(installFakeEnvironment([thread]));
+  const { router } = stack.use(await openApp(`/${ENVIRONMENT_ID}/${thread.id}`));
+  await expect.element(composer).toBeInTheDocument();
+  const opened = stack.move();
+  return {
+    ref: scopeThreadRef(ENVIRONMENT_ID, thread.id),
+    router,
+    [Symbol.asyncDispose]: () => opened.disposeAsync(),
+  };
+}
+
+async function write(text: string) {
+  const collapsed = page.getByRole("button", { name: "Expand composer" });
+  if (collapsed.query()) await collapsed.click();
+  await composer.click();
+  await cdp().send("Input.insertText", { text });
+}
+
+const apart = (a: DOMRect, b: DOMRect) =>
+  a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+const expectClear = (...selectors: ReadonlyArray<string>) =>
+  settles(() => {
+    const place = figure.element().getBoundingClientRect();
+    expect(place.left).toBeGreaterThanOrEqual(0);
+    expect(place.right).toBeLessThanOrEqual(window.innerWidth);
+    expect(place.top).toBeGreaterThanOrEqual(0);
+    for (const selector of selectors) {
+      expect(apart(place, part(selector)), selector).toBe(true);
+    }
+  });
+const atEnd = ({ scrollTop, scrollHeight, clientHeight }: Element) =>
+  scrollHeight - scrollTop - clientHeight < 100;
+
+// First, as an element stays defined for the rest of the file.
+it("leaves the chat as it is without the shell and without a Buddy in the account", async () => {
+  const errors: Array<unknown> = [];
+  const note = (event: ErrorEvent | PromiseRejectionEvent) => errors.push(event);
+  window.addEventListener("error", note);
+  window.addEventListener("unhandledrejection", note);
+  shell.load = () => Promise.reject(new TypeError("Failed to fetch"));
+  try {
+    await using _thread = await openThread("no-buddy", [1280, 800]);
+    const element = document.querySelector("lazurio-buddy")!;
+    await expect.element(figure).not.toBeInTheDocument();
+    expect(element.getBoundingClientRect().height).toBe(0);
+
+    fakeShell.setShell({ buddy: false });
+    fakeShell.defineBuddy();
+    await expect.element(figure).not.toBeInTheDocument();
+    await write("still works");
+
+    await act(() => fakeShell.setShell({ buddy: true }));
+    await expect.element(figure).toBeVisible();
+    // Another account, or none: he leaves with it.
+    await act(() => fakeShell.setShell({ buddy: false }));
+    await expect.element(figure).not.toBeInTheDocument();
+    await expect.element(composer).toHaveTextContent("still works");
+    expect(errors).toEqual([]);
+  } finally {
+    shell.load = loadFakeShell;
+    window.removeEventListener("error", note);
+    window.removeEventListener("unhandledrejection", note);
+  }
+});
+
+it.each([
+  ["wide", [1600, 900]],
+  ["laptop", [1280, 800]],
+  ["tablet", [820, 1180]],
+  ["phone", [390, 844]],
+] as const)("stands clear of the composer and the terminal on a %s", async (name, size) => {
+  fakeShell.defineBuddy();
+  await using thread = await openThread(`clear-${name}`, size);
+  await expectClear(COMPOSER);
+  await write(LONG);
+  await expectClear(COMPOSER);
+  act(() => useTerminalUiStateStore.getState().setTerminalOpen(thread.ref, true));
+  await settles(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
+  await expectClear(COMPOSER, TERMINAL);
+});
+
+it("moves out of the right panel's way and leaves while it covers the chat", async () => {
+  fakeShell.defineBuddy();
+  await using thread = await openThread("panel", [1600, 900]);
+  const { right } = figure.element().getBoundingClientRect();
+  act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
+  await settles(() => expect(part(PANEL).width).toBeGreaterThan(200));
+  await expectClear(COMPOSER, PANEL);
+
+  await page.getByRole("button", { name: "Maximize panel" }).click();
+  await expect.element(figure).not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Restore panel size" }).click();
+  await expectClear(COMPOSER, PANEL);
+  act(() => useRightPanelStore.getState().close(thread.ref));
+  await settles(() => expect(figure.element().getBoundingClientRect().right).toBe(right));
+});
+
+it("opens and closes his window over an unsent message and gives the focus back", async () => {
+  fakeShell.defineBuddy();
+  await using thread = await openThread("window", [1280, 800]);
+  await write(LONG);
+  const editor = composer.element();
+  const timeline = document.querySelector(".messages-timeline-scroll")!;
+  // A person's scroll, as the timeline follows its end otherwise.
+  const { left, top } = timeline.getBoundingClientRect();
+  const settled = new Promise((resolve) =>
+    timeline.addEventListener("scrollend", resolve, { once: true }),
+  );
+  await cdp().send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    x: left + 50,
+    y: top + 50,
+    deltaX: 0,
+    deltaY: -600,
+  });
+  await settles(() => expect(atEnd(timeline)).toBe(false));
+  await settled;
+  const { scrollTop } = timeline;
+  const text = editor.textContent;
+
+  (figure.element() as HTMLElement).focus();
+  await userEvent.keyboard("{Enter}");
+  const dialog = page.getByRole("dialog", { name: "Buddy" });
+  await expect.element(dialog).toBeVisible();
+  const frame = dialog.element().querySelector("iframe")!;
+  await settles(() => expect(frame.contentDocument?.querySelector("input")).toBeTruthy());
+  frame.contentDocument!.querySelector("input")!.focus();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog).not.toBeInTheDocument();
+
+  // Chat takes the focus back for the composer, unless a control keeps it.
+  await settles(() => expect(figure.element().matches(":focus")).toBe(true));
+  expect(composer.element()).toBe(editor);
+  expect(editor.textContent).toBe(text);
+  expect(timeline.scrollTop).toBe(scrollTop);
+
+  // His window stays as it is while the page under it changes.
+  await userEvent.keyboard("{Enter}");
+  await expect.element(dialog).toBeVisible();
+  await act(() => thread.router.navigate({ to: "/lazurio/$screen", params: { screen: "files" } }));
+  await expect.element(composer).not.toBeInTheDocument();
+  await expect.element(dialog).toBeVisible();
+  expect(frame.isConnected).toBe(true);
+  // No chat, so he is back in the corner.
+  expect(figure.element().getBoundingClientRect().bottom).toBe(window.innerHeight - 22);
+});
+
+it.each([
+  ["phone", [390, 844]],
+  ["tablet with the terminal", [900, 900]],
+  ["laptop with the terminal", [1280, 800]],
+] as const)("shows his window over the header and under what opens on a %s", async (name, size) => {
+  fakeShell.defineBuddy();
+  await using thread = await openThread(`layer-${size[0]}`, size);
+  const phone = name === "phone";
+  if (phone) {
+    // His window reaches the header once the draft lifts the figure.
+    await write(LONG);
+    await expectClear(COMPOSER);
+  } else {
+    act(() => useTerminalUiStateStore.getState().setTerminalOpen(thread.ref, true));
+    await settles(() => expect(part(TERMINAL).height).toBeGreaterThan(100));
+    await expectClear(COMPOSER, TERMINAL);
+  }
+  await figure.click();
+  const dialog = page.getByRole("dialog", { name: "Buddy" });
+  await expect.element(dialog).toBeVisible();
+  // The shortcuts below belong to the page, not to his frame.
+  (document.activeElement as HTMLElement).blur();
+  const area = dialog.element().getBoundingClientRect();
+  const at = (x: number, y: number) => document.elementFromPoint(x, y);
+  // The header's buttons that his window reaches.
+  const covered = [
+    ...document.querySelectorAll(
+      "[data-workspace-titlebar-controls] button, [data-sidebar-control] button",
+    ),
+  ]
+    .map((button) => button.getBoundingClientRect())
+    .map(({ left, right, top, bottom }) => [(left + right) / 2, (top + bottom) / 2] as const)
+    .filter(([x, y]) => x > area.left && x < area.right && y > area.top && y < area.bottom);
+  expect(covered.length).toBeGreaterThan(0);
+  for (const [x, y] of covered) expect(at(x, y)?.localName).toBe("lazurio-buddy");
+
+  const inside = [area.left + 20, area.top + area.height / 2] as const;
+  if (phone) {
+    await userEvent.keyboard("{ControlOrMeta>}b{/ControlOrMeta}");
+    await settles(() =>
+      expect(at(...inside)?.closest('[data-slot="sheet-viewport"]')).toBeTruthy(),
+    );
+    await userEvent.keyboard("{Escape}");
+    await settles(() => expect(at(...inside)?.localName).toBe("lazurio-buddy"));
+  }
+  // The right panel is a sheet up to 1023 px, on a tablet one that leaves the chat in use.
+  if (size[0] < 1024) {
+    act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
+    await settles(() =>
+      expect(at(...inside)?.closest('[data-slot="sheet-viewport"]')).toBeTruthy(),
+    );
+    act(() => useRightPanelStore.getState().close(thread.ref));
+    await settles(() => expect(at(...inside)?.localName).toBe("lazurio-buddy"));
+  }
+  await userEvent.keyboard("{ControlOrMeta>}k{/ControlOrMeta}");
+  await settles(() => expect(at(...inside)?.closest('[data-slot^="command-dialog"]')).toBeTruthy());
+});
+
+it("closes his window when the phone's navigation leads elsewhere", async () => {
+  fakeShell.defineBuddy();
+  await using _thread = await openThread("navigation", [390, 844]);
+  await write("unsent words");
+  const bottom = page.getByRole("navigation", { name: "Bottom navigation" });
+  await vi.waitFor(() =>
+    expect(figure.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      bottom.element().getBoundingClientRect().top,
+    ),
+  );
+  await figure.click();
+  const dialog = page.getByRole("dialog", { name: "Buddy" });
+  await expect.element(dialog).toBeVisible();
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(page.getByRole("region", { name: "More" })).toBeVisible();
+  // The panel hides the chat, which stays in the page.
+  expect(document.querySelector('[data-testid="composer-editor"]')!.textContent).toBe(
+    "unsent words",
+  );
+});
