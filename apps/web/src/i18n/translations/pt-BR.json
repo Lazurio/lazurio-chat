@@ -9405,6 +9405,7 @@
   "effd613ec02d2f4c": "Informe suas credenciais abaixo.",
   "7ce2be46cd87362b": "Escolha abaixo como salvar seu login.",
   "fd9788699c46c234": "Saia antes de entrar com outra conta.",
+  "c238efb590b83d4d": "Não foi possível verificar se já há uma conta conectada. Tente novamente.",
   "0739a81c1e02a6b3": "Conectado.",
   "3a94f973b9a860e6": ["Ative ", ["provider"], " para entrar."],
   "887fc319c9b3e00a": ["Verificando ", ["provider"], "…"],

@@ -10106,6 +10106,7 @@
   "effd613ec02d2f4c": "Wpisz swoje poświadczenia poniżej.",
   "7ce2be46cd87362b": "Wybierz poniżej, jak zapisać dane logowania.",
   "fd9788699c46c234": "Wyloguj się przed zalogowaniem się na inne konto.",
+  "c238efb590b83d4d": "Nie udało się sprawdzić, czy jakieś konto jest już zalogowane. Spróbuj ponownie.",
   "0739a81c1e02a6b3": "Zalogowano.",
   "3a94f973b9a860e6": ["Włącz ", ["provider"], ", aby się zalogować."],
   "887fc319c9b3e00a": ["Sprawdzanie ", ["provider"], "…"],
