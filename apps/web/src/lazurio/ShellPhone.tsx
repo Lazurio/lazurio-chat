@@ -40,9 +40,9 @@ function BottomNavigation() {
   const gt = useGT();
   return (
     <nav aria-label={gt`Bottom navigation`} className={styles.navigation}>
-      {useDestinations().map(({ label, Icon, current, open }) => (
+      {useDestinations().map(({ key, label, Icon, current, open }) => (
         <button
-          key={label}
+          key={key}
           type="button"
           className={styles.destination}
           aria-label={label}

@@ -46,6 +46,7 @@ import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
+import { PHONE_DRAWER_STYLE } from "../lazurio/PhoneDrawer";
 import { ShellPhone } from "../lazurio/ShellPhone";
 import {
   ShellSidebarButton,
@@ -449,6 +450,7 @@ export function AppSidebarLayout({
 }) {
   const gt = useGT();
   const shellPhoneLayout = useShellPhoneLayout();
+  const shellPhone = useShellPhoneHeader();
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -526,6 +528,7 @@ export function AppSidebarLayout({
                 onResize: setSidebarWidth,
               }}
               style={windowControlsInsetStyle}
+              mobileStyle={shellPhone ? PHONE_DRAWER_STYLE : undefined}
             >
               <ThreadSidebar routeReveal={sidebarRouteReveal} />
               <SidebarRail onDoubleClick={resetSidebarWidth} />

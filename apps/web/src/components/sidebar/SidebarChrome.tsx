@@ -55,7 +55,8 @@ import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ApprovalsSidebarItem } from "~/lazurio/ApprovalsSidebarItem";
 import { LazurioStone } from "~/lazurio/LazurioStone";
-import { ShellProfile, useShellFooter } from "~/lazurio/shellPanel";
+import { PhoneDrawerFooter } from "~/lazurio/PhoneDrawer";
+import { ShellProfile, useShellFooter, useShellPhoneHeader } from "~/lazurio/shellPanel";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -65,6 +66,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
+  const shellPhone = useShellPhoneHeader();
   const backdropVariant = resolveSidebarStageBackdropVariant(
     stageLabel,
     environmentIdentificationMode,
@@ -73,6 +75,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     environmentIdentificationMode === "pill"
       ? resolveEnvironmentIdentificationPillLabel(stageLabel)
       : null;
+  // The phone's sidebar starts with its places instead (lazurio/PhoneDrawer.tsx).
+  if (shellPhone) return null;
 
   return (
     <div
@@ -381,6 +385,26 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   children?: ReactNode;
   isElectron: boolean;
 }) {
+  const shellPhone = useShellPhoneHeader();
+  if (shellPhone) {
+    return (
+      <PhoneDrawerFooter
+        notices={
+          <>
+            <SidebarProviderUpdatePill />
+            <SidebarUpdateArchitectureWarning />
+            <SidebarMenu className="flex-row items-center empty:hidden">
+              <SidebarThreadUndoNotice />
+              <SidebarHostPressureWarning />
+              <SidebarUpdatePill />
+            </SidebarMenu>
+          </>
+        }
+      >
+        {children}
+      </PhoneDrawerFooter>
+    );
+  }
   return (
     <SidebarFooter className="@container">
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}

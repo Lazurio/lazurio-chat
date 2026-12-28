@@ -303,10 +303,13 @@ function Sidebar({
   variant = "sidebar",
   collapsible = "offcanvas",
   resizable = false,
+  mobileStyle,
   className,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
+  /** Styles of the sheet that holds the sidebar on a phone. */
+  mobileStyle?: React.CSSProperties | undefined;
   side?: "left" | "right";
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
@@ -368,6 +371,7 @@ function Sidebar({
             style={
               {
                 "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+                ...mobileStyle,
               } as React.CSSProperties
             }
           >

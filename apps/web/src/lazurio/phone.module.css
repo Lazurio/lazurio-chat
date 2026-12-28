@@ -409,3 +409,284 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
+
+/* The left panel darkens the page beside it, which its backdrop alone only fades. */
+:global(:root) {
+  --phone-drawer-shadow:
+    0.5rem 0 2.5rem light-dark(#10234022, #000a), 0 0 0 100vmax light-dark(#10234020, #0008);
+}
+/* The left panel: where to go, then the names of the chats. */
+.drawerClose {
+  position: absolute;
+  z-index: 1;
+  top: 0.625rem;
+  right: 0.625rem;
+  display: flex;
+  height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border-radius: 1rem;
+  background: var(--secondary);
+}
+.drawerClose:not(:focus-visible) {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  padding: 0;
+  clip-path: inset(50%);
+}
+.drawerClose svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+.drawerDestinations {
+  margin: 0 0 0.25rem;
+  padding: 0.625rem 0;
+}
+.drawerDestinations::after {
+  display: block;
+  height: 1px;
+  margin: 0.625rem 0.875rem 0;
+  background: var(--sidebar-border);
+  content: "";
+}
+.drawerDestinations + h2 {
+  margin-top: -0.625rem;
+}
+.drawerDestination {
+  display: flex;
+  width: 100%;
+  height: 3.375rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 0.875rem;
+  border-radius: 1rem;
+  font-size: 1.0625rem;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+.drawerDestination > svg {
+  width: 1.625rem;
+  height: 1.625rem;
+  flex: none;
+  stroke-width: 1.85;
+}
+.drawerDestination > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+.chatsHeading {
+  padding: 0.625rem 0.875rem 0.375rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.chatRow {
+  display: flex;
+  width: 100%;
+  height: 2.875rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.875rem;
+  border-radius: 1.4375rem;
+  font-size: 1rem;
+  outline: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.chatRow:active,
+.drawerDestination:active,
+.shelf:active {
+  background: var(--sidebar-row-hover);
+}
+.chatRow:is([aria-current], [data-selected]) {
+  background: var(--sidebar-row-active);
+}
+.chatRow[data-dimmed] {
+  color: var(--sidebar-muted-foreground);
+}
+.chatRow input {
+  font-size: max(1rem, 16px);
+}
+.chatName {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chatIcon {
+  display: grid;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  flex: none;
+  place-items: center;
+  color: var(--sidebar-muted-foreground);
+}
+.chatIcon svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+.shelf {
+  display: flex;
+  width: 100%;
+  height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.875rem;
+  border-radius: 0.4375rem;
+  color: var(--sidebar-muted-foreground);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.shelf > :first-child {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelfCount {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.shelf > svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  transition: rotate 150ms;
+}
+.shelf[aria-expanded="false"] > svg {
+  rotate: -90deg;
+}
+/* Over the end of the list, which fades out under it. */
+.drawerFooter {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 0.625rem;
+  margin-top: -1.625rem;
+  padding: 1.625rem 0.75rem 0.75rem;
+  background: linear-gradient(transparent, light-dark(var(--sidebar), var(--popover)) 1.625rem);
+  pointer-events: none;
+}
+.drawerFooter > * {
+  pointer-events: auto;
+}
+.drawerNotices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.drawerNotices:not(:has(li, [role], button)) {
+  display: none;
+}
+.drawerActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+}
+.newChat {
+  display: flex;
+  min-width: 0;
+  height: 3.25rem;
+  align-items: center;
+  gap: 0.5625rem;
+  padding: 0 1.375rem 0 1.125rem;
+  border-radius: 1.625rem;
+  background: var(--app-theme-accent, var(--primary));
+  color: var(--app-theme-accent-foreground, var(--primary-foreground));
+  font-size: 1.0625rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.newChat:active {
+  background: color-mix(in oklab, var(--app-theme-accent, var(--primary)) 88%, var(--foreground));
+}
+.newChat:disabled {
+  opacity: 0.55;
+}
+.newChat > svg {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex: none;
+}
+.newChat > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drawerTools {
+  display: flex;
+  flex: none;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border: 1px solid var(--border);
+  border-radius: 1.75rem;
+  background: light-dark(var(--popover), var(--secondary));
+}
+.drawerTools > button {
+  position: relative;
+  display: grid;
+  width: 2.875rem;
+  height: 2.875rem;
+  place-items: center;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.drawerTools > button:is(:active, [aria-pressed="true"]) {
+  background: var(--accent);
+}
+.drawerTools svg {
+  width: 1.4375rem;
+  height: 1.4375rem;
+}
+.attention {
+  position: absolute;
+  top: 0.5625rem;
+  right: 0.5625rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.drawerDestination:focus-visible,
+.chatRow:focus-visible,
+.shelf:focus-visible,
+.drawerTools > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+.newChat:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* A phone on its side is low. */
+@media (max-height: 500px) {
+  .drawerDestination {
+    height: 2.75rem;
+  }
+  .drawerFooter {
+    gap: 0.375rem;
+    padding-block: 1.125rem 0.5rem;
+    margin-top: -1.125rem;
+  }
+  .newChat {
+    height: 2.875rem;
+  }
+  .drawerTools {
+    padding: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelf > svg {
+    transition: none;
+  }
+}

@@ -27,7 +27,7 @@ import {
   isSidebarUtilityPage,
   useNavigateToMainApp,
 } from "~/components/sidebar/mainAppLocation";
-import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
+import { useSidebarMobile } from "~/components/ui/sidebar";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
@@ -187,12 +187,14 @@ export function useDestinations() {
   });
   return [
     {
+      key: "home",
       label: gt`Home`,
       Icon: HouseIcon,
       current: !more && !utilityPage,
       open: openHome,
     },
     {
+      key: "more",
       label: gt`More`,
       Icon: LayoutGridIcon,
       current: more || underMore,
@@ -212,11 +214,10 @@ export function useDestinations() {
   ];
 }
 
-/** Tools in the wide sidebar, Home and More in the phone's drawer. */
+/** Tools in the wide sidebar. The phone's has its own top (PhoneDrawer.tsx). */
 export function ShellNavigation() {
   const { isMobile } = useSidebarMobile();
-  if (use(ShellPanel) === null) return null;
-  if (isMobile) return <DrawerDestinations />;
+  if (use(ShellPanel) === null || isMobile) return null;
   return (
     <div className="mb-3 flex flex-col">
       <ShellTools layout="rows" />
@@ -225,38 +226,11 @@ export function ShellNavigation() {
   );
 }
 
-function DrawerDestinations() {
-  const { setOpenMobile } = useSidebarMobile();
-  return (
-    <div className="mb-2 flex flex-col border-b border-sidebar-border pb-2">
-      {useDestinations().map(({ label, Icon, current, open }) => (
-        <SidebarMenuButton
-          key={label}
-          size="lg"
-          type="button"
-          aria-current={current ? "page" : undefined}
-          onClick={() => {
-            setOpenMobile(false);
-            open();
-          }}
-        >
-          <Icon />
-          <span>{label}</span>
-        </SidebarMenuButton>
-      ))}
-    </div>
-  );
-}
-
 /** The person's menu. The Settings of the Environment in it are a section of Chat's own. */
-export function ShellAccount({
-  onLeave,
-  ...props
-}: {
-  readonly layout: "row" | "icon" | "none";
+export function ShellAccount(props: {
+  readonly layout: "row" | "none";
   readonly className?: string;
   readonly ref?: Ref<ShellProfileElement>;
-  readonly onLeave?: () => void;
 }) {
   const router = useRouter();
   return (
@@ -267,7 +241,6 @@ export function ShellAccount({
       onlazurio-navigate={(event) => {
         if (event.detail.href !== ENVIRONMENT_SETTINGS) return;
         event.preventDefault();
-        onLeave?.();
         void router.navigate({ to: ENVIRONMENT_SETTINGS });
       }}
     />
@@ -285,13 +258,8 @@ export function useShellFooter() {
 
 /** The account in the sidebar's footer. */
 export function ShellProfile() {
-  const { isMobile, setOpenMobile } = useSidebarMobile();
   const shellFooter = useShellFooter();
   if (use(ShellPanel) === null) return null;
-  if (isMobile)
-    return (
-      <ShellAccount layout="icon" className="block shrink-0" onLeave={() => setOpenMobile(false)} />
-    );
   return (
     <div className="flex items-center gap-0.5 border-t border-sidebar-border pt-1">
       <ShellAccount layout="row" className="block min-w-0 flex-1" />
