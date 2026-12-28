@@ -3,7 +3,9 @@ import { useLocation } from "@tanstack/react-router";
 import { useLocale } from "gt-react";
 import { createElement, type CSSProperties } from "react";
 
+import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
+import { useBuddyWindowOpen } from "./buddyWindow";
 import { figurePlaceAtom, followChat, followSheets } from "./figurePlace";
 import { SHELL_COLORS, useShellPhoneLayout } from "./shellPanel";
 
@@ -13,11 +15,18 @@ import { SHELL_COLORS, useShellPhoneLayout } from "./shellPanel";
  */
 export function Buddy() {
   const recap = useLocation({ select: (location) => location.pathname === "/wrapped" });
-  const place = useAtomValue(figurePlaceAtom);
+  const layout = useShellPhoneLayout();
+  // The phone's More hides the chat that stays under it, and what was measured there with it.
+  const underMore = useMediaQuery(PHONE_MEDIA_QUERY) && layout["data-shell-more"] !== undefined;
+  const measured = useAtomValue(figurePlaceAtom);
+  const place = underMore ? undefined : measured;
+  const windowOpen = useBuddyWindowOpen();
   const buddy = createElement("lazurio-buddy", {
-    ...useShellPhoneLayout(),
+    ...layout,
     lang: useLocale(),
-    hidden: place === null,
+    // A chat gets low under a phone's keyboard, also when the person writes in his window. Hiding him
+    // would take that away, so he goes to the corner, where the window has the most room.
+    hidden: place === null || (place === "low" && windowOpen === false),
     // The figure's own keys. Chat then leaves the focus on it when his window closes.
     "aria-keyshortcuts": "ArrowUp ArrowDown ArrowLeft ArrowRight Home",
     // Without an open chat only the phone's bottom navigation is in the way.
@@ -25,10 +34,11 @@ export function Buddy() {
     style: {
       ...SHELL_COLORS,
       // The shell adds the device's safe area, which the measured place already includes.
-      ...(place && {
-        "--lazurio-buddy-right": `calc(${place.right}px - env(safe-area-inset-right, 0px))`,
-        "--lazurio-buddy-bottom": `calc(${place.bottom}px - env(safe-area-inset-bottom, 0px))`,
-      }),
+      ...(place &&
+        place !== "low" && {
+          "--lazurio-buddy-right": `calc(${place.right}px - env(safe-area-inset-right, 0px))`,
+          "--lazurio-buddy-bottom": `calc(${place.bottom}px - env(safe-area-inset-bottom, 0px))`,
+        }),
     } as CSSProperties,
   });
   return (
@@ -39,4 +49,4 @@ export function Buddy() {
 }
 
 /** Marks the chat whose composer, terminal and panel the figure keeps clear of. */
-export const FigureRoom = () => <span hidden ref={followChat} />;
+export const FigureRoom = () => <span hidden className="pr-safe pb-safe" ref={followChat} />;

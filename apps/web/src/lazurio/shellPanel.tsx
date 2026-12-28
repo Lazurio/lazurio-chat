@@ -144,6 +144,7 @@ export function useShellPhoneLayout() {
   };
 }
 
+/** Where the phone's navigation leads. Buddy's window would cover it, so it closes first. */
 function useDestinations() {
   const gt = useGT();
   const router = useRouter();
@@ -159,6 +160,7 @@ function useDestinations() {
       Icon: HouseIcon,
       current: !more && !utilityPage,
       open: () => {
+        closeBuddyWindow();
         if (utilityPage) void navigateToMainApp();
         else closeShellMore(router);
       },
@@ -168,6 +170,7 @@ function useDestinations() {
       Icon: LayoutGridIcon,
       current: more || screenPage,
       open: () => {
+        closeBuddyWindow();
         if (more || panel === null) return;
         // An entry of its own, so Back closes it and returning from an app finds it again.
         void router.navigate({
@@ -345,11 +348,7 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
               className="w-16"
               aria-label={label}
               aria-current={current ? "page" : undefined}
-              onClick={() => {
-                // Buddy's window would cover the page.
-                closeBuddyWindow();
-                open();
-              }}
+              onClick={open}
             >
               <Icon />
             </Button>

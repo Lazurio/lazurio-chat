@@ -9,6 +9,7 @@ import "~/index.css";
 import "~/components/ChatView";
 import { shouldRefocusComposerOnWindowFocus } from "~/components/ChatView.logic";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
 import {
   ENVIRONMENT_ID,
@@ -19,6 +20,7 @@ import {
 import * as fakeShell from "../../test/fakeShell";
 import { openApp } from "../../test/openApp";
 import { act } from "../../test/render";
+import { figurePlaceAtom } from "./figurePlace";
 
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
   const [actual, { fakeDriver }, Layer] = await Promise.all([
@@ -44,6 +46,7 @@ const settles = (check: () => void) => vi.waitFor(check, { timeout: 8000 });
 const COMPOSER = "[data-chat-composer-stack]";
 const TERMINAL = '[data-terminal-owner="drawer"]';
 const PANEL = '[data-preview-panel-mode="inline"]';
+const SHEET = '[data-slot="sheet-viewport"]:not([hidden])';
 const LONG = Array.from({ length: 12 }, (_, line) => `Line ${line} of an unsent message`).join(
   "\n",
 );
@@ -94,13 +97,23 @@ it("leaves the chat as it is without the shell and without a Buddy in the accoun
   window.addEventListener("unhandledrejection", note);
   shell.load = () => Promise.reject(new TypeError("Failed to fetch"));
   try {
-    await using _thread = await openThread("no-buddy", [1280, 800]);
+    await using thread = await openThread("no-buddy", [900, 900]);
     const element = document.querySelector("lazurio-buddy")!;
     await expect.element(figure).not.toBeInTheDocument();
     expect(element.getBoundingClientRect().height).toBe(0);
+    // Nothing of the chat is measured or followed for him, not even its right panel as a sheet.
+    const underSheet = () => element.parentElement!.hasAttribute("data-under-sheet");
+    act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
+    await settles(() => expect(part(SHEET).width).toBeGreaterThan(200));
+    expect(appAtomRegistry.get(figurePlaceAtom)).toBeUndefined();
+    expect(underSheet()).toBe(false);
 
     fakeShell.setShell({ buddy: false });
     fakeShell.defineBuddy();
+    await settles(() => expect(underSheet()).toBe(true));
+    expect(appAtomRegistry.get(figurePlaceAtom)).toBeDefined();
+    act(() => useRightPanelStore.getState().close(thread.ref));
+    await settles(() => expect(underSheet()).toBe(false));
     await expect.element(figure).not.toBeInTheDocument();
     await write("still works");
 
@@ -259,24 +272,85 @@ it.each([
   await settles(() => expect(at(...inside)?.closest('[data-slot^="command-dialog"]')).toBeTruthy());
 });
 
+const buddyDialog = page.getByRole("dialog", { name: "Buddy" });
+const navigation = page.getByRole("navigation", { name: "Bottom navigation" });
+/** The figure's distance from the bottom navigation. */
+const overNavigation = () =>
+  navigation.element().getBoundingClientRect().top -
+  figure.element().getBoundingClientRect().bottom;
+
 it("closes his window when the phone's navigation leads elsewhere", async () => {
   fakeShell.defineBuddy();
   await using _thread = await openThread("navigation", [390, 844]);
   await write("unsent words");
-  const bottom = page.getByRole("navigation", { name: "Bottom navigation" });
-  await vi.waitFor(() =>
-    expect(figure.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      bottom.element().getBoundingClientRect().top,
-    ),
-  );
+  await vi.waitFor(() => expect(overNavigation()).toBeGreaterThanOrEqual(0));
   await figure.click();
-  const dialog = page.getByRole("dialog", { name: "Buddy" });
-  await expect.element(dialog).toBeVisible();
+  await expect.element(buddyDialog).toBeVisible();
   await page.getByRole("button", { name: "More", exact: true }).click();
-  await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(buddyDialog).not.toBeInTheDocument();
   await expect.element(page.getByRole("region", { name: "More" })).toBeVisible();
   // The panel hides the chat, which stays in the page.
   expect(document.querySelector('[data-testid="composer-editor"]')!.textContent).toBe(
     "unsent words",
   );
+});
+
+it("stands in the corner of More, not over the chat that More hides", async () => {
+  fakeShell.defineBuddy();
+  await using thread = await openThread("more", [390, 844]);
+  await write(LONG);
+  await settles(() => expect(overNavigation()).toBeGreaterThan(100));
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await settles(() => expect(overNavigation()).toBe(22));
+  // Back in the chat he is over the message again.
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await settles(() => expect(overNavigation()).toBeGreaterThan(100));
+
+  // A maximized panel leaves him no room in the chat, which says nothing about More.
+  await page.viewport(1280, 800);
+  act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
+  await page.getByRole("button", { name: "Maximize panel" }).click();
+  await expect.element(figure).not.toBeInTheDocument();
+  await page.viewport(390, 844);
+});
+
+it("closes his window when Home or More in the phone's drawer leads elsewhere", async () => {
+  fakeShell.defineBuddy();
+  await using _thread = await openThread("drawer", [390, 844]);
+  for (const name of ["More", "Home"]) {
+    await figure.click();
+    await expect.element(buddyDialog).toBeVisible();
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard("{ControlOrMeta>}b{/ControlOrMeta}");
+    await page
+      .getByRole("dialog", { name: "Threads" })
+      .getByRole("button", { name, exact: true })
+      .click();
+    await expect.element(buddyDialog).not.toBeInTheDocument();
+  }
+});
+
+it("leaves a chat too low for him, but not with his window open", async () => {
+  fakeShell.defineBuddy();
+  await using _thread = await openThread("low", [390, 844]);
+  await write(LONG);
+  await expectClear(COMPOSER);
+  await page.viewport(390, 300);
+  await expect.element(figure).not.toBeInTheDocument();
+  await page.viewport(390, 844);
+  await expectClear(COMPOSER);
+
+  await figure.click();
+  const frame = buddyDialog.element().querySelector("iframe")!;
+  await settles(() => expect(frame.contentDocument?.querySelector("input")).toBeTruthy());
+  const field = frame.contentDocument!.querySelector("input")!;
+  field.focus();
+  await page.viewport(390, 300);
+  await settles(() => expect(overNavigation()).toBe(22));
+  await expect.element(buddyDialog).toBeVisible();
+  await cdp().send("Input.insertText", { text: "still here" });
+  expect(field.value).toBe("still here");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(buddyDialog).not.toBeInTheDocument();
+  await expect.element(figure).not.toBeInTheDocument();
 });

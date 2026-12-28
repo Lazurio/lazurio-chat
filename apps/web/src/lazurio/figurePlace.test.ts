@@ -31,8 +31,25 @@ it("stands in the chat, not on the panel beside it or the terminal under it", ()
   });
 });
 
-it("stays off the header of a low chat and leaves when the panel covers the chat", () => {
+it("leaves a chat too low for the figure and one that the panel covers", () => {
   const low = { ...chat, bottom: 240 };
-  expect(figurePlaceIn(low, composer(320, 1580, 70, 240), view)?.bottom).toBe(900 - 50 - 58);
+  expect(figurePlaceIn(low, composer(320, 1580, 116, 240), view)).toEqual({
+    right: 22,
+    bottom: 900 - 50 - 58,
+  });
+  expect(figurePlaceIn(low, composer(320, 1580, 115, 240), view)).toBe("low");
   expect(figurePlaceIn({ ...chat, right: 300 }, composer(300, 300), view)).toBeNull();
+});
+
+it("keeps its distance from the notch and the home indicator, not from the panel or the terminal", () => {
+  const safe = { right: 47, bottom: 21 };
+  const beside = composer(550, 1465);
+  expect(figurePlaceIn(chat, beside, view, safe)).toEqual({ right: 69, bottom: 43 });
+  // The notch takes the room beside a composer one pixel wider.
+  expect(figurePlaceIn(chat, composer(550, 1466), view, safe)).toEqual({ right: 69, bottom: 148 });
+  const inner = { ...chat, right: 1000, bottom: 620 };
+  expect(figurePlaceIn(inner, composer(320, 980, 480, 620), view, safe)).toEqual({
+    right: 622,
+    bottom: 428,
+  });
 });
