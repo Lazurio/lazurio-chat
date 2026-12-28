@@ -46,7 +46,12 @@ import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
-import { ShellPhone, useShellPhoneLayout } from "../lazurio/shellPanel";
+import { ShellPhone } from "../lazurio/ShellPhone";
+import {
+  ShellSidebarButton,
+  useShellPhoneHeader,
+  useShellPhoneLayout,
+} from "../lazurio/shellPanel";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
 import {
@@ -387,6 +392,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
     };
   }, [keybindings, router, showSidebar, toggleSidebar, usagePageOpen]);
 
+  const shellPhone = useShellPhoneHeader();
   // The control lives as long as the shell, so it carries the shell's commands. Created
   // once so re-renders never re-register them.
   const [appShellCommandsRef] = useState(
@@ -408,7 +414,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       )}
       data-sidebar-control=""
     >
-      {showSidebar ? (
+      {showSidebar && shellPhone ? (
+        <ShellSidebarButton />
+      ) : showSidebar ? (
         <SharedTooltipTrigger
           render={
             <SidebarTrigger
@@ -490,7 +498,7 @@ export function AppSidebarLayout({
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className="h-dvh! min-h-0! phone:data-shell-navigation:[--shell-navigation-height:calc(3.5rem+env(safe-area-inset-bottom))] phone:data-shell-navigation:[&>[data-slot=sidebar-inset]]:h-[calc(100dvh-var(--shell-navigation-height))] phone:data-shell-more:[&>[data-slot=sidebar-inset]]:invisible"
+        className="h-dvh! min-h-0! phone:data-shell-phone:[--workspace-controls-left:calc(env(safe-area-inset-left)+1.0625rem)] phone:data-shell-phone:[--workspace-controls-top:env(safe-area-inset-top)] phone:data-shell-phone:[--workspace-titlebar-control-size:2.75rem] phone:data-shell-phone:[--workspace-topbar-height:4.25rem] phone:data-shell-navigation:[--shell-navigation-height:calc(4.125rem+env(safe-area-inset-bottom))] phone:data-shell-navigation:[&>[data-slot=sidebar-inset]]:h-[calc(100dvh-var(--shell-navigation-height))] phone:data-shell-more:[&>[data-slot=sidebar-inset]]:invisible"
         {...(showSidebar ? shellPhoneLayout : {})}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         data-window-fullscreen={isWindowFullscreen ? "" : undefined}

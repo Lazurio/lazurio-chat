@@ -4591,6 +4591,8 @@
   "0e88ab9f5175886c": ["Dropped ", ["item"], " at ", ["target"], "."],
   "01c4c228140e4c4d": ["Move ", ["name"]],
   "3ed9c97f8d57c3ee": "Thread details",
+  "333740de16d72e06": "Right panel",
+  "e135fb3238149abc": "Page options",
   "43c5fbd02c6f330a": "Show less",
   "28d123ab4d64cf98": ["Show ", { "i": 1, "v": "v" }, " more"],
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],

@@ -4843,6 +4843,8 @@
   "0e88ab9f5175886c": [["item"], " släpptes vid ", ["target"], "."],
   "01c4c228140e4c4d": ["Flytta ", ["name"]],
   "3ed9c97f8d57c3ee": "Tråddetaljer",
+  "333740de16d72e06": "Högerpanel",
+  "e135fb3238149abc": "Sidalternativ",
   "43c5fbd02c6f330a": "Visa mindre",
   "28d123ab4d64cf98": ["Visa ", { "i": 1, "v": "v" }, " till"],
   "35e3215e8ad8e268": ["Ärende ", ["key"], ": ", ["title"]],

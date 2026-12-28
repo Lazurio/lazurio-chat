@@ -23,6 +23,8 @@ const sectionPath = (section: string) => `/settings/lazurio/${section}` as Setti
 
 /** Where the shell's own link to the Settings of the Environment leads in Chat. */
 export const ENVIRONMENT_SETTINGS = sectionPath("environment");
+/** Where the phone's tile for a phone and a computer leads. */
+export const DEVICE_SETTINGS = sectionPath("devices");
 
 const SECTIONS: ReadonlyArray<{
   /** The place the Platform's `settings` screen knows the section by. */

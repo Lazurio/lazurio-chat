@@ -5116,6 +5116,8 @@
   "0e88ab9f5175886c": [["item"], " déposé sur ", ["target"], "."],
   "01c4c228140e4c4d": ["Déplacer ", ["name"]],
   "3ed9c97f8d57c3ee": "Détails du fil",
+  "333740de16d72e06": "Panneau de droite",
+  "e135fb3238149abc": "Options de la page",
   "43c5fbd02c6f330a": "Afficher moins",
   "28d123ab4d64cf98": ["Afficher ", { "i": 1, "v": "v" }, " de plus"],
   "35e3215e8ad8e268": ["Ticket ", ["key"], " : ", ["title"]],

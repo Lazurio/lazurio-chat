@@ -5085,6 +5085,8 @@
   "0e88ab9f5175886c": [["item"], " se soltó en ", ["target"], "."],
   "01c4c228140e4c4d": ["Mover ", ["name"]],
   "3ed9c97f8d57c3ee": "Detalles del hilo",
+  "333740de16d72e06": "Panel derecho",
+  "e135fb3238149abc": "Opciones de la página",
   "43c5fbd02c6f330a": "Mostrar menos",
   "28d123ab4d64cf98": ["Mostrar ", { "i": 1, "v": "v" }, " más"],
   "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],

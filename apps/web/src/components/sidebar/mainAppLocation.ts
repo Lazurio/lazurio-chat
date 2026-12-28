@@ -46,6 +46,8 @@ interface AppModalReturnLocation {
   /** Whether the history entry is exactly `href`, so it can be stepped back to. */
   readonly isHistoryEntry: boolean;
   readonly threadTarget: ThreadRouteTarget | null;
+  /** The phone's More was open over the page (lazurio/shellMore.ts), so it opens again. */
+  readonly shellMore: string | undefined;
   /** The project importer opened from Settings, directly over its entries. */
   readonly isImporterOverAppModal: boolean;
 }
@@ -123,6 +125,7 @@ export function startMainAppLocationTracking(router: AnyRouter): () => void {
       historyIndex,
       isHistoryEntry: href === router.state.location.href,
       threadTarget: resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {}),
+      shellMore: router.state.location.state.shellMore,
       isImporterOverAppModal: isOverAppModal && isImporterPage(pathname),
     });
     if (!isSidebarUtilityPage(pathname)) mainAppHref = href;
@@ -159,12 +162,13 @@ export function useCloseAppModal() {
   return () => {
     const returnLocation = appModalReturnLocations.at(-1);
     const href = returnLocation?.href ?? "/";
+    const state = returnLocation?.shellMore ? { shellMore: returnLocation.shellMore } : {};
     const returnIndex = returnLocation?.isHistoryEntry ? returnLocation.historyIndex : Number.NaN;
     const steps = router.state.location.state.__TSR_index - returnIndex;
     // Written as a negated comparison so a missing (NaN) history index also falls back to
     // client navigation.
     if (!(returnIndex >= initialHistoryIndex && steps > 0))
-      return navigate({ href, replace: true });
+      return navigate({ href, state, replace: true });
     // Stepping back past this document's first entry reloads the page, so return to that entry
     // itself: the modal stays a forward stop rather than becoming a duplicate back stop.
     if (returnIndex === initialHistoryIndex) {
@@ -175,7 +179,7 @@ export function useCloseAppModal() {
     // modal's entries from forward history, and reusing the old entry avoids a duplicate stop.
     const unsubscribe = router.history.subscribe(() => {
       unsubscribe();
-      void navigate({ href });
+      void navigate({ href, state });
     });
     router.history.go(-(steps + 1));
   };

@@ -3,7 +3,13 @@ import { ToggleGroup as Filters } from "@base-ui/react/toggle-group";
 import type { ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import { CheckIcon, ExternalLinkIcon, ListChecksIcon, SearchIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ExternalLinkIcon,
+  ListChecksIcon,
+  RefreshCwIcon,
+  SearchIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { GhostBar } from "~/components/pullRequest/PullRequestGhosts";
@@ -48,6 +54,8 @@ import {
   useApprovalRecords,
   useApprovals,
 } from "./approvalsState";
+import { PhoneOption } from "./PhoneOptions";
+import { ShellPageHeader, useShellPhoneHeader } from "./shellPanel";
 import { useApprovalTime } from "./approvalTime";
 import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecisions";
 
@@ -501,6 +509,7 @@ export function ApprovalsPage() {
   const gt = useGT();
   const approvals = useApprovals();
   const { isPending, refresh } = approvals.query;
+  const phone = useShellPhoneHeader();
   return (
     <SidebarInset
       {...workspaceAreaProps("approvals", 1)}
@@ -508,22 +517,32 @@ export function ApprovalsPage() {
     >
       <div className="@container/approvals flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
         <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-          <WorkspaceBreadcrumb ariaLabel={gt`Approvals breadcrumb`}>
-            <WorkspaceBreadcrumbItem current>
-              <h1 className="truncate">{gt`Approvals`}</h1>
-            </WorkspaceBreadcrumbItem>
-          </WorkspaceBreadcrumb>
-          <div className="min-w-0 flex-1" />
-          <Button
-            size="icon-sm"
-            variant="ghost-muted"
-            className="[-webkit-app-region:no-drag]"
-            aria-label={gt`Refresh approvals`}
-            onClick={refresh}
-            disabled={isPending}
-          >
-            <RefreshIcon size="md" refreshing={isPending} />
-          </Button>
+          {phone ? (
+            <ShellPageHeader>
+              <PhoneOption Icon={RefreshCwIcon} disabled={isPending} onSelect={refresh}>
+                {gt`Refresh approvals`}
+              </PhoneOption>
+            </ShellPageHeader>
+          ) : (
+            <>
+              <WorkspaceBreadcrumb ariaLabel={gt`Approvals breadcrumb`}>
+                <WorkspaceBreadcrumbItem current>
+                  <h1 className="truncate">{gt`Approvals`}</h1>
+                </WorkspaceBreadcrumbItem>
+              </WorkspaceBreadcrumb>
+              <div className="min-w-0 flex-1" />
+              <Button
+                size="icon-sm"
+                variant="ghost-muted"
+                className="[-webkit-app-region:no-drag]"
+                aria-label={gt`Refresh approvals`}
+                onClick={refresh}
+                disabled={isPending}
+              >
+                <RefreshIcon size="md" refreshing={isPending} />
+              </Button>
+            </>
+          )}
         </WorkspacePageHeader>
         <Content {...approvals} />
       </div>

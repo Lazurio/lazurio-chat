@@ -1,7 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { T } from "gt-react";
 import { ArrowLeftIcon } from "lucide-react";
-import { useRef } from "react";
 
 import { useNavigateToMainApp } from "~/components/sidebar/mainAppLocation";
 import { Button } from "~/components/ui/button";
@@ -11,7 +10,7 @@ import { isElectron } from "~/env";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { isScreen } from "./screens";
 import { ScreenView } from "./ScreenView";
-import { ShellPhoneHeader, useShellPhoneHeader } from "./shellPanel";
+import { ShellPageHeader, useShellPhoneHeader } from "./shellPanel";
 
 // Runs once per screen: moving inside one keeps the element and leaves the focus to it.
 const focusContent = (element: HTMLElement | null) => {
@@ -60,12 +59,11 @@ export function ScreenPage({
 
 function ScreenHeader() {
   const phone = useShellPhoneHeader();
-  const optionsRef = useRef<HTMLButtonElement>(null);
   const navigateToMainApp = useNavigateToMainApp();
   return (
     <WorkspacePageHeader electron={isElectron} className="relative bg-background">
       {phone ? (
-        <ShellPhoneHeader optionsRef={optionsRef} />
+        <ShellPageHeader />
       ) : (
         <Button
           size="sm"
