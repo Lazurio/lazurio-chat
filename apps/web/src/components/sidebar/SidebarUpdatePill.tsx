@@ -13,6 +13,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { isElectron } from "../../env";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { useShellPhoneHeader } from "../../lazurio/shellPanel";
 import { cn } from "../../lib/utils";
 import { ensureLocalApi } from "../../localApi";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
@@ -305,6 +306,7 @@ function SidebarUpdateControl() {
   const releaseNotesPopupRef = useRef<HTMLDivElement>(null);
   const releaseNotesTriggerId = useId();
   const prefersReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const shellPhone = useShellPhoneHeader();
 
   const updateStatus = state?.enabled ? state.status : undefined;
   const [isCheckAnimationLatched, setIsCheckAnimationLatched] = useState(
@@ -634,6 +636,7 @@ function SidebarUpdateControl() {
           }}
         >
           {statusIcon}
+          {shellPhone ? <span aria-hidden="true">{tooltip.split("\n")[0]}</span> : null}
         </button>
       );
 

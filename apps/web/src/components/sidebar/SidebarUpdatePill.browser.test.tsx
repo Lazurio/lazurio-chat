@@ -5,7 +5,9 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { subscribePanel } from "../../../test/fakeShell";
 import { render, stubGlobal } from "../../../test/render";
+import { ShellPanelHost } from "../../lazurio/ShellPanelHost";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 import { Sidebar, SidebarProvider } from "../ui/sidebar";
 import { SidebarChromeFooter } from "./SidebarChrome";
@@ -243,4 +245,23 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
       footer.getBoundingClientRect().right,
     );
   });
+});
+
+it("names the update on a card across the phone's left panel", async () => {
+  await page.viewport(390, 844);
+  setup(null, { hasUpdates: true });
+  await using screen = await render(
+    <ShellPanelHost load={async () => ({ subscribePanel })}>
+      <SidebarProvider>
+        <SidebarChromeFooter isElectron={false} />
+      </SidebarProvider>
+    </ShellPanelHost>,
+  );
+  await expect.element(screen.getByText("Update everything")).toBeVisible();
+  const card = screen.getByRole("button", { name: "Update everything" });
+  const { width, height } = card.element().getBoundingClientRect();
+  expect(height).toBeGreaterThanOrEqual(44);
+  expect(width).toBe(card.element().closest("ul")!.getBoundingClientRect().width);
+  await card.click();
+  await expect.element(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 });

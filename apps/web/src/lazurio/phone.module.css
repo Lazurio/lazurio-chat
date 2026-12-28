@@ -604,6 +604,34 @@
 .drawerNotices:not(:has(li, [role], button)) {
   display: none;
 }
+.drawerNotices > ul {
+  row-gap: 0.5rem;
+}
+/* The update control: a card across the panel in place of the desktop's 32px icon. */
+.drawerNotices [data-sidebar-update] {
+  flex: 1 0 100%;
+  margin: 0;
+}
+.drawerNotices [data-sidebar-update] > button,
+.drawerNotices [data-sidebar-update] > div {
+  width: 100%;
+  height: 2.75rem;
+}
+.drawerNotices [data-sidebar-update] > button {
+  justify-content: flex-start;
+  gap: 0.75rem;
+  padding: 0 0.875rem;
+  background: var(--sidebar-control-surface);
+  color: var(--sidebar-foreground);
+  font-size: 0.875rem;
+  font-weight: 550;
+  text-align: start;
+}
+.drawerNotices [data-sidebar-update] > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .drawerActions {
   display: flex;
   align-items: center;

@@ -393,7 +393,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
           <>
             <SidebarProviderUpdatePill />
             <SidebarUpdateArchitectureWarning />
-            <SidebarMenu className="flex-row items-center empty:hidden">
+            <SidebarMenu className="flex-row flex-wrap items-center empty:hidden">
               <SidebarThreadUndoNotice />
               <SidebarHostPressureWarning />
               <SidebarUpdatePill />
