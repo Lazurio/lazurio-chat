@@ -230,6 +230,8 @@ it("opens everything the panel has by its letter, on the New tab and in its menu
   for (const letter of letters) {
     await offer("More").click();
     await expect.element(menuItem("Lazurio Files")).toBeVisible();
+    // The menu takes the keys once it has the focus, a moment after it shows.
+    await expect.poll(() => document.activeElement?.closest('[role="menu"]')).toBeTruthy();
     await userEvent.keyboard(letter.toLowerCase());
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
   }
