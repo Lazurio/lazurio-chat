@@ -495,7 +495,7 @@ function DetailBody({
                     <Button
                       key={next}
                       size="touch"
-                      variant={next === primary ? "default" : "outline"}
+                      variant="outline"
                       className="flex-1"
                       data-approval-focus={next === primary ? "" : undefined}
                       onClick={start(next)}
