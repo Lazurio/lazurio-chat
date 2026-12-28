@@ -1,5 +1,5 @@
 import { BUILT_IN_THEMES } from "@t3tools/shared/themePalettes";
-import { afterEach, expect, it } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
 import "~/index.css";
 
@@ -29,22 +29,30 @@ function contrast(first: string, second: string): number {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-afterEach(() => {
-  applyThemePalette("light", "light");
-  root.classList.remove("dark");
-});
+function wearTheme(id: string, mode: "light" | "dark"): Disposable {
+  root.classList.toggle("dark", mode === "dark");
+  applyThemePalette(id, mode);
+  return {
+    [Symbol.dispose]() {
+      applyThemePalette("light", "light");
+      root.classList.remove("dark");
+    },
+  };
+}
 
 it.each(
   BUILT_IN_THEMES.flatMap((theme) => (["light", "dark"] as const).map((mode) => ({ theme, mode }))),
 )("paints $theme.id $mode as the design does", async ({ theme, mode }) => {
-  root.classList.toggle("dark", mode === "dark");
-  applyThemePalette(theme.id, mode);
+  using _theme = wearTheme(theme.id, mode);
   await using screen = await render(
     <>
       <div data-testid="sidebar" className="bg-sidebar" />
       <Button>Save</Button>
       <button type="button" className="bg-message-action text-message-action-foreground">
         Send
+      </button>
+      <button type="button" disabled className="bg-message-action disabled:opacity-64">
+        Empty
       </button>
       <p className="chat-markdown">
         <a href="https://example.com/">Link</a>
@@ -66,6 +74,10 @@ it.each(
   const send = styles(screen.getByRole("button", { name: "Send" }));
   expect(contrast(send.color, send.backgroundColor)).toBeGreaterThanOrEqual(4.5);
   if (mode === "dark") expect(painted(send.backgroundColor)).toEqual(painted("#edeef3"));
+  const waiting = styles(screen.getByRole("button", { name: "Empty" }));
+  expect(waiting.opacity).toBe("1");
+  expect(contrast(waiting.color, waiting.backgroundColor)).toBeGreaterThanOrEqual(3);
+
   const link = styles(screen.getByRole("link", { name: "Link" }));
   for (const surface of ["--background", "--card", "--message-surface"]) {
     const color = getComputedStyle(root).getPropertyValue(surface);

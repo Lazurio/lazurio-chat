@@ -1627,14 +1627,30 @@ html[data-lazurio-neutral][data-theme-id] {
     }
   }
 
-  & .bg-message-action[class*="disabled:bg-foreground/12"]:disabled {
+  & .bg-message-action:disabled {
     background-color: var(--lazurio-send-empty);
     color: var(--lazurio-send-empty-ink);
+    opacity: 1;
+  }
+
+  /* Answers are plain text, not a dimmed one. */
+  & .chat-markdown[class*="text-foreground/["] {
+    color: var(--foreground);
   }
 
   & [data-slot="composer-shell"] {
     --chat-composer-outline: var(--input);
     --chat-composer-highlight: transparent;
+
+    /* #121214 once the glass lets the page through. */
+    @variant dark {
+      --chat-composer-glass-surface: #151517;
+    }
+  }
+
+  /* Cards of Settings. */
+  & .bg-card\/40 {
+    background-color: var(--card);
   }
 }
 

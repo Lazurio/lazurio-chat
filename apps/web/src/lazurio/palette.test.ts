@@ -75,7 +75,13 @@ describe("neutral surfaces", () => {
   });
 
   it.each(cases)("$id $mode keeps text readable", ({ colors }) => {
-    for (const surface of ["canvas", "sidebar", "surface", "surfaceRaised", "messageSurface"] as const) {
+    for (const surface of [
+      "canvas",
+      "sidebar",
+      "surface",
+      "surfaceRaised",
+      "messageSurface",
+    ] as const) {
       for (const text of [
         "text",
         "textMuted",
@@ -86,7 +92,9 @@ describe("neutral surfaces", () => {
         "warningForeground",
         "updateForeground",
       ] as const) {
-        expect(contrast(colors, text, surface), `${text} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(colors, text, surface), `${text} on ${surface}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
       }
     }
     for (const [text, surface] of [
@@ -142,7 +150,9 @@ describe("other themes", () => {
 
   beforeEach(() => {
     stored.clear();
-    vi.stubGlobal("window", { localStorage: { getItem: (key: string) => stored.get(key) ?? null } });
+    vi.stubGlobal("window", {
+      localStorage: { getItem: (key: string) => stored.get(key) ?? null },
+    });
     vi.stubGlobal("document", {
       documentElement: root,
       getElementById: () => null,
@@ -170,9 +180,7 @@ describe("other themes", () => {
 
   it("leaves another theme of the server alone", () => {
     const [theme] = publishedThemeDefinitions([{ ...SERVER_THEME, id: "nightfall" }]);
-    expect(themeColorToHex(theme!.colors.canvas)).toBe(
-      themeColorToHex(SERVER_THEME.colors.canvas),
-    );
+    expect(themeColorToHex(theme!.colors.canvas)).toBe(themeColorToHex(SERVER_THEME.colors.canvas));
   });
 
   it("leaves the preview of the theme editor alone", () => {

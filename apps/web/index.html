@@ -242,10 +242,7 @@
         // Same precedence as getThemeDefinition: saved custom themes, then published ones.
         const findCustomTheme = (themeId) => {
           if (RESERVED_THEME_IDS.includes(themeId)) return null;
-          return (
-            findStoredTheme(CUSTOM_THEMES_STORAGE_KEY, themeId) ??
-            findPublishedTheme(themeId)
-          );
+          return findStoredTheme(CUSTOM_THEMES_STORAGE_KEY, themeId) ?? findPublishedTheme(themeId);
         };
 
         try {

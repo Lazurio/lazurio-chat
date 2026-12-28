@@ -6,11 +6,7 @@ import {
   themeRgbToHexColor,
   toCanonicalThemeColor,
 } from "@t3tools/shared/themeColors";
-import type {
-  ThemeAppearance,
-  ThemeColors,
-  ThemeDefinition,
-} from "@t3tools/shared/themePalettes";
+import type { ThemeAppearance, ThemeColors, ThemeDefinition } from "@t3tools/shared/themePalettes";
 
 /** The theme that an Environment's server publishes as its default. */
 export const SERVER_THEME_ID = "lazurio-lazurit";
@@ -61,20 +57,17 @@ const flat = (color: string, surface: string) =>
 
 /** CSS `color-mix(in oklab, …)`. */
 function mixOklab(base: string, color: string, amount: number): string {
-  const [from, to] = [base, color].map((value) => {
+  const channels = (value: string): readonly number[] => {
     const { L, C, h } = parseThemeColor(value)!.color;
     const hue = (h * Math.PI) / 180;
-    return [L, C * Math.cos(hue), C * Math.sin(hue)] as const;
-  }) as [readonly number[], readonly number[]];
-  const mixed = from.map((channel, index) => channel + (to[index]! - channel) * amount);
+    return [L, C * Math.cos(hue), C * Math.sin(hue)];
+  };
+  const to = channels(color);
+  const mixed = channels(base).map((channel, index) => channel + (to[index]! - channel) * amount);
   return toCanonicalThemeColor(`oklab(${mixed.join(" ")})`)!;
 }
 
-function neutralColors(
-  id: string,
-  colors: ThemeColors,
-  appearance: ThemeAppearance,
-): ThemeColors {
+function neutralColors(id: string, colors: ThemeColors, appearance: ThemeAppearance): ThemeColors {
   const n = NEUTRAL[appearance];
   // Text on the bubble, the least contrasting surface, is readable on all the others.
   const readable = (color: string) => readableThemeColorOn(color, n.raised, 4.6);
