@@ -1,6 +1,6 @@
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { ListChecksIcon } from "lucide-react";
+import { CircleDotIcon, ListChecksIcon } from "lucide-react";
 import { use } from "react";
 
 import { Badge } from "~/components/ui/badge";
@@ -21,10 +21,29 @@ function useApprovalsEntry() {
   };
 }
 
-/** The entry in the sidebar. On a phone with the Lazurio panel, the tile under More replaces it. */
+/** The entry in the sidebar's footer. The Lazurio panel has its own: a row, or a tile on a phone. */
 export function ApprovalsSidebarItem() {
-  const { isMobile } = useSidebarMobile();
-  return isMobile && use(ShellPanel) !== null ? null : <SidebarEntry />;
+  return use(ShellPanel) === null ? <SidebarEntry /> : null;
+}
+
+/** The entry in the wide sidebar, drawn like the rows of the Lazurio panel above it. */
+export function ApprovalsRow() {
+  const { count, name, label } = useApprovalsEntry();
+  return (
+    <Link
+      to="/approvals"
+      aria-label={label}
+      className="flex min-h-[2.0625rem] items-center gap-2.5 rounded-md px-2.5 py-1.5 text-row font-brand text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent aria-[current=page]:bg-accent pointer-coarse:min-h-11 [&>svg]:size-[1.0625rem] [&>svg]:shrink-0 [&>svg]:text-muted-foreground aria-[current=page]:[&>svg]:text-inherit"
+    >
+      <CircleDotIcon />
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+      {count === null ? null : (
+        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-sm bg-foreground/8 px-1 text-2xs tabular-nums">
+          {count}
+        </span>
+      )}
+    </Link>
+  );
 }
 
 function SidebarEntry() {
