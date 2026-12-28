@@ -353,6 +353,18 @@ export const test = base.extend<{ t3: T3 }>({
             JSON.stringify(settings),
           );
         }
+        // Lazurio Chat starts with the thread details closed; upstream's scenarios expect them open.
+        await browser.addInitScript(() => {
+          const key = "t3code:right-panel-state:v2";
+          if (localStorage.getItem(key) !== null) return;
+          const threadPanelVisibilityByThreadKey = {
+            "last-choice": { inlineOpen: true, popoverOpen: false },
+          };
+          localStorage.setItem(
+            key,
+            JSON.stringify({ state: { threadPanelVisibilityByThreadKey }, version: 17.1 }),
+          );
+        });
         const baseUrl = app.baseUrl ?? "";
         await browser.setCookies(await runPromise(signIn(baseUrl)));
         await app.open(

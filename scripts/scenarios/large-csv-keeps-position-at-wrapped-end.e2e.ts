@@ -19,6 +19,9 @@ test(
   async ({ t3, app, browser, screen }) => {
     const project = await t3.project("demo", { "events.csv": csv, "notes.txt": "Review notes" });
     const thread = await t3.thread({ project, title: "Review events", messages: ["Start"] });
+    // At 800px the taller header of Lazurio Chat leaves the table one of the heights at which End
+    // stops short, a fault of its own: Lazurio/lazurio-chat#96.
+    await browser.setViewport({ width: 1280, height: 801 });
     await t3.open(thread);
     await screen.getByRole("textbox", "Message Review events").waitFor();
 

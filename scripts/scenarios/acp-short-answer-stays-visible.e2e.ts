@@ -94,7 +94,7 @@ test(
     await t3.open({ threadId });
 
     await screen.getByText(followUp, { exact: true }).waitFor();
-    const fold = screen.getByRole("button", /^Worked/);
+    const fold = screen.getByRole("button", /^Steps · /);
     await fold.tap();
     const firstAnswer = screen.getByText(answer, { exact: true });
     await firstAnswer.waitFor();
