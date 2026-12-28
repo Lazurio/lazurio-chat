@@ -227,7 +227,7 @@ it("keeps the main Chat first, and starts a new chat beside it", async () => {
   await page.getByRole("button", { name: "Chat options" }).click();
   await page
     .getByRole("dialog", { name: "Chat options" })
-    .getByRole("button", { name: "New chat" })
+    .getByRole("button", { name: "New Chat" })
     .click();
   await vi.waitFor(() => expect(router.state.location.pathname).toMatch(/^\/draft\//));
   const drafts = Object.values(useComposerDraftStore.getState().draftThreadsByThreadKey);
