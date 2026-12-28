@@ -68,6 +68,9 @@ export const isHiddenFolder = (managed: ManagedFolders | undefined, workspaceRoo
 export const workFolder = (managed: ManagedFolders | undefined, thread: FolderThread) =>
   isCoordinatorThread(thread) ? managed?.coordinator : managed?.root;
 
+export const COORDINATOR_THREADS_ONLY =
+  "The Coordinator's folder holds only its own thread and its side chats.";
+
 /** Says why `allowedWorkspace` refused, or gives the caller's own words for the root and Buddy. */
 export const workspaceRefusal = (
   managed: ManagedFolders | undefined,
@@ -78,7 +81,7 @@ export const workspaceRefusal = (
   isCoordinatorThread(thread)
     ? "The Coordinator's thread works only in its own folder."
     : workspaceRoot !== undefined && workspaceRoot === managed?.coordinator
-      ? "The Coordinator's folder holds only its own thread and its side chats."
+      ? COORDINATOR_THREADS_ONLY
       : otherwise;
 
 /**

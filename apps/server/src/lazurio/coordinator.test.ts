@@ -20,6 +20,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
@@ -489,89 +490,104 @@ it.effect("starts the Coordinator's threads and tasks in the root project", () =
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("saves no scheduled task that would open threads in the Coordinator's folder", () =>
-  Effect.gen(function* () {
-    const server = yield* startedServer();
-    const { coordinatorProject, createThread, rootProject, scope, send } = server;
-    yield* Effect.gen(function* () {
-      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-      const tasks = yield* ScheduledTaskService.ScheduledTaskService;
-      const only = "The Coordinator's folder holds only its own thread and its side chats.";
-      const schedule = { type: "interval", everyMs: 3_600_000 } as const;
-      const task = {
-        title: "Report",
-        prompt: "Report.",
-        enabled: true,
-        schedule,
-        projectId: coordinatorProject,
-        threadId: null,
-        threadMode: "new_thread",
-        workspaceStrategy: { type: "root" },
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-      } as const;
-      const other = ThreadId.make("other");
-      yield* createThread(other, rootProject);
-      yield* send(id);
-      yield* send(other);
-      const fromOther: McpInvocationScope = {
-        ...scope,
-        requestNamespace: "provider-session:other",
-        thread: { ...scope.thread!, threadId: other },
-      };
+it.effect.each([
+  ["", false],
+  [" while it is missing", true],
+] as const)(
+  "saves no scheduled task that would open threads in the Coordinator's folder%s",
+  ([, missing]) =>
+    Effect.gen(function* () {
+      const server = yield* startedServer();
+      const { commandId, coordinatorProject, createThread, rootProject, scope, send } = server;
+      yield* Effect.gen(function* () {
+        const projects = yield* ProjectService.ProjectService;
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+        const only = "The Coordinator's folder holds only its own thread and its side chats.";
+        const schedule = { type: "interval", everyMs: 3_600_000 } as const;
+        const task = {
+          title: "Report",
+          prompt: "Report.",
+          enabled: true,
+          schedule,
+          projectId: coordinatorProject,
+          threadId: null,
+          threadMode: "new_thread",
+          workspaceStrategy: { type: "root" },
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+        } as const;
+        const other = ThreadId.make("other");
+        yield* createThread(other, rootProject);
+        yield* send(id);
+        yield* send(other);
+        const fromOther: McpInvocationScope = {
+          ...scope,
+          requestNamespace: "provider-session:other",
+          thread: { ...scope.thread!, threadId: other },
+        };
+        if (missing) {
+          // A start without the folder archives its project and leaves the thread in it.
+          const { root, buddy } = Hosting.folders!;
+          vi.spyOn(Hosting, "folders", "get").mockReturnValue({ root, buddy });
+          const input = { projectId: rootProject, workspaceRoot: root, title: "Lazurio" };
+          yield* projects.bootstrap({ ...input, commandId: commandId() });
+        }
+        const home = Option.getOrThrow(yield* projects.getById(coordinatorProject));
+        assert.equal(home.archivedAt != null, missing);
 
-      assert.include(yield* refusal(tasks.upsert(task)), only);
-      for (const caller of [scope, fromOther]) {
-        assert.include(
-          yield* refusal(
-            service.scheduleTask(caller, {
-              prompt: "Report.",
-              schedule,
-              projectId: coordinatorProject,
-              bindToCurrentThread: false,
-            }),
+        assert.include(yield* refusal(tasks.upsert(task)), only);
+        for (const caller of [scope, fromOther]) {
+          assert.include(
+            yield* refusal(
+              service.scheduleTask(caller, {
+                prompt: "Report.",
+                schedule,
+                projectId: coordinatorProject,
+                bindToCurrentThread: false,
+              }),
+            ),
+            only,
+          );
+        }
+        assert.deepEqual((yield* tasks.list()).tasks, []);
+
+        // Unbound from the Coordinator's thread, a task opens its threads in the root project.
+        const bind = tasks.upsert({ ...task, threadId: id, threadMode: "continue" });
+        const client: McpInvocationScope = {
+          environmentId,
+          requestNamespace: "client:external",
+          thread: undefined,
+          client: {
+            sessionId: "external",
+            label: "External",
+            access: "full-access",
+            linked: false,
+            hostedAppUrl: undefined,
+          },
+          capabilities: new Set(["orchestration"]),
+          issuedAt: 1,
+        };
+        for (const unbind of [
+          ...[scope, fromOther, client].map(
+            (caller) => (scheduledTaskId: ScheduledTaskId) =>
+              service.updateScheduledTask(caller, { scheduledTaskId, bindToCurrentThread: false }),
           ),
-          only,
-        );
-      }
-      assert.deepEqual((yield* tasks.list()).tasks, []);
-
-      // Unbound from the Coordinator's thread, a task opens its threads in the root project.
-      const bind = tasks.upsert({ ...task, threadId: id, threadMode: "continue" });
-      const client: McpInvocationScope = {
-        environmentId,
-        requestNamespace: "client:external",
-        thread: undefined,
-        client: {
-          sessionId: "external",
-          label: "External",
-          access: "full-access",
-          linked: false,
-          hostedAppUrl: undefined,
-        },
-        capabilities: new Set(["orchestration"]),
-        issuedAt: 1,
-      };
-      for (const unbind of [
-        ...[scope, fromOther, client].map(
-          (caller) => (scheduledTaskId: ScheduledTaskId) =>
-            service.updateScheduledTask(caller, { scheduledTaskId, bindToCurrentThread: false }),
-        ),
-        // As the web's task form saves it.
-        (taskId: ScheduledTaskId) => tasks.upsert({ ...task, id: taskId, unbindThread: true }),
-      ]) {
-        const { task: bound } = yield* bind;
-        assert.deepInclude(bound, { projectId: coordinatorProject, threadId: id });
-        yield* unbind(bound.id);
-        const { tasks: saved } = yield* tasks.list();
-        assert.deepInclude(
-          saved.find((candidate) => candidate.id === bound.id),
-          { projectId: rootProject, threadId: null, workspaceStrategy: { type: "root" } },
-        );
-      }
-    }).pipe(Effect.provide(server.services));
-  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+          // As the web's task form saves it.
+          (taskId: ScheduledTaskId) => tasks.upsert({ ...task, id: taskId, unbindThread: true }),
+        ]) {
+          const { task: bound } = yield* bind;
+          assert.deepInclude(bound, { projectId: coordinatorProject, threadId: id });
+          yield* unbind(bound.id);
+          const { tasks: saved } = yield* tasks.list();
+          assert.deepInclude(
+            saved.find((candidate) => candidate.id === bound.id),
+            { projectId: rootProject, threadId: null, workspaceStrategy: { type: "root" } },
+          );
+        }
+      }).pipe(Effect.provide(server.services));
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
 it.effect("takes no moved thread into the Coordinator's folder", () =>

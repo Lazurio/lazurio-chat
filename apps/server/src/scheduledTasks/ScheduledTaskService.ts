@@ -66,7 +66,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
-import { folders, workspaceRefusal } from "../lazurio/folder.ts";
+import { COORDINATOR_THREAD_ID, COORDINATOR_THREADS_ONLY, folders } from "../lazurio/folder.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -2347,8 +2347,9 @@ export const layer = Layer.effect(
     });
 
     /**
-     * Where a saved task lives. The Coordinator's folder takes no new thread, so a task that opens
-     * its own is refused there, and one that leaves that folder's thread goes to the root project.
+     * Where a saved task lives. The Coordinator's project takes no new thread, so a task that opens
+     * its own is refused there, and one that leaves the Coordinator's thread goes to the root project.
+     * That thread names the project, because it stays there also while its folder is missing.
      */
     const taskPlace = Effect.fnUntraced(function* (
       { projectId, workspaceStrategy }: ScheduledTaskUpsertInput,
@@ -2357,25 +2358,23 @@ export const layer = Layer.effect(
       existingTask: ScheduledTask | null,
     ) {
       const kept = { projectId, workspaceStrategy };
-      if (threadId !== null || folders?.coordinator === undefined) return kept;
-      const projects = yield* sql<{ project_id: string; workspace_root: string }>`
-        SELECT project_id, workspace_root FROM projection_projects
-        WHERE workspace_root IN (${folders.root}, ${folders.coordinator})
-          AND archived_at IS NULL AND deleted_at IS NULL
+      if (threadId !== null || folders === undefined) return kept;
+      const coordinator = yield* sql`
+        SELECT thread_id FROM orchestration_v2_projection_threads
+        WHERE thread_id = ${COORDINATOR_THREAD_ID} AND project_id = ${projectId}
       `;
-      const project = projects.find((row) => row.project_id === projectId);
-      if (project?.workspace_root !== folders.coordinator) return kept;
-      const root = projects.find((row) => row.workspace_root === folders?.root);
-      if (
-        root !== undefined &&
-        existingTask?.threadId != null &&
-        existingTask.projectId === projectId
-      ) {
-        const workspaceStrategy = { type: "root" } as const;
-        return { projectId: ProjectId.make(root.project_id), workspaceStrategy };
+      if (coordinator.length === 0) return kept;
+      if (existingTask?.threadId != null && existingTask.projectId === projectId) {
+        const [root] = yield* sql<{ project_id: string }>`
+          SELECT project_id FROM projection_projects
+          WHERE workspace_root = ${folders.root} AND archived_at IS NULL AND deleted_at IS NULL
+        `;
+        if (root !== undefined) {
+          const workspaceStrategy = { type: "root" } as const;
+          return { projectId: ProjectId.make(root.project_id), workspaceStrategy };
+        }
       }
-      const reason = workspaceRefusal(folders, { id: undefined }, project.workspace_root, "");
-      return yield* taskError(reason, { taskId: id });
+      return yield* taskError(COORDINATOR_THREADS_ONLY, { taskId: id });
     });
 
     const saveTaskInTx = Effect.fnUntraced(function* (
