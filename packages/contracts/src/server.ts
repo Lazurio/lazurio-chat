@@ -1263,8 +1263,11 @@ export const ServerConfig = Schema.Struct({
   newProjectsRoot: Schema.optionalKey(TrimmedNonEmptyString),
   /** The only workspace for new chats when the host manages the Folder. */
   lazurioManagedFolder: Schema.optionalKey(TrimmedNonEmptyString),
-  /** The Coordinator's permanent thread. Its project is not listed. Absent without a Coordinator. */
-  lazurioCoordinatorThreadId: Schema.optionalKey(ThreadId),
+  /**
+   * The Environment's main Chat: a permanent thread, alone in its project. The project is listed,
+   * but new chats cannot start in it.
+   */
+  lazurioMainChat: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, projectId: ProjectId })),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after
    * it. A client that reconnects reads it to say why the host stopped

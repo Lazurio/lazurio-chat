@@ -3,6 +3,7 @@ import {
   COORDINATOR_THREAD_ID,
   folders,
   newWorkProjectId,
+  permanentThreadRefusal,
   workFolder,
   workspaceRefusal,
 } from "../lazurio/folder.ts";
@@ -7426,7 +7427,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       !(yield* allowedWorkspace(
         fileSystem,
-        workFolder(folders, thread.id),
+        workFolder(folders, thread),
         Option.getOrUndefined(row),
         thread.worktreePath,
       ))
@@ -7436,7 +7437,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandType: command.type,
         cause: workspaceRefusal(
           folders,
-          thread.id,
+          thread,
           Option.getOrUndefined(row)?.workspaceRoot,
           "Only the managed Folder can start work.",
         ),
@@ -7453,18 +7454,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const created = new Set<ThreadId>();
     const ids = new Set(threadsStartingWork(events));
     for (const event of events) {
-      if (
-        event.threadId === COORDINATOR_THREAD_ID &&
-        (event.type === "thread.archived" ||
-          event.type === "thread.deleted" ||
-          (event.type === "thread.metadata-updated" &&
-            event.payload.handoff !== undefined &&
-            event.payload.handoff.state !== "failed"))
-      ) {
+      const permanent = permanentThreadRefusal(event);
+      if (permanent !== undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "The Coordinator's thread is permanent. It cannot be archived, deleted, or moved.",
+          cause: permanent,
         });
       }
       if (
@@ -21449,10 +21444,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             thread.limitRecovery.resetAt === input.limitRecovery.resetAt
           )
             return;
-          // An automatic arm never shortens a snooze the user chose.
+          // An automatic arm never shortens a snooze the user chose, nor hides the permanent thread.
           const keepsSnooze =
-            thread.snoozedUntil != null &&
-            DateTime.toEpochMillis(thread.snoozedUntil) > Date.parse(input.limitRecovery.resetAt);
+            input.threadId === COORDINATOR_THREAD_ID ||
+            (thread.snoozedUntil != null &&
+              DateTime.toEpochMillis(thread.snoozedUntil) >
+                Date.parse(input.limitRecovery.resetAt));
           let command = {
             type: "thread.metadata.update",
             ...input,

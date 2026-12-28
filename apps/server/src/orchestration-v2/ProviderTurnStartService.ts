@@ -1057,7 +1057,7 @@ export const layer: Layer.Layer<
         if (
           !(yield* allowedWorkspace(
             fileSystem,
-            workFolder(folders, projection.thread.id),
+            workFolder(folders, projection.thread),
             Option.getOrUndefined(row),
             projection.thread.worktreePath,
           ))

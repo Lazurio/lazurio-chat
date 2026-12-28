@@ -1,4 +1,4 @@
-import { folders, isHiddenFolder } from "../lazurio/folder.ts";
+import { folders } from "../lazurio/folder.ts";
 import type { ApplicationProjectEvent } from "@t3tools/contracts/applicationEvent";
 import { IsoDateTime, ProjectId } from "@t3tools/contracts/baseSchemas";
 import { ThreadEnvMode } from "@t3tools/contracts/environment";
@@ -337,7 +337,7 @@ export const make = Effect.gen(function* () {
           : { workspaceRoots: options.workspaceRoots }),
       }).pipe(
         Effect.map((rows) =>
-          rows.filter((row) => !isHiddenFolder(folders, row.workspaceRoot)).map(toShell),
+          rows.filter((row) => row.workspaceRoot !== folders?.buddy).map(toShell),
         ),
       );
     }),

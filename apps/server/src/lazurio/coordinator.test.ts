@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -163,7 +164,7 @@ const startedServer = Effect.fn("test.startedServer")(function* () {
         createdBy: "user",
         creationSource: "web",
       });
-    const send = (threadId: ThreadId) =>
+    const send = (threadId: ThreadId, freshContext = false) =>
       orchestrator
         .dispatch({
           type: "message.dispatch",
@@ -173,6 +174,7 @@ const startedServer = Effect.fn("test.startedServer")(function* () {
           text: "Start work",
           attachments: [],
           dispatchMode: { type: "start_immediately" },
+          ...(freshContext ? { freshContext } : {}),
           createdBy: "user",
           creationSource: "web",
         })
@@ -188,7 +190,7 @@ const startedServer = Effect.fn("test.startedServer")(function* () {
       scope,
       turns,
       rootProject: project.id,
-      hiddenProject: thread.projectId,
+      coordinatorProject: thread.projectId,
       commandId,
       createThread,
       send,
@@ -197,10 +199,10 @@ const startedServer = Effect.fn("test.startedServer")(function* () {
 });
 
 /** Ends a started turn as its provider would and answers the finished run. */
-const finishTurn = Effect.fn("test.finishTurn")(function* ({
-  turn,
-  events,
-}: McpToolkitSupport.ScriptedStartedTurn) {
+const finishTurn = Effect.fn("test.finishTurn")(function* (
+  { turn, events }: McpToolkitSupport.ScriptedStartedTurn,
+  failure: Extract<ProviderAdapterEvent, { type: "turn.terminal" }>["failure"] = null,
+) {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const afterSequence = yield* eventSink.latestSequence();
@@ -210,18 +212,20 @@ const finishTurn = Effect.fn("test.finishTurn")(function* ({
     providerThreadId: turn.providerThread.id,
     providerTurnId: ProviderTurnId.make(`provider-turn:${turn.attemptId}`),
     runOrdinal: turn.runOrdinal,
-    status: "completed",
-    failure: null,
+    ...(failure === null
+      ? { status: "completed", failure }
+      : { status: "failed", failure, failureItemOrdinal: 2 }),
     threadDisposition: "reusable",
   });
   yield* eventSink.stream({ afterSequence }).pipe(
     Stream.filter(
-      ({ event }) => event.type === "run.updated" && event.payload.status === "completed",
+      ({ event }) => event.type === "run.updated" && event.payload.completedAt !== null,
     ),
     Stream.take(1),
     Stream.runDrain,
   );
-  return (yield* orchestrator.getThreadProjection(turn.threadId)).runs[0]!;
+  yield* Effect.flatMap(EffectWorker.OrchestrationEffectWorkerV2, (worker) => worker.drain());
+  return (yield* orchestrator.getThreadProjection(turn.threadId)).runs.at(-1)!;
 });
 
 const refusal = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -232,7 +236,7 @@ const refusal = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 it.effect("works in the Coordinator's folder only through its one thread", () =>
   Effect.gen(function* () {
     const server = yield* startedServer();
-    const { commandId, createThread, hiddenProject, rootProject, send, turns } = server;
+    const { commandId, createThread, coordinatorProject, rootProject, send, turns } = server;
     yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -244,8 +248,8 @@ it.effect("works in the Coordinator's folder only through its one thread", () =>
       );
 
       const second = ThreadId.make("second");
-      const only = "The Coordinator's folder holds only its own thread.";
-      assert.include(yield* refusal(createThread(second, hiddenProject)), only);
+      const only = "The Coordinator's folder holds only its own thread and its side chats.";
+      assert.include(yield* refusal(createThread(second, coordinatorProject)), only);
       const launch = (threadId: ThreadId | undefined, projectId: ProjectId) =>
         launches.launch({
           commandId: commandId(),
@@ -259,8 +263,8 @@ it.effect("works in the Coordinator's folder only through its one thread", () =>
           createdBy: "user",
           creationSource: "web",
         });
-      assert.include(yield* refusal(launch(second, hiddenProject)), only);
-      assert.include(yield* refusal(launch(undefined, hiddenProject)), only);
+      assert.include(yield* refusal(launch(second, coordinatorProject)), only);
+      assert.include(yield* refusal(launch(undefined, coordinatorProject)), only);
       const run = yield* finishTurn(turns[0]!);
       assert.include(
         yield* refusal(
@@ -286,10 +290,118 @@ it.effect("works in the Coordinator's folder only through its one thread", () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect("opens side chats of the Coordinator's thread in the same folder", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { commandId, coordinatorProject, rootProject, scope, send, turns } = server;
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      const fork = (sourceThreadId: ThreadId, targetThreadId: ThreadId, sideChat: boolean) =>
+        orchestrator.dispatch({
+          type: "thread.fork",
+          commandId: commandId(),
+          sourceThreadId,
+          targetThreadId,
+          sourcePoint: { type: "latest_stable" },
+          ...(sideChat ? { sideChat } : {}),
+          createdBy: "user",
+          creationSource: "web",
+        });
+      yield* send(id);
+      // The scripted provider cannot fork a session, so the side chat opens during the first turn.
+      const side = ThreadId.make("side");
+      yield* fork(id, side, true);
+      yield* finishTurn(turns[0]!);
+      yield* send(side);
+      const turn = turns.at(-1)!;
+      assert.equal(turn.turn.threadId, side);
+      const { thread } = yield* orchestrator.getThreadProjection(side);
+      assert.equal(thread.projectId, coordinatorProject);
+      // It is an ordinary side chat: nothing keeps it.
+      assert.isNull(thread.pinnedAt);
+      yield* finishTurn(turn);
+      const second = ThreadId.make("second");
+      assert.include(
+        yield* refusal(fork(side, second, false)),
+        "The Coordinator's folder holds only its own thread and its side chats.",
+      );
+      assert.isNull(yield* projections.findThread(second));
+
+      // The work it starts belongs to the root project, like the Coordinator's own.
+      yield* send(side);
+      const task = yield* service.delegateTask(
+        {
+          ...scope,
+          requestNamespace: "provider-session:side",
+          thread: { ...scope.thread!, threadId: side },
+        },
+        { task: "Review the change." },
+      );
+      yield* worker.drain();
+      const child = yield* orchestrator.getThreadProjection(task.childThreadId!);
+      assert.equal(child.thread.projectId, rootProject);
+      yield* orchestrator.dispatch({
+        type: "thread.delete",
+        commandId: commandId(),
+        threadId: side,
+      });
+      assert.isNull((yield* orchestrator.getThreadProjection(id)).thread.deletedAt);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("clears the Coordinator's context and keeps the earlier messages", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { send, turns } = server;
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      yield* send(id);
+      yield* finishTurn(turns[0]!);
+      const before = yield* orchestrator.getThreadProjection(id);
+      yield* send(id, true);
+      yield* finishTurn(turns[1]!);
+      const after = yield* orchestrator.getThreadProjection(id);
+      assert.lengthOf(turns, 2);
+      assert.equal(turns[1]!.turn.threadId, id);
+      assert.notEqual(turns[1]!.turn.providerThread.id, turns[0]!.turn.providerThread.id);
+      assert.isTrue(after.runs[1]!.freshContext);
+      assert.deepEqual(after.messages.slice(0, before.messages.length), before.messages);
+      assert.deepEqual(after.thread.pinnedAt, before.thread.pinnedAt);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("shows the Coordinator's project to clients and offers it to nobody else", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { coordinatorProject, rootProject } = server;
+    yield* Effect.gen(function* () {
+      const projects = yield* ProjectService.ProjectService;
+      const ids = (rows: ReadonlyArray<{ readonly id: ProjectId }>) => rows.map(({ id }) => id);
+      assert.sameMembers(ids(yield* projects.listShells()), [rootProject, coordinatorProject]);
+      assert.deepEqual(Hosting.folders?.mainChat, { threadId: id, projectId: coordinatorProject });
+
+      // The CLI and the agents' tools.
+      assert.deepEqual(ids((yield* projects.snapshot).projects), [rootProject]);
+      const toolkit = yield* ProjectToolkit;
+      const listed = yield* toolkit
+        .handle("t3_project_list", {})
+        .pipe(Stream.unwrap, Stream.runCollect);
+      const { result } = listed.at(-1)!;
+      assert("projects" in result);
+      assert.deepEqual(ids(result.projects), [rootProject]);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("starts the Coordinator's threads and tasks in the root project", () =>
   Effect.gen(function* () {
     const server = yield* startedServer();
-    const { hiddenProject, rootProject, scope, send } = server;
+    const { coordinatorProject, rootProject, scope, send } = server;
     yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
@@ -327,18 +439,18 @@ it.effect("starts the Coordinator's threads and tasks in the root project", () =
       const result = launched.at(-1)!.result;
       assert.nestedPropertyVal(result, "projectId", rootProject);
 
-      // Naming the hidden project itself is refused in words the agent can act on.
+      // Naming the Coordinator's project itself is refused in words the agent can act on.
       const named = yield* toolkit
         .handle("t3_thread_launch", {
           title: "Second",
           message: "Start work.",
-          projectId: hiddenProject,
+          projectId: coordinatorProject,
         })
         .pipe(Stream.unwrap, Stream.runCollect);
       assert.nestedPropertyVal(
         named.at(-1)!.result,
         "message",
-        "The Coordinator's folder holds only its own thread.",
+        "The Coordinator's folder holds only its own thread and its side chats.",
       );
 
       const unbound = yield* service.scheduleTask(scope, {
@@ -353,7 +465,7 @@ it.effect("starts the Coordinator's threads and tasks in the root project", () =
         prompt: "Look around.",
         schedule: { type: "interval", everyMs: 3_600_000 },
       });
-      assert.equal(bound.projectId, hiddenProject);
+      assert.equal(bound.projectId, coordinatorProject);
     }).pipe(Effect.provide(server.services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -361,11 +473,11 @@ it.effect("starts the Coordinator's threads and tasks in the root project", () =
 it.effect("takes no moved thread into the Coordinator's folder", () =>
   Effect.gen(function* () {
     const server = yield* startedServer();
-    const { buddy, commandId, createThread, hiddenProject, rootProject } = server;
+    const { buddy, commandId, createThread, coordinatorProject, rootProject } = server;
     yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const projects = yield* ProjectService.ProjectService;
-      const only = "The Coordinator's folder holds only its own thread.";
+      const only = "The Coordinator's folder holds only its own thread and its side chats.";
       const managed = Hosting.folders;
       const buddyProject = ProjectId.make("project:buddy");
       const fromRoot = ThreadId.make("from-root");
@@ -396,7 +508,7 @@ it.effect("takes no moved thread into the Coordinator's folder", () =>
               type: "thread.workspace.move",
               commandId: commandId(),
               threadId,
-              projectId: hiddenProject,
+              projectId: coordinatorProject,
               worktreePath: null,
               expectedProjectId,
               expectedWorktreePath: null,
@@ -415,7 +527,7 @@ it.effect("takes no moved thread into the Coordinator's folder", () =>
             threadId: ThreadId.make("there"),
             handoffId: "move-in",
           },
-          projectId: hiddenProject,
+          projectId: coordinatorProject,
           title: "Moved",
           modelSelection,
           messages: [],
@@ -447,21 +559,34 @@ it.effect("takes no moved thread into the Coordinator's folder", () =>
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-it.effect("never archives, deletes, moves, or settles the Coordinator's thread", () =>
+it.effect("keeps the Coordinator's thread permanent and pinned", () =>
   Effect.gen(function* () {
     const server = yield* startedServer();
-    const { commandId, coordinator, createThread, hiddenProject, rootProject } = server;
+    const { commandId, coordinator, createThread, coordinatorProject, rootProject } = server;
     yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const projects = yield* ProjectService.ProjectService;
       const thread = orchestrator.getThreadProjection(id).pipe(Effect.map(({ thread }) => thread));
       const before = yield* thread;
+      assert.equal(before.title, "Chat Coordinator");
+      assert.isNotNull(before.pinnedAt);
+      assert.isNotNull(before.autoSettleDisabledAt);
       const idle = ThreadId.make("idle");
       yield* createThread(idle, rootProject);
-      for (const type of ["thread.archive", "thread.delete"] as const) {
+      for (const change of [
+        { type: "thread.archive" },
+        { type: "thread.delete" },
+        { type: "thread.unpin" },
+        { type: "thread.settle" },
+        { type: "thread.snooze", snoozedUntil: "2100-01-01T00:00:00.000Z" },
+        { type: "thread.auto-settle.set", enabled: true },
+      ] as const) {
         assert.include(
-          yield* refusal(orchestrator.dispatch({ type, commandId: commandId(), threadId: id })),
+          yield* refusal(
+            orchestrator.dispatch({ ...change, commandId: commandId(), threadId: id }),
+          ),
           "The Coordinator's thread is permanent.",
+          change.type,
         );
       }
       assert.include(
@@ -483,7 +608,11 @@ it.effect("never archives, deletes, moves, or settles the Coordinator's thread",
       );
       for (const [threadId, projectId, reason] of [
         [id, rootProject, "The Coordinator's thread works only in its own folder."],
-        [idle, hiddenProject, "The Coordinator's folder holds only its own thread."],
+        [
+          idle,
+          coordinatorProject,
+          "The Coordinator's folder holds only its own thread and its side chats.",
+        ],
       ] as const) {
         assert.include(
           yield* refusal(
@@ -493,7 +622,7 @@ it.effect("never archives, deletes, moves, or settles the Coordinator's thread",
               threadId,
               projectId,
               worktreePath: null,
-              expectedProjectId: threadId === id ? hiddenProject : rootProject,
+              expectedProjectId: threadId === id ? coordinatorProject : rootProject,
               expectedWorktreePath: null,
             }),
           ),
@@ -504,8 +633,16 @@ it.effect("never archives, deletes, moves, or settles the Coordinator's thread",
         assert.notEqual(
           yield* refusal(
             "delete" in change
-              ? projects.delete({ projectId: hiddenProject, commandId: commandId(), force: true })
-              : projects.update({ projectId: hiddenProject, commandId: commandId(), ...change }),
+              ? projects.delete({
+                  projectId: coordinatorProject,
+                  commandId: commandId(),
+                  force: true,
+                })
+              : projects.update({
+                  projectId: coordinatorProject,
+                  commandId: commandId(),
+                  ...change,
+                }),
           ),
           "accepted",
         );
@@ -526,7 +663,13 @@ it.effect("never archives, deletes, moves, or settles the Coordinator's thread",
         threadId: id,
         title: "Ada",
       });
-      assert.equal((yield* thread).title, "Ada");
+      yield* orchestrator.dispatch({
+        type: "thread.pin.reorder",
+        commandId: commandId(),
+        threadId: id,
+        orderKey: "a0",
+      });
+      assert.deepInclude(yield* thread, { title: "Ada", pinOrderKey: "a0" });
 
       // Only the sweep sees the later date; moving the shared clock would run every other timer.
       const clock = yield* Clock.Clock;
@@ -551,5 +694,46 @@ it.effect("never archives, deletes, moves, or settles the Coordinator's thread",
       yield* settlement.drain;
       assert.isNull((yield* thread).settledOverride);
     }).pipe(Effect.provide(layerSettlement), Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("resumes the Coordinator's thread after a usage limit without snoozing it", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { commandId, send, turns } = server;
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const thread = orchestrator.getThreadProjection(id).pipe(Effect.map(({ thread }) => thread));
+      const resetAt = "2100-01-01T00:00:00.000Z";
+      yield* send(id);
+      const run = yield* finishTurn(turns[0]!, {
+        class: "usage_limit",
+        message: "Plan limit reached.",
+        code: "usageLimitExceeded",
+        retryable: null,
+        resetAt,
+      });
+      const recovery = { runId: run.id, resetAt, autoResume: true, snooze: true };
+      assert.include(
+        yield* refusal(
+          orchestrator.dispatch({
+            type: "thread.metadata.update",
+            commandId: commandId(),
+            threadId: id,
+            limitRecovery: recovery,
+          }),
+        ),
+        "The Coordinator's thread is permanent.",
+      );
+      // The setting that snoozes every limited thread keeps only the resume here.
+      yield* orchestrator.autoArmLimitRecovery({
+        commandId: commandId(),
+        threadId: id,
+        limitRecovery: recovery,
+      });
+      const armed = yield* thread;
+      assert.deepInclude(armed.limitRecovery, { runId: run.id, autoResume: true, snooze: false });
+      assert.isNull(armed.snoozedUntil ?? null);
+    }).pipe(Effect.provide(server.services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

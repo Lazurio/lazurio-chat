@@ -15,7 +15,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import { COORDINATOR_THREAD_ID, coordinatorFolderProblem, folders } from "./folder.ts";
 
 /**
- * Keeps the Coordinator's hidden project and its one thread. Each step looks before it writes, so
+ * Keeps the Coordinator's project and its one thread, pinned. Each step looks before it writes, so
  * a start that stopped halfway is finished by the next one and a repeated start writes nothing.
  * Without a usable folder the server starts without a Coordinator. Run it before the root's
  * bootstrap, which archives the project of a Coordinator that did not start.
@@ -72,7 +72,7 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
       commandId: yield* commandId,
       threadId: COORDINATOR_THREAD_ID,
       projectId: project.id,
-      title: "Coordinator",
+      title: "Chat Coordinator",
       titleRenamed: true,
       modelSelection: settings.defaultModelSelection ?? fallbackModel,
       runtimeMode: settings.defaultRuntimeMode,
@@ -94,4 +94,12 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
       enabled: false,
     });
   }
+  if (thread.pinnedAt == null) {
+    yield* orchestrator.dispatch({
+      type: "thread.pin",
+      commandId: yield* commandId,
+      threadId: COORDINATOR_THREAD_ID,
+    });
+  }
+  managed.mainChat = { threadId: COORDINATOR_THREAD_ID, projectId: project.id };
 });

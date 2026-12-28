@@ -1,3 +1,4 @@
+import { folders, isHiddenFolder } from "../lazurio/folder.ts";
 import {
   AgentSessionImportProjectChangedError,
   AgentSessionImportProjectNotFoundError,
@@ -169,6 +170,8 @@ const make = Effect.gen(function* () {
     input: AgentSessionImportInput,
   ) {
     const project = yield* projects.getById(input.projectId).pipe(
+      // An imported session would be a second thread in a folder that takes no other.
+      Effect.map(Option.filter((found) => !isHiddenFolder(folders, found.workspaceRoot))),
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-projects", cause })),
       Effect.flatMap(
         Option.match({

@@ -718,7 +718,12 @@ const make = Effect.gen(function* () {
       folders &&
       (input.workspaceStrategy.type !== "root" ||
         input.reusedWorktree !== undefined ||
-        !(yield* allowedWorkspace(fileSystem, workFolder(folders, threadId), project, null)))
+        !(yield* allowedWorkspace(
+          fileSystem,
+          workFolder(folders, { id: threadId }),
+          project,
+          null,
+        )))
     ) {
       return yield* mapError(
         input,
@@ -1650,7 +1655,7 @@ const make = Effect.gen(function* () {
         (input.workspaceStrategy.type !== "root" ||
           !(yield* allowedWorkspace(
             fileSystem,
-            workFolder(folders, input.threadId),
+            workFolder(folders, { id: input.threadId }),
             project,
             null,
           )))
@@ -1661,7 +1666,7 @@ const make = Effect.gen(function* () {
         )(
           workspaceRefusal(
             folders,
-            input.threadId,
+            { id: input.threadId },
             project.workspaceRoot,
             "Only the managed Folder can launch threads.",
           ),

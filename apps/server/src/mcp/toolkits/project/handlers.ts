@@ -905,7 +905,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
                   code: "invalid_request",
                   message: workspaceRefusal(
                     folders,
-                    undefined,
+                    { id: undefined },
                     project.workspaceRoot,
                     "Only the managed Folder itself can continue a moved thread.",
                   ),

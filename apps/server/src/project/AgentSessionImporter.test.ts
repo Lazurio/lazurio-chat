@@ -1,6 +1,7 @@
+import * as Hosting from "../lazurio/folder.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import type { AgentSessionSource } from "@t3tools/contracts/agentSessions";
 import type { ApplicationStoredEvent } from "@t3tools/contracts/applicationEvent";
 import { EventId, ProjectId, MessageId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -1178,5 +1179,19 @@ it.effect("imports under a policy ceiling in the project's default, kept under t
     expect(yield* importer.run).toEqual({ importedCount: 1, skippedCount: 0 });
     expect((yield* projections.getThread(threadId)).runtimeMode).toBe("auto-accept-edits");
     expect((yield* runtimeOf(threadId))?.runtimeMode).toBe("auto-accept-edits");
+  }).pipe(Effect.scoped, Effect.provide(persistence)),
+);
+
+it.effect("imports no sessions into the Coordinator's folder", () =>
+  Effect.gen(function* () {
+    const spy = vi.spyOn(Hosting, "folders", "get").mockReturnValue({
+      root: "/workspace",
+      buddy: undefined,
+      coordinator: "/workspace/project",
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
+    const importer = yield* makeImporter([candidate(CODEX_MODEL_SELECTION, "coordinator")]);
+    expect((yield* Effect.flip(importer.run))._tag).toBe("AgentSessionImportProjectNotFoundError");
+    expect(importer.published).toEqual([]);
   }).pipe(Effect.scoped, Effect.provide(persistence)),
 );

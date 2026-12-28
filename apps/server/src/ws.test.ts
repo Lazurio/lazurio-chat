@@ -1656,7 +1656,7 @@ it.effect("shell enrichment loads only projects at refreshed workspace roots", (
 const encodeServerConfig = Schema.encodeEffect(ServerConfigSchema);
 const decodeServerConfig = Schema.decodeEffect(ServerConfigSchema);
 
-it.effect("tells the client the Coordinator's thread only while the Coordinator runs", () =>
+it.effect("tells the client the main Chat only while there is one", () =>
   Effect.gen(function* () {
     const read = (folders: typeof Hosting.folders) =>
       Effect.gen(function* () {
@@ -1706,14 +1706,18 @@ it.effect("tells the client the Coordinator's thread only while the Coordinator 
     assert.deepEqual(yield* read({ ...managed, coordinator: undefined }), {
       lazurioManagedFolder: "/lazurio",
     });
-    assert.deepEqual(yield* read({ ...managed, coordinator: "/coordinator" }), {
+    const mainChat = {
+      threadId: Hosting.COORDINATOR_THREAD_ID,
+      projectId: ProjectId.make("coordinator"),
+    };
+    assert.deepEqual(yield* read({ ...managed, coordinator: "/coordinator", mainChat }), {
       lazurioManagedFolder: "/lazurio",
-      lazurioCoordinatorThreadId: "lazurio-coordinator",
+      lazurioMainChat: mainChat,
     });
   }).pipe(Effect.scoped, Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
-it.effect("keeps the Coordinator's project out of a resumed project list", () =>
+it.effect("sends the Coordinator's project in a resumed project list", () =>
   Effect.gen(function* () {
     const projects = yield* ProjectService.ProjectService;
     const fs = yield* FileSystem.FileSystem;
@@ -1749,7 +1753,7 @@ it.effect("keeps the Coordinator's project out of a resumed project list", () =>
             ? [`${item.kind} ${item.projectId}`]
             : [],
       ),
-      ["project.updated root", "project.removed coordinator"],
+      ["project.updated root", "project.updated coordinator"],
     );
   }).pipe(Effect.scoped, Effect.provide(Layer.fresh(ReplayTestLayer))),
 );

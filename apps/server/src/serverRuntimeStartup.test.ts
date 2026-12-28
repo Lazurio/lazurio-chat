@@ -570,7 +570,7 @@ const managedServer = Effect.fn("test.managedServer")(function* (
   const warnings: Array<unknown> = [];
   /** One start with the host's Coordinator variable; answers what the server then runs with. */
   const start = Effect.fn("test.start")(function* (variable: string | undefined) {
-    const managed = {
+    const managed: NonNullable<typeof Hosting.folders> = {
       root,
       buddy,
       ...(variable === undefined ? {} : { coordinator: variable }),
@@ -612,7 +612,7 @@ const managedServer = Effect.fn("test.managedServer")(function* (
           folder: project.workspaceRoot,
           archived: project.archivedAt !== null,
         })),
-        listed: (yield* (yield* ProjectService.ProjectService).snapshot).projects
+        listed: (yield* (yield* ProjectService.ProjectService).listShells())
           .filter((project) => project.archivedAt === null)
           .map((project) => project.workspaceRoot),
         thread: yield* (yield* ProjectionStore.ProjectionStoreV2).findThread(
@@ -624,7 +624,7 @@ const managedServer = Effect.fn("test.managedServer")(function* (
   return { fs, root, buddy, coordinator, start, run, state, warnings };
 });
 
-it.effect("keeps the Coordinator's hidden project and its one thread across starts", () =>
+it.effect("keeps the Coordinator's project and its one pinned thread across starts", () =>
   Effect.gen(function* () {
     const modelSelection = { instanceId: ProviderInstanceId.make("custom"), model: "custom-model" };
     const server = yield* managedServer({
@@ -642,7 +642,8 @@ it.effect("keeps the Coordinator's hidden project and its one thread across star
     );
     assert.isNull(before.thread);
 
-    assert.equal((yield* server.start(coordinator)).coordinator, coordinator);
+    const started = yield* server.start(coordinator);
+    assert.equal(started.coordinator, coordinator);
     const first = yield* server.state;
     assert.sameDeepMembers(
       first.projects.map(({ folder, archived }) => ({ folder, archived })),
@@ -651,17 +652,22 @@ it.effect("keeps the Coordinator's hidden project and its one thread across star
         { folder: coordinator, archived: false },
       ],
     );
-    assert.deepEqual(first.listed, [root]);
+    assert.sameMembers(first.listed, [root, coordinator]);
+    assert.deepEqual(started.mainChat, {
+      threadId: Hosting.COORDINATOR_THREAD_ID,
+      projectId: first.thread!.projectId,
+    });
     assert.deepInclude(first.thread, {
       id: ThreadId.make("lazurio-coordinator"),
       projectId: first.projects.find(({ folder }) => folder === coordinator)!.id,
-      title: "Coordinator",
+      title: "Chat Coordinator",
       modelSelection,
       runtimeMode: "auto-accept-edits",
       archivedAt: null,
       worktreePath: null,
     });
     assert.isNotNull(first.thread?.autoSettleDisabledAt);
+    assert.isNotNull(first.thread?.pinnedAt);
 
     yield* server.start(coordinator);
     assert.deepEqual(yield* server.state, first);
@@ -690,21 +696,29 @@ it.effect("finishes a Coordinator that an earlier start left halfway", () =>
     assert.equal(afterProject.thread?.projectId, projectId);
     assert.lengthOf(afterProject.projects, 2);
 
-    // The start stopped after the thread, before it was kept from settling.
+    // The start stopped after the thread, before it was kept from settling and pinned. A managed
+    // server refuses to bring the thread back to that state.
+    vi.spyOn(Hosting, "folders", "get").mockReturnValue(undefined);
     yield* server.run(
       Effect.flatMap(Orchestrator.OrchestratorV2, (orchestrator) =>
-        orchestrator.dispatch({
-          type: "thread.auto-settle.set",
-          commandId: CommandId.make("interrupted-thread"),
-          threadId: Hosting.COORDINATOR_THREAD_ID,
-          enabled: true,
-        }),
+        Effect.forEach(
+          [{ type: "thread.auto-settle.set", enabled: true }, { type: "thread.unpin" }] as const,
+          (command) =>
+            orchestrator.dispatch({
+              ...command,
+              commandId: CommandId.make(`interrupted:${command.type}`),
+              threadId: Hosting.COORDINATOR_THREAD_ID,
+            }),
+        ),
       ),
     );
-    assert.isNull((yield* server.state).thread?.autoSettleDisabledAt);
+    const interrupted = (yield* server.state).thread;
+    assert.isNull(interrupted?.autoSettleDisabledAt);
+    assert.isNull(interrupted?.pinnedAt);
     yield* server.start(coordinator);
     const afterThread = yield* server.state;
     assert.isNotNull(afterThread.thread?.autoSettleDisabledAt);
+    assert.isNotNull(afterThread.thread?.pinnedAt);
     assert.equal(afterThread.thread?.projectId, projectId);
     assert.deepEqual(afterThread.projects, afterProject.projects);
   }).pipe(Effect.provide(NodeServices.layer)),

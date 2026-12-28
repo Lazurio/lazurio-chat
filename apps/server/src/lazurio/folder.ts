@@ -1,4 +1,9 @@
 import { ThreadId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2AppThreadLineage,
+  OrchestrationV2DomainEvent,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import * as CliError from "effect/cli/CliError";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,6 +21,8 @@ interface ManagedFolders {
   readonly buddy: string | undefined;
   /** Startup clears it when the Coordinator cannot start, before any request is served. */
   coordinator?: string | undefined;
+  /** The Environment's main Chat, once startup has it ready. */
+  mainChat?: ServerConfig["lazurioMainChat"];
 }
 export const folders: ManagedFolders | undefined =
   root === undefined && buddy === undefined
@@ -28,41 +35,85 @@ export const folders: ManagedFolders | undefined =
  */
 export const COORDINATOR_THREAD_ID = ThreadId.make("lazurio-coordinator");
 
-/** The folders whose projects clients never list. */
+/** A thread, or the id of one that does not exist yet and so has no lineage. */
+interface FolderThread {
+  readonly id: ThreadId | undefined;
+  readonly lineage?: Pick<OrchestrationV2AppThreadLineage, "parentThreadId" | "sideChat">;
+}
+
+/** The Coordinator's thread and the side chats about it. */
+const isCoordinatorThread = ({ id, lineage }: FolderThread) =>
+  id === COORDINATOR_THREAD_ID ||
+  (lineage?.sideChat === true && lineage.parentThreadId === COORDINATOR_THREAD_ID);
+
+/**
+ * The folders whose projects agents and the CLI are never offered for work. Clients do get the
+ * Coordinator's project, because its thread opens like any other.
+ */
 export const isHiddenFolder = (managed: ManagedFolders | undefined, workspaceRoot: string) =>
   managed !== undefined &&
   (workspaceRoot === managed.buddy || workspaceRoot === managed.coordinator);
 
 /**
- * The only folder a thread may work in: the Coordinator's thread in its own folder, every other
- * thread in the root. Nothing works in Buddy's folder.
+ * The only folder a thread may work in: the Coordinator's thread and its side chats in its own
+ * folder, every other thread in the root. Nothing works in Buddy's folder.
  */
-export const workFolder = (managed: ManagedFolders | undefined, threadId: ThreadId | undefined) =>
-  threadId === COORDINATOR_THREAD_ID ? managed?.coordinator : managed?.root;
+export const workFolder = (managed: ManagedFolders | undefined, thread: FolderThread) =>
+  isCoordinatorThread(thread) ? managed?.coordinator : managed?.root;
 
 /** Says why `allowedWorkspace` refused, or gives the caller's own words for the root and Buddy. */
 export const workspaceRefusal = (
   managed: ManagedFolders | undefined,
-  threadId: ThreadId | undefined,
+  thread: FolderThread,
   workspaceRoot: string | undefined,
   otherwise: string,
 ) =>
-  threadId === COORDINATOR_THREAD_ID
+  isCoordinatorThread(thread)
     ? "The Coordinator's thread works only in its own folder."
     : workspaceRoot !== undefined && workspaceRoot === managed?.coordinator
-      ? "The Coordinator's folder holds only its own thread."
+      ? "The Coordinator's folder holds only its own thread and its side chats."
       : otherwise;
 
 /**
- * Where a thread puts new work that names no project. The Coordinator's project holds one thread,
- * so what it starts belongs to the root project.
+ * Why the Coordinator's thread cannot take an event. It stays pinned, and it is only ever cleared:
+ * nothing may hide it, close it, or take it away.
+ */
+export const permanentThreadRefusal = (event: OrchestrationV2DomainEvent) => {
+  if (event.threadId !== COORDINATOR_THREAD_ID) return undefined;
+  switch (event.type) {
+    case "thread.archived":
+    case "thread.deleted":
+    case "thread.settled":
+    case "thread.snoozed":
+    case "thread.unpinned":
+      break;
+    case "thread.auto-settle-set":
+      if (event.payload.autoSettleDisabledAt != null) return undefined;
+      break;
+    case "thread.metadata-updated":
+      // A move to another environment, and the snooze until a usage limit resets.
+      if (
+        (event.payload.handoff === undefined || event.payload.handoff.state === "failed") &&
+        event.payload.snoozedUntil == null
+      )
+        return undefined;
+      break;
+    default:
+      return undefined;
+  }
+  return "The Coordinator's thread is permanent. It cannot be archived, deleted, moved, settled, snoozed, or unpinned.";
+};
+
+/**
+ * Where a thread puts new work that names no project. The Coordinator's project holds one thread
+ * and its side chats, so what they start belongs to the root project.
  */
 export const newWorkProjectId = <E, R>(
   managed: ManagedFolders | undefined,
-  thread: { readonly id: ThreadId; readonly projectId: ProjectId },
+  thread: FolderThread & { readonly projectId: ProjectId },
   findProjectId: (workspaceRoot: string) => Effect.Effect<Option.Option<ProjectId>, E, R>,
 ): Effect.Effect<ProjectId, E, R> =>
-  managed !== undefined && thread.id === COORDINATOR_THREAD_ID
+  managed !== undefined && isCoordinatorThread(thread)
     ? findProjectId(managed.root).pipe(Effect.map(Option.getOrElse(() => thread.projectId)))
     : Effect.succeed(thread.projectId);
 
