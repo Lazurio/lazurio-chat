@@ -44,6 +44,7 @@ import {
   Undo2Icon,
   UngroupIcon,
 } from "lucide-react";
+import { SIDEBAR_ROW_CLASS } from "~/lazurio/sidebarRow";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { ThreadGroupIcon } from "../ProjectFavicon";
@@ -350,7 +351,7 @@ export function SidebarThreadGroup(props: {
       ref={setNodeRef}
       // The gap above is padding: the drag preview sums row heights and ignores margins.
       className={cn(
-        "group/thread-group relative flex h-9 shrink-0 list-none items-center pt-1",
+        "group/thread-group relative flex shrink-0 list-none items-center pt-1",
         props.tint &&
           cn(
             "isolate before:absolute before:inset-x-0 before:top-1 before:bottom-0 before:-z-10 before:rounded-t-md",
@@ -392,7 +393,8 @@ export function SidebarThreadGroup(props: {
         onClick={props.onToggle}
         className={cn(
           // The count ends where the rows' status icons end. A touch screen shows the menu button beside it.
-          "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md ps-1.5 pe-2.5 any-pointer-coarse:pe-9 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          SIDEBAR_ROW_CLASS,
+          "flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-2.5 any-pointer-coarse:pe-9 text-left font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",

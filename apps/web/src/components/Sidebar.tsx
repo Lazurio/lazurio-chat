@@ -285,6 +285,7 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { SIDEBAR_ROW_CLASS } from "~/lazurio/sidebarRow";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
   composerDraftHasUserContent,
@@ -425,8 +426,10 @@ const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Ma
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
-const REVEAL_ROW_CLASS_NAME =
-  "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default";
+const REVEAL_ROW_CLASS_NAME = cn(
+  SIDEBAR_ROW_CLASS,
+  "flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-left text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground aria-disabled:cursor-default",
+);
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
@@ -3915,7 +3918,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       >
         <SidebarGroup className="flex-1" role="presentation">
           <ShellNavigation />
-          {!isMobile && projectScope}
+          {/* A lone project has nothing to pick from. Its folder and the command palette hold the rest. */}
+          {!isMobile &&
+            (scopeGroups.length > 1 ||
+              scopedProjectGroups.length > 0 ||
+              environments.length > 1 ||
+              hasEnvironmentFilter) &&
+            projectScope}
           {showRecentSearches ? (
             <>
               <SidebarRecentSearches
@@ -4108,7 +4117,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
                       const rowVariant = outline
-                        ? "outline"
+                        ? projectFolders !== null && !folderRowsMultiline
+                          ? "folder-outline"
+                          : "outline"
                         : folderRow
                           ? folderRowsMultiline
                             ? "folder-multiline"
@@ -4128,6 +4139,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           thread={thread}
                           variant={rowVariant}
+                          showsProject={
+                            rowVariant === "folder-outline" &&
+                            outline!.members.some(
+                              ({ environmentId, projectId }) =>
+                                environmentId !== thread.environmentId ||
+                                projectId !== thread.projectId,
+                            )
+                          }
                           lastInGroup={
                             outline?.collapsed === true || outline?.members.at(-1) === thread
                           }
