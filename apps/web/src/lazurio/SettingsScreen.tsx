@@ -1,10 +1,8 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { useNavigate } from "@tanstack/react-router";
 
-import { SettingsRow, SettingsSection } from "~/components/settings/settingsLayout";
-import { Button } from "~/components/ui/button";
+import { useSettingsSearchTarget } from "~/components/settings/settingsLayout";
 import { ScreenView } from "./ScreenView";
-import { useLazurioSettings } from "./settings";
+import { ENVIRONMENT_THEME_ID } from "./settings";
 
 /**
  * A section of the Platform inside T3's Settings. One element shows them all, so moving between
@@ -28,25 +26,30 @@ export function SettingsScreen({ section }: { readonly section: string }) {
   );
 }
 
-/** Leads from Appearance to the theme that the whole Environment shares. */
+// The screen's page has margins of 1.25rem, or 1.5rem from 40rem of width, and room for a
+// scrollbar, which iOS lays over the page instead.
+const PAST_THE_MARGINS =
+  "[--margin:--spacing(5)] @min-[37rem]:[--margin:--spacing(6)] mx-[calc(-1*var(--margin)-var(--app-scrollbar-width))] supports-[-webkit-touch-callout:none]:mx-[calc(-1*var(--margin))]";
+
+/**
+ * The theme that the whole Environment shares, as a part of Appearance. The screen draws its own
+ * heading and page margins, so the margins are cut off to line its card up with the others. It
+ * does not say how tall it is: a taller one scrolls inside.
+ */
 export function EnvironmentThemeSection() {
-  const gt = useGT();
-  if (!useLazurioSettings()) return null;
+  const targetRef = useSettingsSearchTarget<HTMLDivElement>(ENVIRONMENT_THEME_ID);
   return (
-    <SettingsSection title={gt`Environment theme`}>
-      <SettingsRow
-        title={gt`Colors of Chat, Apps, and Automation`}
-        description={gt`They apply to the whole Environment, not only to this browser.`}
-        control={
-          <Button
-            render={<Link to="/settings/lazurio/$section" params={{ section: "theme" }} replace />}
-            size="sm"
-            variant="outline"
-          >
-            <T>Choose</T>
-          </Button>
-        }
-      />
-    </SettingsSection>
+    <div
+      id={ENVIRONMENT_THEME_ID}
+      ref={targetRef}
+      tabIndex={-1}
+      className="@container outline-none"
+    >
+      <div className="h-57 overflow-hidden @min-[35rem]:h-37">
+        <div className={`-mt-6 flex h-[calc(100%+4.5rem)] flex-col ${PAST_THE_MARGINS}`}>
+          <SettingsScreen section="theme" />
+        </div>
+      </div>
+    </div>
   );
 }

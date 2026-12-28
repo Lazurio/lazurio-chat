@@ -23,6 +23,8 @@ import {
 import { useCustomThemes } from "../../hooks/useCustomThemes";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
+import { AppearanceModeRow, CustomThemeSection } from "../../lazurio/AppearanceColors";
+import { useLazurioSettings } from "../../lazurio/settings";
 import { EnvironmentThemeSection } from "../../lazurio/SettingsScreen";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -32,6 +34,7 @@ import {
   SettingResetButton,
   SettingsPageContainer,
   SettingsRow,
+  SettingsSearchTarget,
   SettingsSection,
 } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
@@ -156,77 +159,95 @@ export function AppearanceSettingsPanel() {
     "--settings-slider-fill-offset": `${0.5 - panelAnimationDurationRatio}rem`,
   } as CSSProperties;
 
-  return (
-    <SettingsPageContainer>
-      <SettingsSection id="appearance" title={gt`Colors & themes`} variant="plain" hideTitle>
-        <div id={searchableSetting("theme").id}>
-          <ThemeLibrary
-            appearanceMode={appearanceMode}
-            customThemes={customThemes}
-            initialAppearance={resolvedTheme}
-            refreshTheme={refreshTheme}
-            isImportOpen={isImportThemeOpen}
-            setAppearanceMode={setAppearanceMode}
-            setTheme={setTheme}
-            setThemeHalf={setThemeHalf}
-            theme={theme}
-            themeHalves={themeHalves}
-            onImportOpenChange={setIsImportThemeOpen}
+  const withPlatform = useLazurioSettings();
+  const themeLibrary = (
+    <ThemeLibrary
+      appearanceMode={appearanceMode}
+      customThemes={customThemes}
+      customOnly={withPlatform}
+      initialAppearance={resolvedTheme}
+      refreshTheme={refreshTheme}
+      isImportOpen={isImportThemeOpen}
+      setAppearanceMode={setAppearanceMode}
+      setTheme={setTheme}
+      setThemeHalf={setThemeHalf}
+      theme={theme}
+      themeHalves={themeHalves}
+      onImportOpenChange={setIsImportThemeOpen}
+    />
+  );
+  const contrastRow = (
+    <SettingsRow
+      {...searchableSetting("setting-appearance-contrast")}
+      description={gt`Adjust the contrast of colors and borders across the interface.`}
+      resetAction={
+        settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast ? (
+          <SettingResetButton
+            ariaLabel={gt`Reset contrast to default`}
+            onClick={() =>
+              updateSettings({
+                appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
+              })
+            }
+          />
+        ) : null
+      }
+      control={
+        <div className="flex w-full items-center gap-3 sm:w-52">
+          <output
+            className="min-w-12 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
+            htmlFor="appearance-contrast"
+          >
+            {settings.appearanceContrast}%
+          </output>
+          <input
+            aria-label={gt`Contrast`}
+            className="settings-slider min-w-0 flex-1"
+            id="appearance-contrast"
+            max={MAX_APPEARANCE_CONTRAST}
+            min={MIN_APPEARANCE_CONTRAST}
+            onChange={(event) => {
+              const appearanceContrast = Number(event.currentTarget.value);
+              if (
+                Number.isInteger(appearanceContrast) &&
+                appearanceContrast >= MIN_APPEARANCE_CONTRAST &&
+                appearanceContrast <= MAX_APPEARANCE_CONTRAST
+              ) {
+                updateSettings({ appearanceContrast });
+              }
+            }}
+            step={5}
+            style={appearanceContrastSliderStyle}
+            type="range"
+            value={settings.appearanceContrast}
           />
         </div>
-      </SettingsSection>
+      }
+    />
+  );
 
-      <EnvironmentThemeSection />
+  return (
+    <SettingsPageContainer>
+      {withPlatform ? (
+        <>
+          <SettingsSection id="appearance" title={gt`Colors`}>
+            <AppearanceModeRow />
+            {contrastRow}
+          </SettingsSection>
+          <EnvironmentThemeSection />
+        </>
+      ) : (
+        <SettingsSection id="appearance" title={gt`Colors & themes`} variant="plain" hideTitle>
+          <SettingsSearchTarget {...searchableSetting("theme")}>
+            {themeLibrary}
+          </SettingsSearchTarget>
+        </SettingsSection>
+      )}
+
+      <TypographySection />
 
       <SettingsSection id="appearance-interface" title={gt`Interface`}>
-        <SettingsRow
-          {...searchableSetting("setting-appearance-contrast")}
-          description={gt`Adjust the contrast of colors and borders across the interface.`}
-          resetAction={
-            settings.appearanceContrast !== DEFAULT_UNIFIED_SETTINGS.appearanceContrast ? (
-              <SettingResetButton
-                ariaLabel={gt`Reset contrast to default`}
-                onClick={() =>
-                  updateSettings({
-                    appearanceContrast: DEFAULT_UNIFIED_SETTINGS.appearanceContrast,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <div className="flex w-full items-center gap-3 sm:w-52">
-              <output
-                className="min-w-12 rounded-md bg-muted px-2 py-1 text-center font-mono text-xs font-medium tabular-nums text-foreground"
-                htmlFor="appearance-contrast"
-              >
-                {settings.appearanceContrast}%
-              </output>
-              <input
-                aria-label={gt`Contrast`}
-                className="settings-slider min-w-0 flex-1"
-                id="appearance-contrast"
-                max={MAX_APPEARANCE_CONTRAST}
-                min={MIN_APPEARANCE_CONTRAST}
-                onChange={(event) => {
-                  const appearanceContrast = Number(event.currentTarget.value);
-                  if (
-                    Number.isInteger(appearanceContrast) &&
-                    appearanceContrast >= MIN_APPEARANCE_CONTRAST &&
-                    appearanceContrast <= MAX_APPEARANCE_CONTRAST
-                  ) {
-                    updateSettings({ appearanceContrast });
-                  }
-                }}
-                step={5}
-                style={appearanceContrastSliderStyle}
-                type="range"
-                value={settings.appearanceContrast}
-              />
-            </div>
-          }
-        />
-
+        {withPlatform ? null : contrastRow}
         <SettingsRow
           {...searchableSetting("setting-glass-opacity")}
           description={gt`Higher values make menus, dialogs, and the composer more solid.`}
@@ -557,7 +578,7 @@ export function AppearanceSettingsPanel() {
         </AdvancedSettings>
       </SettingsSection>
 
-      <TypographySection />
+      {withPlatform ? <CustomThemeSection>{themeLibrary}</CustomThemeSection> : null}
     </SettingsPageContainer>
   );
 }

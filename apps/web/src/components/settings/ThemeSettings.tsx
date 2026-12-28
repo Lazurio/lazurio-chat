@@ -42,6 +42,7 @@ import { Button } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ThemeImportDialog } from "./ThemeImportDialog";
+import { SettingsSearchTarget } from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useThemeEditorStore } from "./themeEditorStore";
 import {
@@ -553,6 +554,7 @@ export function ThemeLibrary({
   onImportOpenChange,
   themeHalves,
   setThemeHalf,
+  customOnly = false,
 }: {
   theme: string;
   setTheme: (theme: string) => boolean;
@@ -565,6 +567,8 @@ export function ThemeLibrary({
   onImportOpenChange: (open: boolean) => void;
   themeHalves: ThemeHalves | null;
   setThemeHalf: (appearance: ThemeAppearance, themeId: string | null) => boolean;
+  /** Offers only the person's own themes, without the modes and the built-in ones. */
+  customOnly?: boolean;
 }) {
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -776,7 +780,7 @@ export function ThemeLibrary({
       className="grid w-full gap-2"
       style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 16rem), 1fr))" }}
     >
-      {STANDARD_THEME_CARDS.map((standardTheme) => (
+      {(customOnly ? [] : STANDARD_THEME_CARDS).map((standardTheme) => (
         <ThemeLibraryCard
           activeModes={pickedModesFor(null)}
           isActive={false}
@@ -794,7 +798,7 @@ export function ThemeLibrary({
           theme={standardTheme}
         />
       ))}
-      {MAINTAINER_THEMES.map((maintainerTheme) => {
+      {(customOnly ? [] : MAINTAINER_THEMES).map((maintainerTheme) => {
         const card = getThemeCardDefinition(maintainerTheme);
         return (
           <ThemeLibraryCard
@@ -815,7 +819,7 @@ export function ThemeLibrary({
           />
         );
       })}
-      {environmentThemes
+      {(customOnly ? [] : environmentThemes)
         .filter(
           // Saved themes win id resolution; show only their card to avoid duplicate keys.
           (environmentTheme) => !customThemes.some((theme) => theme.id === environmentTheme.id),
@@ -880,12 +884,25 @@ export function ThemeLibrary({
 
   return (
     <div className="space-y-3">
-      <h3 className="flex min-h-7 items-center px-3 text-base font-semibold text-foreground sm:px-4">
-        {setting("color-scheme").title}
-      </h3>
-      {renderModeTiles()}
-      <div className="flex min-h-8 flex-wrap items-center justify-between gap-3 px-3 pt-5 sm:px-4">
-        <h3 className="text-base font-semibold text-foreground">{setting("theme").title}</h3>
+      {customOnly ? null : (
+        <>
+          <SettingsSearchTarget {...setting("color-scheme")}>
+            <h3 className="flex min-h-7 items-center px-3 text-base font-semibold text-foreground sm:px-4">
+              {setting("color-scheme").title}
+            </h3>
+          </SettingsSearchTarget>
+          {renderModeTiles()}
+        </>
+      )}
+      <div
+        className={cn(
+          "flex min-h-8 flex-wrap items-center justify-between gap-3",
+          !customOnly && "px-3 pt-5 sm:px-4",
+        )}
+      >
+        {customOnly ? null : (
+          <h3 className="text-base font-semibold text-foreground">{setting("theme").title}</h3>
+        )}
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Button
             size="xs"
