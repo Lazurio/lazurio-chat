@@ -22,6 +22,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
@@ -51,6 +52,7 @@ import * as PullRequestProviderRegistry from "../pullRequest/PullRequestProvider
 import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as VcsProvisioningService from "../vcs/VcsProvisioningService.ts";
 import { startCoordinator } from "./coordinator.ts";
 
@@ -803,6 +805,90 @@ it.effect("keeps the Coordinator's thread permanent and pinned", () =>
       yield* settlement.drain;
       assert.isNull((yield* thread).settledOverride);
     }).pipe(Effect.provide(layerSettlement), Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps the Coordinator on the default model until its first run or a pick", () =>
+  Effect.gen(function* () {
+    const { commandId, createThread, rootProject, send, services } = yield* startedServer();
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const threads = yield* ProjectionStore.ProjectionStoreV2;
+      const model = threads.getThread(id).pipe(Effect.map((thread) => thread.modelSelection.model));
+      const setDefault = (name: string, instance = instanceId) =>
+        settings.updateProjectSettingsOverrides(rootProject, (current) => ({
+          ...current,
+          defaultModelSelection: { instanceId: instance, model: name },
+        }));
+      const pick = (name: string) =>
+        orchestrator.dispatch({
+          type: "thread.model-selection.set",
+          commandId: commandId(),
+          threadId: id,
+          modelSelection: { instanceId, model: name },
+        });
+      /** The models the thread takes until `last`, in order. */
+      const modelsUntil = <A, E, R>(last: string, change: Effect.Effect<A, E, R>) =>
+        Effect.gen(function* () {
+          const afterSequence = yield* eventSink.latestSequence();
+          yield* change;
+          return yield* eventSink.stream({ afterSequence }).pipe(
+            Stream.filterMap(({ event }) =>
+              event.type === "thread.model-selection-updated"
+                ? Result.succeed(event.payload.modelSelection.model)
+                : Result.failVoid,
+            ),
+            Stream.takeUntil((name) => name === last),
+            Stream.runCollect,
+          );
+        });
+
+      // The host sets the default once the server runs. One that no adapter runs changes nothing.
+      assert.equal(yield* model, modelSelection.model);
+      assert.deepEqual(
+        yield* modelsUntil(
+          "default-1",
+          setDefault("no-adapter", ProviderInstanceId.make("codex")).pipe(
+            Effect.andThen(setDefault("default-1")),
+          ),
+        ),
+        ["default-1"],
+      );
+      // Nor does the same one again.
+      assert.deepEqual(
+        yield* modelsUntil(
+          "default-2",
+          setDefault("default-1").pipe(Effect.andThen(setDefault("default-2"))),
+        ),
+        ["default-2"],
+      );
+      // A pick stays when the default changes. Back on the default the thread follows again.
+      assert.deepEqual(
+        yield* modelsUntil(
+          "default-4",
+          pick("picked").pipe(
+            Effect.andThen(setDefault("default-3")),
+            Effect.andThen(pick("default-3")),
+            Effect.andThen(setDefault("default-4")),
+          ),
+        ),
+        ["picked", "default-3", "default-4"],
+      );
+      // A pick outlives a restart too.
+      yield* pick("picked");
+      yield* startCoordinator(modelSelection);
+      assert.equal(yield* model, "picked");
+      // The first run ends the following: the thread is on its model still after another one ran.
+      yield* pick("default-4");
+      yield* send(id);
+      yield* setDefault("default-5");
+      const other = ThreadId.make("thread:other");
+      yield* createThread(other, rootProject);
+      yield* send(other);
+      assert.equal(yield* model, "default-4");
+    }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
