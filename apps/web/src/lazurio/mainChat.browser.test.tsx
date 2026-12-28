@@ -119,6 +119,7 @@ async function open({
     installFakeEnvironment([grouped(main), grouped(first), second, plain], {
       settings: { threadGroupsEnabled: group !== undefined },
       acceptCommands: true,
+      capabilities: { threadWorkspaceMoves: true },
       // In the browser the numbers belong to its own tabs.
       keybindings: [
         ...DEFAULT_RESOLVED_KEYBINDINGS,
@@ -200,6 +201,19 @@ describe("the main Chat in the app", () => {
     expect(listed()).toEqual([main, first, second, plain].map(keyOf));
     expect(writes()).toEqual([]);
   });
+
+  it.each([{ managed: true }, { managed: false }])(
+    "moves to another project's folder only as an ordinary chat: managed $managed",
+    async ({ managed }) => {
+      await using _app = await open({ managed });
+      const folder = [...document.querySelectorAll<HTMLElement>("[data-project-folder]")].find(
+        ({ textContent }) => textContent.includes("render"),
+      )!;
+      await userEvent.dragAndDrop(rowOf(main), folder, { steps: 12 });
+      if (managed) expect(page.getByRole("dialog").elements()).toEqual([]);
+      else await expect.element(page.getByRole("dialog")).toBeVisible();
+    },
+  );
 
   it("offers no action that it refuses", async () => {
     await using _app = await open();
