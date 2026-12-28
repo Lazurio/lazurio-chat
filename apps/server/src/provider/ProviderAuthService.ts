@@ -247,20 +247,23 @@ export const makeWithRelease = Effect.fn("ProviderAuthService.makeWithRelease")(
   ) {
     let before = yield* snapshot.getSnapshot;
     const managed = requiresProviderSignOut(policy, before.driver);
-    // Another instance may have signed in since this one last checked the shared home.
+    // The last check may be pending or failed, or older than a sign-in from another instance.
     if (
       managed &&
-      before.auth.status === "unauthenticated" &&
-      auth.credentialBinding &&
+      before.auth.status !== "authenticated" &&
       !(yield* auth.isChangingCredentials ?? Effect.succeed(false))
     )
       before = yield* snapshot.refresh;
+    // Unknown is no proof of a sign-out: Codex also hides a saved account behind a custom provider.
     const refusal =
-      managed && before.auth.status === "authenticated"
+      managed && before.auth.status !== "unauthenticated"
         ? new ProviderSetupError({
             instanceId,
             operation,
-            detail: "Sign out before signing in with another account.",
+            detail:
+              before.auth.status === "authenticated"
+                ? "Sign out before signing in with another account."
+                : "Could not check whether an account is already signed in. Try again.",
           })
         : undefined;
     return { before, refusal };

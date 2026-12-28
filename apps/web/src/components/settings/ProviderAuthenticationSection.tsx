@@ -1,5 +1,3 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -38,6 +36,7 @@ import { useFinishedToast } from "../../hooks/useFinishedToast";
 import { isWebUrl } from "@t3tools/shared/url";
 import { ensureLocalApi } from "../../localApi";
 import { requiresProviderSignOut } from "@t3tools/contracts/managedPolicy";
+import { accountFailureText } from "../../lazurio/accountFailure";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -200,14 +199,7 @@ export function ProviderAuthenticationSection({
       if (result._tag === "Success") succeeded = true;
       else if (!isAtomCommandInterrupted(result)) {
         const failure = squashAtomCommandFailure(result);
-        setError(
-          failure instanceof Error &&
-            failure.message === "Sign out before signing in with another account."
-            ? gt`Sign out before signing in with another account.`
-            : failure instanceof Error
-              ? (thrownErrorMessage(failure, m) ?? failure.message)
-              : gt`Provider sign-in failed. Try again.`,
-        );
+        setError(accountFailureText(failure, m) ?? gt`Provider sign-in failed. Try again.`);
       }
     } catch {
       setError(gt`Provider sign-in failed. Try again.`);

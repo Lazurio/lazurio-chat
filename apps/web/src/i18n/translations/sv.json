@@ -9226,6 +9226,7 @@
   "effd613ec02d2f4c": "Ange dina autentiseringsuppgifter nedan.",
   "7ce2be46cd87362b": "Välj nedan hur din inloggning ska sparas.",
   "fd9788699c46c234": "Logga ut innan du loggar in med ett annat konto.",
+  "c238efb590b83d4d": "Det gick inte att kontrollera om ett konto redan är inloggat. Försök igen.",
   "0739a81c1e02a6b3": "Inloggad.",
   "3a94f973b9a860e6": ["Slå på ", ["provider"], " för att logga in."],
   "887fc319c9b3e00a": ["Kontrollerar ", ["provider"], "…"],

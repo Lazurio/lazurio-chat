@@ -9485,6 +9485,7 @@
   "effd613ec02d2f4c": "Introduce tus credenciales abajo.",
   "7ce2be46cd87362b": "Elige abajo cómo guardar tu inicio de sesión.",
   "fd9788699c46c234": "Cierra sesión antes de iniciar sesión con otra cuenta.",
+  "c238efb590b83d4d": "No se pudo comprobar si ya hay una cuenta con la sesión iniciada. Inténtalo de nuevo.",
   "0739a81c1e02a6b3": "Sesión iniciada.",
   "3a94f973b9a860e6": ["Activa ", ["provider"], " para iniciar sesión."],
   "887fc319c9b3e00a": ["Comprobando ", ["provider"], "…"],

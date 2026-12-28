@@ -1,9 +1,15 @@
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
-import type { ProviderAuthState, ProviderInstallState } from "@t3tools/contracts/providerSetup";
+import {
+  type ProviderAuthState,
+  type ProviderInstallState,
+  ProviderSetupError,
+} from "@t3tools/contracts/providerSetup";
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { RegistryContext } from "@effect/atom-react";
 import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import * as Cause from "effect/Cause";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Atom from "effect/reactivity/Atom";
 import type { ReactNode } from "react";
 import { userEvent } from "vite-plus/test/browser";
@@ -293,6 +299,37 @@ describe("updates a managed policy turns off", () => {
       expect(labels()).toContain("Manage");
     },
   );
+
+  it.each([
+    [
+      "Sign out before signing in with another account.",
+      "Nejdřív se odhlaste. Potom se můžete přihlásit jiným účtem.",
+    ],
+    [
+      "Could not check whether an account is already signed in. Try again.",
+      "Nepodařilo se ověřit, jestli už není přihlášený jiný účet. Zkuste to znovu.",
+    ],
+  ])("says in the chosen language why a locked account stays: %s", async (detail, translated) => {
+    for (const [content, signIn] of [
+      [codex("unauthenticated"), "Pokračovat přes ChatGPT"],
+      [section(), "Přihlásit se"],
+    ] as const) {
+      resetSetup();
+      setup.auth = authState({ phase: "idle", flowId: null, authorizationUrl: null });
+      setup.installation = { ...outdated("codex"), installedVersion: "1.1.0" };
+      setup.startAuth.mockResolvedValue(
+        AsyncResult.failure(
+          Cause.fail(new ProviderSetupError({ instanceId, operation: "start", detail })),
+        ),
+      );
+      await using screen = await render(
+        <RegistryContext.Provider value={appAtomRegistry}>{content}</RegistryContext.Provider>,
+        { locale: "cs" },
+      );
+      await screen.getByRole("button", { name: signIn }).click();
+      await expect.element(screen.getByRole("alert")).toHaveTextContent(translated);
+    }
+  });
 
   it("sends the wizard's missing locked program to its administrator", async () => {
     resetSetup();
