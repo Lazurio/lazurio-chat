@@ -8,7 +8,7 @@ import { runPromise, test, WEB } from "./t3.ts";
 test(
   "Copy ignored files finds a matching file beyond a large ignored inventory",
   WEB,
-  async ({ t3, app, browser, screen }) => {
+  async ({ t3, app, screen }) => {
     const deepFolder = Array.from(
       { length: 4 },
       (_, index) => `cache-${index}-${"x".repeat(120)}`,
@@ -45,8 +45,6 @@ test(
       await screen.getByRole("dialog", "Backend added").waitFor();
 
       await app.open("/");
-      await browser.locator("[data-draft-project-trigger]").tap();
-      await screen.getByRole("option", "demo", { exact: true }).tap();
       await screen.getByRole("combobox", "Run on", { exact: true }).tap();
       await screen.getByRole("option", "Add to another machine", { exact: true }).tap();
 

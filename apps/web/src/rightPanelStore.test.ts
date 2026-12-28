@@ -519,6 +519,73 @@ describe("rightPanelStore", () => {
     expect(activePanel()).toBeNull();
   });
 
+  it("keeps thread details closed until the person opens them, then open in every thread left alone", async () => {
+    const store = useRightPanelStore.getState();
+    const detailsOpen = (ref: typeof refA) =>
+      selectThreadPanelOpen(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        ref,
+        "inline",
+      );
+    // A popover on a narrow window is a look, not a choice.
+    store.toggleThreadPanel(refB, "popover");
+    store.toggleThreadPanel(refB, "popover");
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([false, false]);
+
+    store.toggleThreadPanel(refA, "inline");
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, true]);
+    await reloadRightPanelStore();
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, true]);
+
+    store.toggleThreadPanel(refB, "inline");
+    await reloadRightPanelStore();
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, false]);
+  });
+
+  it("keeps a thread's own choice through a look at its popover", async () => {
+    const store = useRightPanelStore.getState();
+    const detailsOpen = (ref: typeof refA) =>
+      selectThreadPanelOpen(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        ref,
+        "inline",
+      );
+    // Opened by choice, looked at on a narrow window, then closed in another thread.
+    store.toggleThreadPanel(refA, "inline");
+    store.toggleThreadPanel(refA, "popover");
+    store.toggleThreadPanel(refA, "popover");
+    store.toggleThreadPanel(refB, "inline");
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, false]);
+
+    // Closed by choice, saved while its popover is open, then opened in another thread.
+    store.toggleThreadPanel(refA, "inline");
+    store.toggleThreadPanel(refA, "popover");
+    store.toggleThreadPanel(refB, "inline");
+    await reloadRightPanelStore();
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([false, true]);
+  });
+
+  it("keeps details that turn inline with more room to their own thread", () => {
+    const store = useRightPanelStore.getState();
+    store.setThreadPanelOpen(refB, "popover", true);
+    store.setThreadPanelOpen(refB, "popover", false);
+    store.setThreadPanelOpen(refB, "inline", true);
+    const { threadPanelVisibilityByThreadKey: visibility } = useRightPanelStore.getState();
+    expect(selectThreadPanelOpen(visibility, refB, "inline")).toBe(true);
+    expect(selectThreadPanelOpen(visibility, refA, "inline")).toBe(false);
+  });
+
+  it("keeps a card closed that was closed back when cards opened on their own", () => {
+    const { threadPanelVisibilityByThreadKey: saved } = migratePersistedRightPanelState({
+      byThreadKey: {},
+      threadPanelVisibilityByThreadKey: { "env-1:thread-A": { inlineOpen: false } },
+    });
+    useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: saved });
+    useRightPanelStore.getState().toggleThreadPanel(refB, "inline");
+    const { threadPanelVisibilityByThreadKey } = useRightPanelStore.getState();
+    expect(selectThreadPanelOpen(threadPanelVisibilityByThreadKey, refA, "inline")).toBe(false);
+  });
+
   it("closes an open thread details popover when opening a thread tab while the panel is open", () => {
     const store = useRightPanelStore.getState();
     const popoverOpen = () =>
