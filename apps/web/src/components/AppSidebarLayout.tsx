@@ -490,7 +490,7 @@ export function AppSidebarLayout({
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className="h-dvh! min-h-0! max-md:data-shell-navigation:[--shell-navigation-height:calc(3.5rem+env(safe-area-inset-bottom))] max-md:data-shell-navigation:[&>[data-slot=sidebar-inset]]:h-[calc(100dvh-var(--shell-navigation-height))] max-md:data-shell-more:[&>[data-slot=sidebar-inset]]:invisible"
+        className="h-dvh! min-h-0! phone:data-shell-navigation:[--shell-navigation-height:calc(3.5rem+env(safe-area-inset-bottom))] phone:data-shell-navigation:[&>[data-slot=sidebar-inset]]:h-[calc(100dvh-var(--shell-navigation-height))] phone:data-shell-more:[&>[data-slot=sidebar-inset]]:invisible"
         {...(showSidebar ? shellPhoneLayout : {})}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         data-window-fullscreen={isWindowFullscreen ? "" : undefined}
