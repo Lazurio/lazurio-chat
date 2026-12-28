@@ -230,6 +230,7 @@ import { useThreadChatGitStatus, useWorkspaceVisit } from "../hooks/useWorkspace
 import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useTheme } from "../hooks/useTheme";
+import { FigureRoom } from "../lazurio/Buddy";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
 import { copyActiveReference } from "../lib/copyThreadReference";
@@ -4833,6 +4834,7 @@ export default function ChatView(props: ChatViewProps) {
 
             {embedded ? null : (
               <>
+                <FigureRoom />
                 <BranchRestoreConfirmHost
                   threadKey={activeThreadKey}
                   threadBranch={localCheckoutBranchMismatch?.threadBranch ?? ""}
