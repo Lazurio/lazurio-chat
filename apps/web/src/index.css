@@ -34,6 +34,13 @@
   initial-value: 0px;
 }
 
+/* Mirrors PHONE_MEDIA_QUERY. Group the alternatives so not-phone negates both. */
+@custom-variant phone {
+  @media ((width < 768px) or ((pointer: coarse) and (width < 1024px) and (height <= 500px))) {
+    @slot;
+  }
+}
+
 @custom-variant dark (&:is(.dark, .dark *));
 @custom-variant light (&:not(.dark, .dark *));
 /* Window Controls Overlay: active when Electron exposes native titlebar control geometry. */
@@ -153,7 +160,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --glass-opacity: 80%;
   --glass-saturation: 1.14;
   --desktop-window-right-resize-inset: 0px;
-  --workspace-topbar-height: 52px;
+  --workspace-topbar-height: 53px;
   --workspace-controls-top: 0px;
   --workspace-titlebar-control-size: 2rem;
   --workspace-titlebar-control-gap: 0.75rem;
@@ -165,7 +172,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
   --workspace-native-controls-inset: 0px;
   --workspace-titlebar-scroll-fade-height: 1.5rem;
-  --chat-content-max-width: 46rem;
+  --chat-content-max-width: 45.125rem;
   --html-preview-max-width: var(--chat-content-max-width);
   --thread-details-panel-width: 17.5rem;
   /* The prompt on phones: iOS zooms into any input under 16px on focus. */
@@ -212,6 +219,22 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
   --font-mono:
     ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Lazurio's own steps between Tailwind's: the conversation's small print, the composer's controls,
+   and the greeting of a new Chat. The font sizes are registered in lib/utils.ts too. */
+@theme inline {
+  --text-note: 0.8125rem;
+  --text-control: 0.78125rem;
+  --text-greeting: 1.3125rem;
+  --font-weight-name: 560;
+  --font-weight-greeting: 550;
+  --font-weight-greeting-phone: 480;
+  --tracking-greeting: -0.04em;
+  --tracking-greeting-phone: -0.015em;
+  --radius-composer: var(--composer-radius);
+  --radius-bubble: 1.125rem;
+  --radius-bubble-tail: 0.3125rem;
 }
 
 @theme inline {
@@ -1142,7 +1165,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     margin-inline: auto;
     width: 100%;
     min-width: 0;
-    max-width: var(--chat-content-max-width);
+    /* Rows inset their text by 0.25rem a side, which lines it up with the composer. */
+    max-width: calc(var(--chat-content-max-width) + 0.5rem);
   }
 
   /* ChatCanvas sets these only while HTML previews run wider than the chat column. */
@@ -2946,10 +2970,10 @@ code {
 @layer components {
   .chat-composer-lane {
     padding-inline-start: calc(
-      env(safe-area-inset-left) + 0.75rem + var(--chat-lane-inset-start, 0px)
+      env(safe-area-inset-left) + 1.0625rem + var(--chat-lane-inset-start, 0px)
     );
     padding-inline-end: calc(
-      env(safe-area-inset-right) + 0.75rem + var(--chat-lane-inset-end, 0px)
+      env(safe-area-inset-right) + 1.0625rem + var(--chat-lane-inset-end, 0px)
     );
   }
   [data-chat-canvas] .messages-timeline-scroll {
