@@ -20,6 +20,7 @@ vi.mock(import("../state/server"), async (original) => {
 vi.mock(import("./Sidebar"), () => ({ default: (() => null) as never }));
 
 import { useRightPanelSheetLayout } from "../hooks/useRightPanelSheetLayout";
+import { HiddenThreadContext } from "./chat/backgroundThread";
 import { RightPanelSheet } from "./RightPanelSheet";
 import { AppSidebarLayout } from "./AppSidebarLayout";
 
@@ -142,11 +143,14 @@ it("keeps the sidebar reachable beside a workspace sheet until the phone drawer 
 
   await page.viewport(1024, 800);
   localStorage.removeItem("chat_thread_sidebar_open");
-  await using screen = await render(
+  const layout = (hidden: boolean) => (
     <AppSidebarLayout>
-      <Panel />
-    </AppSidebarLayout>,
+      <HiddenThreadContext value={hidden}>
+        <Panel />
+      </HiddenThreadContext>
+    </AppSidebarLayout>
   );
+  await using screen = await render(layout(false));
   const sheet = page.getByRole("dialog", { name: "Workspace panel" });
   const sidebar = () => screen.container.querySelector("[data-app-sidebar]");
   expect(sidebar()).toBeVisible();
@@ -167,8 +171,13 @@ it("keeps the sidebar reachable beside a workspace sheet until the phone drawer 
   await userEvent.click(toggle);
   expect(close).not.toHaveBeenCalled();
 
+  // Settings keeps its thread mounted. Its panel must not trap focus over the modal.
+  await screen.rerender(layout(true));
   await page.viewport(767, 800);
   await vi.waitFor(() => expect(sidebar()).toBeNull());
+  await vi.waitFor(() => expect(sheet.query()).toBeNull());
+  expect(close).not.toHaveBeenCalled();
+  await screen.rerender(layout(false));
   await expect.element(page.getByRole("button", { name: "Panel action" })).toBeVisible();
   expect(sheet.element().getBoundingClientRect().width).toBe(767);
   await userEvent.keyboard("{Escape}");

@@ -1,7 +1,8 @@
 import { T } from "gt-react";
-import { type ReactNode } from "react";
+import { use, type ReactNode } from "react";
 
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
+import { HiddenThreadContext } from "./chat/backgroundThread";
 import { Sheet, SheetHeader, SheetPopup, SheetTitle } from "./ui/sheet";
 
 export function RightPanelSheet(props: {
@@ -11,9 +12,11 @@ export function RightPanelSheet(props: {
   onClose: () => void;
 }) {
   const phone = useMediaQuery(PHONE_MEDIA_QUERY);
+  // The portal sits outside the inert thread. Let Settings or Usage own focus during a resize.
+  const hiddenThread = use(HiddenThreadContext);
   return (
     <Sheet
-      open={props.open}
+      open={props.open && !hiddenThread}
       modal={phone}
       disablePointerDismissal={!phone}
       onOpenChange={(open, eventDetails) => {
