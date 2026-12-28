@@ -33,7 +33,7 @@ export function ApprovalsRow() {
     <Link
       to="/approvals"
       aria-label={label}
-      className="flex min-h-9 items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent aria-[current=page]:bg-accent aria-[current=page]:font-semibold pointer-coarse:min-h-11 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground aria-[current=page]:[&>svg]:text-inherit"
+      className="flex min-h-[2.0625rem] items-center gap-2.5 rounded-md px-2.5 py-1.5 text-row font-brand text-foreground outline-none hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-accent aria-[current=page]:bg-accent pointer-coarse:min-h-11 [&>svg]:size-[1.0625rem] [&>svg]:shrink-0 [&>svg]:text-muted-foreground aria-[current=page]:[&>svg]:text-inherit"
     >
       <CircleDotIcon />
       <span className="min-w-0 flex-1 truncate">{name}</span>

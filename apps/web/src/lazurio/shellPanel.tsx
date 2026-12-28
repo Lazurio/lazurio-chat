@@ -186,7 +186,7 @@ export function ShellNavigation() {
   if (use(ShellPanel) === null) return null;
   if (isMobile) return <DrawerDestinations />;
   return (
-    <div className="mb-3 flex flex-col gap-0.5">
+    <div className="mb-3 flex flex-col">
       <ShellTools layout="rows" />
       <ApprovalsRow />
     </div>
