@@ -42,7 +42,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages, part, plural } from "gt-react";
 
 import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { PHONE_MEDIA_QUERY, useMediaQuery } from "../../hooks/useMediaQuery";
 import {
   LAZURIO_SETTINGS_ICONS,
   LAZURIO_SETTINGS_PARENTS,
@@ -159,9 +159,9 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const compactSearchButtonRef = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
-  // Below md the nav is an icon rail; searching expands it over the page.
+  // On phones the nav is an icon rail; searching expands it over the page.
   const [compactSearchOpen, setCompactSearchOpen] = useState(false);
-  const isNarrow = useMediaQuery("(width < 48rem)");
+  const isNarrow = useMediaQuery(PHONE_MEDIA_QUERY);
   const [activeResultIndex, setActiveResultIndex] = useState(0);
   const [scrollActiveResult, setScrollActiveResult] = useState(true);
   const mcpIssues = useAtomValue(mcpFailuresByEnvironmentAtom);
@@ -301,7 +301,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
       searchInputRef.current?.focus();
       return;
     }
-    if (!compactSearchOpen || isSearching || !window.matchMedia("(width < 48rem)").matches) return;
+    if (!compactSearchOpen || isSearching || !isNarrow) return;
     event.preventDefault();
     event.stopPropagation();
     flushSync(() => setCompactSearchOpen(false));
@@ -333,9 +333,8 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
         }
       }}
       className={cn(
-        "flex w-60 shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground max-md:w-14",
-        compactSearchOpen &&
-          "max-md:absolute max-md:inset-y-0 max-md:start-0 max-md:z-10 max-md:w-full",
+        "flex w-60 shrink-0 flex-col border-e bg-sidebar text-sidebar-foreground phone:w-14",
+        compactSearchOpen && "phone:absolute phone:inset-y-0 phone:start-0 phone:z-10 phone:w-full",
       )}
     >
       <SidebarContent className="overflow-x-hidden">
@@ -344,7 +343,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
             <div
               className={cn(
                 "flex h-8 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground",
-                !compactSearchOpen && "max-md:hidden",
+                !compactSearchOpen && "phone:hidden",
               )}
             >
               <SearchIcon className="size-4 shrink-0 text-sidebar-muted-foreground/80" />
@@ -451,7 +450,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
             ) : (
               <div className="flex flex-col gap-4">
                 {compactSearchOpen ? null : (
-                  <SidebarMenu className="md:hidden">
+                  <SidebarMenu className="not-phone:hidden">
                     <SidebarMenuItem>
                       <SidebarMenuButton
                         ref={compactSearchButtonRef}
@@ -498,7 +497,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                             <span
                               className={cn(
                                 "min-w-0 text-xs",
-                                !compactSearchOpen && "max-md:sr-only",
+                                !compactSearchOpen && "phone:sr-only",
                               )}
                             >
                               <span className="block whitespace-normal leading-tight">
@@ -518,13 +517,13 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                   {navGroups.map((group, index) => (
                     <div
                       key={group.heading}
-                      className="flex flex-col gap-1 max-md:border-t max-md:border-sidebar-border max-md:pt-4 max-md:first:border-t-0 max-md:first:pt-0"
+                      className="flex flex-col gap-1 phone:border-t phone:border-sidebar-border phone:pt-4 phone:first:border-t-0 phone:first:pt-0"
                     >
                       <h3
                         id={`settings-nav-group-${index}`}
                         className={cn(
                           "px-2 text-xs font-medium text-sidebar-muted-foreground/80",
-                          group.headingHidden ? "sr-only" : !compactSearchOpen && "max-md:sr-only",
+                          group.headingHidden ? "sr-only" : !compactSearchOpen && "phone:sr-only",
                         )}
                       >
                         {m(group.heading)}
@@ -549,7 +548,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                                   <span
                                     className={cn(
                                       "truncate",
-                                      !compactSearchOpen && "max-md:sr-only",
+                                      !compactSearchOpen && "phone:sr-only",
                                     )}
                                   >
                                     {m(SETTINGS_NAV_LABELS[to])}
@@ -568,7 +567,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
           </div>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="max-md:hidden">
+      <SidebarFooter className="phone:hidden">
         <Suspense fallback={null}>
           <T3ConnectSidebarSignIn />
         </Suspense>

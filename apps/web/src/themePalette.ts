@@ -43,11 +43,6 @@ import {
 } from "@t3tools/shared/themeFile";
 import {
   BUILT_IN_THEMES,
-  EMBER_THEME,
-  GROVE_THEME,
-  IRIS_THEME,
-  OCEAN_THEME,
-  T3_CHAT_THEME,
   RESERVED_THEME_IDS,
   APP_THEME_VARIABLES,
   THEME_COLOR_ROLES,
@@ -69,12 +64,23 @@ import {
   translatableError,
   type MarkedText,
 } from "@t3tools/client-runtime/errors";
+import { markNeutralTheme, neutralTheme, publishedTheme } from "./lazurio/palette";
 import { appAtomRegistry, subscribeAtomChanges } from "./rpc/atomRegistry";
 import { applyThemeBackground } from "./themeBackground";
 import { applyThemeCss } from "./themeCss";
 import { themeServerEnvironmentThemesAtom } from "./state/server";
 
-export { EMBER_THEME, GROVE_THEME, IRIS_THEME, OCEAN_THEME, T3_CHAT_THEME, THEME_COLOR_ROLES };
+const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> =
+  BUILT_IN_THEMES.map(neutralTheme);
+export const [T3_CHAT_THEME, GROVE_THEME, OCEAN_THEME, EMBER_THEME, IRIS_THEME] =
+  BUILT_IN_THEME_DEFINITIONS as [
+    ThemeDefinition,
+    ThemeDefinition,
+    ThemeDefinition,
+    ThemeDefinition,
+    ThemeDefinition,
+  ];
+export { THEME_COLOR_ROLES };
 export type { ThemeAppearance, ThemeColorRole, ThemeColors, ThemeDefinition, ThemeVariants };
 export {
   createVividThemeColors,
@@ -356,7 +362,8 @@ export function publishedThemeDefinitions(
           colors !== undefined && Object.keys(lenientThemeColorOverrides(colors)).length > 0,
       );
     })
-    .map(environmentThemeDefinition);
+    .map(environmentThemeDefinition)
+    .map(publishedTheme);
 }
 
 // Every reconnect snapshot delivers a fresh but usually identical array; keeping the
@@ -372,7 +379,7 @@ function readStoredEnvironmentThemes(): ReadonlyArray<ThemeDefinition> {
     const parsed: unknown = JSON.parse(
       window.localStorage.getItem(ENVIRONMENT_THEMES_STORAGE_KEY) ?? "null",
     );
-    return Array.isArray(parsed) ? parseStoredThemes(parsed) : [];
+    return Array.isArray(parsed) ? parseStoredThemes(parsed).map(publishedTheme) : [];
   } catch {
     return [];
   }
@@ -542,8 +549,6 @@ function applyContextChipVariables(root: HTMLElement, colors: ThemeColors): void
     root.style.setProperty(variable, value);
   }
 }
-
-const BUILT_IN_THEME_DEFINITIONS: ReadonlyArray<ThemeDefinition> = BUILT_IN_THEMES;
 
 export function getThemeDefinition(theme: ThemePreference): ThemeDefinition | null {
   const themeId = themeIdFromPreference(theme);
@@ -832,6 +837,7 @@ export function applyThemeColorPreview(
   if (!root?.style) return;
 
   root.dataset.themeId = THEME_PREVIEW_ID;
+  markNeutralTheme(root, null);
   root.classList.toggle("dark", appearance === "dark");
   for (const [role, value] of Object.entries(colors) as Array<[ThemeColorRole, string]>) {
     if (isThemeColor(value)) root.style.setProperty(APP_THEME_VARIABLES[role], value);
@@ -855,6 +861,7 @@ export function applyThemePalette(theme: ThemePreference, appearance?: ThemeAppe
   setAppliedThemeSyntax(palette?.syntax);
   applyThemeCss(palette?.css);
   applyThemeBackground(palette?.id);
+  markNeutralTheme(root, palette);
 
   if (palette) {
     root.dataset.themeId = palette.id;

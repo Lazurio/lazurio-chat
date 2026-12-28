@@ -15,16 +15,14 @@ import { T, useGT, Var } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import {
-  ApprovalNote,
-  PullRequestActorAvatar,
-} from "~/components/pullRequest/pullRequestPresentation";
+import { ApprovalNote } from "~/components/pullRequest/pullRequestPresentation";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useDebouncedValue } from "~/state/queries";
 import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
+import { ApprovalAvatar } from "./ApprovalAvatar";
 import {
   personName,
   type ApprovalDraft,
@@ -154,7 +152,7 @@ function PeoplePicker({
               className="h-auto min-h-10 w-full shrink-0 justify-start pointer-coarse:min-h-11"
               onClick={() => onChange({ login, name, avatarUrl })}
             >
-              <PullRequestActorAvatar actor={person} className="size-6" />
+              <ApprovalAvatar actor={person} small />
               <span className="min-w-0 flex-1 truncate text-left">
                 {personName(person)}
                 {personName(person) === login ? null : (
@@ -246,7 +244,7 @@ export function ApprovalForm({
     <form
       ref={form}
       aria-labelledby={headingId}
-      className="flex flex-col gap-3 border-t border-border py-4"
+      className="flex flex-col gap-3 py-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (ready && !sending) onSubmit();
@@ -257,7 +255,7 @@ export function ApprovalForm({
         tabIndex={-1}
         // Where the focus waits while the buttons are off for sending.
         data-workspace-focus-default
-        className="text-base font-semibold outline-none"
+        className="text-base font-semibold focus-visible:outline-2 focus-visible:outline-ring"
       >
         {say.title}
       </h3>
@@ -321,9 +319,9 @@ export function ApprovalForm({
           {gt`${{ name: personName(to) }} will take it over.`}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button
-          size="lg"
+          size="touch"
           variant="outline"
           className="flex-1"
           disabled={sending}
@@ -332,7 +330,7 @@ export function ApprovalForm({
           {gt({ context: "close a form without sending it" })`Cancel`}
         </Button>
         <Button
-          size="lg"
+          size="touch"
           type="submit"
           className="flex-1"
           aria-describedby={kind === "hand" && to !== null ? recipientId : undefined}
