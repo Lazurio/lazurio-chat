@@ -221,6 +221,15 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* Lazurio's steps between Tailwind's: rows of 13px and their weight, and the cards of a phone. The
+   font size and weight are registered in lib/utils.ts too. */
+@theme inline {
+  --text-row: 0.8125rem;
+  --text-row--line-height: calc(1.25 / 0.8125);
+  --font-weight-brand: 450;
+  --radius-tile: 1.4375rem;
+}
+
 @theme inline {
   /* Two steps below Tailwind's text-xs (12px) for dense UI: metadata rows,
      badges, counters, keyboard hints and diagnostics tables. 2xs is 11px,
