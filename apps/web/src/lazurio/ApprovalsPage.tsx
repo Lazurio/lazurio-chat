@@ -37,11 +37,9 @@ import {
   approvalRows,
   EMPTY_DRAFT,
   inFilter,
-  isWaiting,
   matchesApproval,
   ownKey,
   personName,
-  unsentText,
   type ApprovalFilter,
   type ApprovalOutcome,
   type ApprovalRow,
@@ -58,12 +56,6 @@ import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecision
 
 function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
   const gt = useGT();
-  if (unsentText(outcome) !== null)
-    return (
-      <Badge variant="warning" size="sm">
-        <T>Message not added</T>
-      </Badge>
-    );
   const label = (() => {
     switch (outcome.kind) {
       case "approved":
@@ -72,11 +64,8 @@ function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
         return gt`Sent back for changes`;
       case "passed":
         return gt`${{ name: personName(outcome.to) }} has it now`;
-      case "taken-back":
-        return null;
     }
   })();
-  if (label === null) return null;
   return (
     <Badge variant="secondary" size="sm">
       <CheckIcon aria-hidden />
@@ -125,9 +114,7 @@ function Row({
             {time(item.createdAt)}
           </span>
         }
-        metaStatus={
-          outcome === null || isWaiting(outcome) ? null : <OutcomeTag outcome={outcome} />
-        }
+        metaStatus={outcome === null ? null : <OutcomeTag outcome={outcome} />}
         layout="page"
       />
     </Link>
@@ -305,6 +292,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
     listed !== undefined &&
     (listed.item !== remembered?.item ||
       listed.outcome !== remembered.outcome ||
+      listed.decidedAt !== remembered.decidedAt ||
       accountId !== remembered.account)
   )
     setRemembered({ ...listed, account: accountId });

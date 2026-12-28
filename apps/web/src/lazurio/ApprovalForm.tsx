@@ -10,6 +10,7 @@ import type {
   PullRequestReviewerCandidate,
   PullRequestReviewerCandidateList,
 } from "@t3tools/contracts/pullRequest";
+import { sameLogin } from "@t3tools/shared/lazurioApprovals";
 import { T, useGT, Var } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -26,7 +27,6 @@ import { useDebouncedValue } from "~/state/queries";
 import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
 import {
   personName,
-  sameLogin,
   type ApprovalDraft,
   type ApprovalEffect,
   type ApprovalFormKind,
@@ -327,7 +327,7 @@ export function ApprovalForm({
           variant="outline"
           className="flex-1"
           disabled={sending}
-          onClick={() => onDraft({ form: null, problem: null })}
+          onClick={() => onDraft({ form: null, sent: null, problem: null })}
         >
           {gt({ context: "close a form without sending it" })`Cancel`}
         </Button>

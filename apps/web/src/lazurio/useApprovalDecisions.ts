@@ -14,11 +14,13 @@ import type {
   PullRequestDetail,
   PullRequestRef,
 } from "@t3tools/contracts/pullRequest";
+import { isSaid, missingOf, sameLogin, sentBody } from "@t3tools/shared/lazurioApprovals";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 
 import { readableFailure } from "~/components/pullRequest/pullRequestDetail.logic";
 import { useClientSettings } from "~/hooks/useSettings";
+import { randomUUID } from "~/lib/utils";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatShortTimestamp } from "~/timestampFormat";
@@ -26,14 +28,20 @@ import {
   approvalEffect,
   EMPTY_DRAFT,
   includesLogin,
-  sameLogin,
-  workChange,
+  isReady,
+  isSameWork,
+  personName,
   type ApprovalDraft,
-  type ApprovalMove,
   type ApprovalOutcome,
   type ApprovalRow,
+  type ApprovalSending,
 } from "./approvals.logic";
-import { readApprovalWork, reassignApproval, recordApproval } from "./approvalsState";
+import {
+  readApprovalComments,
+  readApprovalWork,
+  reassignApproval,
+  recordApproval,
+} from "./approvalsState";
 
 export const isApprovalsError = Schema.is(ApprovalsError);
 
@@ -56,7 +64,7 @@ export function useApprovalsFailureText() {
       case "account-changed":
         return gt`This environment is now signed in to GitHub with another account. Refresh the list and decide again.`;
       case "moved":
-        return gt`This request may have changed on GitHub meanwhile. Nothing was written. Check it and decide again.`;
+        return gt`This request may have changed on GitHub meanwhile. Check it and decide again.`;
       case "unassignable":
         return gt`GitHub did not change who has the request. Your account may not have the right to do it here, or this person cannot take requests.`;
       case "not-found":
@@ -76,29 +84,35 @@ export function useApprovalsFailureText() {
 const GITHUB_SAID = "GitHub returned an error: ";
 
 type Failed = Extract<AtomCommandResult<unknown, unknown>, { readonly _tag: "Failure" }>;
+/** What an attempt changes in the draft. GitHub has confirmed all of it once nothing is left. */
+type Attempt = Promise<Partial<ApprovalDraft>>;
 
-type Moved =
-  | { readonly move: ApprovalMove; readonly problem: null }
-  /** `over` when the item is no longer where the move left it, so repeating it leads nowhere. */
-  | { readonly move: null; readonly problem: string; readonly over?: boolean };
+const logins = (people: ReadonlyArray<PullRequestActor>) => people.map(({ login }) => login);
 
 /**
- * Everything the page writes. Each call resolves to what changes in the draft of the item, which is
- * empty once GitHub has all of it.
+ * Everything the page writes. The answer to a write can get lost, so only GitHub knows what it
+ * has. Every attempt reads that first and writes only what is missing, and the person starts it.
  */
 export function useApprovalDecisions({
+  row,
+  draft,
   environmentId,
   account,
   reference,
   work,
+  holders,
 }: {
+  row: ApprovalRow;
+  draft: ApprovalDraft;
   environmentId: EnvironmentId;
   /** The account the list was read with, which every write has to be made with too. */
   account: ApprovalAccount;
-  /** Null for a request, or without a project to reach GitHub through. */
+  /** Null for a request. */
   reference: PullRequestRef | null;
   /** Finished work as the person sees it, which is what they decide about. Null for a request. */
   work: PullRequestDetail | null;
+  /** Who has the item on the person's screen. */
+  holders: ReadonlyArray<PullRequestActor>;
 }) {
   const gt = useGT();
   const failureText = useApprovalsFailureText();
@@ -106,11 +120,17 @@ export function useApprovalDecisions({
   const reassign = useAtomCommand(reassignApproval, quiet);
   const invalidate = useAtomCommand(pullRequestEnvironment.invalidate, quiet);
   const readWork = useAtomCommand(readApprovalWork, quiet);
+  const readComments = useAtomCommand(readApprovalComments, quiet);
   const submitReview = useAtomCommand(pullRequestEnvironment.submitReview, quiet);
   const requestReviewers = useAtomCommand(pullRequestEnvironment.requestReviewers, quiet);
   const comment = useAtomCommand(pullRequestEnvironment.comment, quiet);
+  const me = account.login;
+  const { item, kind } = row;
+
   const unexpected = gt`GitHub did not answer as expected. Try again.`;
+  const workChanged = gt`This work has changed on GitHub meanwhile. Check it and decide again.`;
   const problemOf = (result: Failed) => {
+    if (isAtomCommandOutcomeUnknown(result)) return unexpected;
     const failure = squashAtomCommandFailure(result);
     if (isApprovalsError(failure)) return failureText(failure);
     const text = readableFailure(failure, unexpected);
@@ -118,249 +138,212 @@ export function useApprovalDecisions({
     const said = text.startsWith(GITHUB_SAID) ? text.slice(GITHUB_SAID.length) : null;
     return said === null ? text : gt`GitHub refused it: ${{ detail: said }}`;
   };
-  /** For what would be on GitHub twice if it were sent again after only its answer got lost. */
-  const problemOfText = (result: Failed) =>
+  const problemOfWrite = (result: Failed, describe = (reason: string) => reason) =>
     isAtomCommandOutcomeUnknown(result)
-      ? gt`The answer did not come, so it may already be on GitHub. Check it there before you try again.`
-      : problemOf(result);
-
-  /** The work as GitHub has it right now, or why the decision must not be written. */
-  const readNow = async (
-    reviewed: PullRequestRef,
-    changeOf: (now: PullRequestDetail) => ReturnType<typeof workChange>,
-  ) => {
-    // The server otherwise answers from what it read up to a minute ago.
-    const forgotten = await invalidate({ environmentId, input: { reference: reviewed } });
-    const result =
-      forgotten._tag === "Failure"
-        ? forgotten
-        : await readWork({ environmentId, input: { ...reviewed, allowStale: false } });
-    if (result._tag === "Failure") return { now: null, problem: problemOf(result) };
-    switch (changeOf(result.value)) {
-      case null:
-        return { now: result.value, problem: null };
-      case "not-asked":
-        return {
-          now: null,
-          problem: gt`This check is no longer asked of you. Nothing was written.`,
-        };
-      case "changed":
-        return {
-          now: null,
-          problem: gt`This work has changed on GitHub meanwhile. Nothing was written. Check it and decide again.`,
-        };
-    }
+      ? gt`The answer did not come, so it is not known what was written. Trying again is safe.`
+      : describe(problemOf(result));
+  /** What GitHub did not confirm once the first step was done, and why. */
+  const withoutText = (to: PullRequestActor) => (reason: string) => {
+    const text = gt`${{ name: personName(to) }} already has it, but GitHub did not confirm the text.`;
+    return draft.form === "hand"
+      ? `${text} ${reason} ${gt`You can delete the text and hand it over without it.`}`
+      : `${text} ${reason}`;
   };
+  const stillYours = (to: PullRequestActor) => (reason: string) =>
+    `${gt`${{ name: personName(to) }} already has it, but GitHub did not confirm that it was taken off you.`} ${reason}`;
+  const stillTheirs = (from: PullRequestActor) => (reason: string) =>
+    `${gt`You have it again, but GitHub did not confirm that ${{ name: personName(from) }} no longer has it.`} ${reason}`;
 
-  const moveRequest = async (
-    row: ApprovalRow,
-    move: ApprovalMove & { readonly assign: string },
-  ): Promise<Moved> => {
-    const { repository, number } = row.item;
-    const { assign, failed, seen } = move;
+  /** The work as GitHub has it right now. The server otherwise answers from its last read. */
+  const readNow = async (reviewed: PullRequestRef) => {
+    const forgotten = await invalidate({ environmentId, input: { reference: reviewed } });
+    return forgotten._tag === "Failure"
+      ? forgotten
+      : readWork({ environmentId, input: { ...reviewed, allowStale: false } });
+  };
+  const ask = (reviewed: PullRequestRef, login: string, requested: boolean) =>
+    requestReviewers({
+      environmentId,
+      input: { ...reviewed, reviewers: [{ id: login, kind: "user" }], requested },
+    });
+
+  const sending = (named: boolean): ApprovalSending =>
+    draft.sent ?? { id: randomUUID(), named, gaveTo: null };
+  const settle = (outcome: ApprovalOutcome | null) => {
+    recordApproval({ account: account.id, kind, item, outcome });
+    return EMPTY_DRAFT;
+  };
+  const passed = (
+    to: PullRequestActor,
+    message: string | null,
+    { gaveTo, named }: ApprovalSending,
+    teamAsked: boolean,
+  ) =>
+    settle({
+      kind: "passed",
+      to,
+      message,
+      added: gaveTo !== null && sameLogin(gaveTo, to.login),
+      named,
+      teamAsked,
+    });
+
+  const passRequest = async (to: PullRequestActor, message: string | null): Attempt => {
+    const sent = sending(true);
     const result = await reassign({
       environmentId,
       input: {
-        repository,
-        number,
-        account: account.login,
-        assign,
-        // Once only the message is missing, whoever has the request now keeps it.
-        ...(move.unassign === null || failed?.step === "message"
-          ? {}
-          : { unassign: move.unassign }),
-        ...(move.keep ? { keep: true } : {}),
-        ...(move.message === null ? {} : { message: move.message }),
-        ...(failed !== null ? { resume: true } : seen === undefined ? {} : { seen }),
+        repository: item.repository,
+        number: item.number,
+        account: me,
+        assign: to.login,
+        unassign: me,
+        seen: [me, ...logins(holders)],
+        ...(message === null ? {} : { message: sentBody(message, sent.id) }),
       },
     });
-    if (result._tag === "Success") {
-      const { value } = result;
-      return {
-        problem: null,
-        move: {
-          ...move,
-          added: move.added || value.added,
-          failed: value.failed && { step: value.failed.step, text: failureText(value.failed) },
-        },
-      };
-    }
-    if (failed === null && seen !== undefined && isAtomCommandOutcomeUnknown(result)) {
-      // The server may have done any part of it. Repeating it as unfinished does only the rest.
-      const text = gt`The answer did not come, so it is not known what was written. Trying again adds only what is missing.`;
-      const added = !seen.some((login) => sameLogin(login, assign));
-      return { problem: null, move: { ...move, added, failed: { step: "answer", text } } };
-    }
-    const failure = squashAtomCommandFailure(result);
-    const over = isApprovalsError(failure) && failure.reason === "moved";
-    return { move: null, problem: problemOf(result), over };
+    if (result._tag === "Failure") return { problem: problemOfWrite(result), sent };
+    const { added, failed } = result.value;
+    const now = added ? { ...sent, gaveTo: to.login } : sent;
+    if (failed === null) return passed(to, message, now, false);
+    const describe = failed.step === "message" ? withoutText(to) : stillYours(to);
+    return { problem: describe(failureText(failed)), sent: now };
   };
 
-  /** The same order as the server keeps for a request: add, then remove, then write the message. */
-  const moveReview = async (reviewed: PullRequestRef, move: ApprovalMove): Promise<Moved> => {
-    const ask = (login: string, requested: boolean) =>
-      requestReviewers({
-        environmentId,
-        input: { ...reviewed, reviewers: [{ id: login, kind: "user" }], requested },
-      });
-    if (move.failed === null && move.assign !== null) {
-      const result = await ask(move.assign, true);
-      if (result._tag === "Failure") return { move: null, problem: problemOf(result) };
-    }
-    if (move.unassign !== null && !move.keep && move.failed?.step !== "message") {
-      const result = await ask(move.unassign, false);
-      if (result._tag === "Failure") {
-        // With nobody added first, nothing has changed yet.
-        if (move.assign === null) return { move: null, problem: problemOf(result) };
-        const failed = { step: "unassign", text: problemOf(result) } as const;
-        return { problem: null, move: { ...move, failed } };
-      }
-    }
-    if (move.message !== null) {
-      const result = await comment({ environmentId, input: { ...reviewed, body: move.message } });
-      if (result._tag === "Failure") {
-        const failed = { step: "message", text: problemOfText(result) } as const;
-        return { problem: null, move: { ...move, failed } };
-      }
-    }
-    return { problem: null, move: { ...move, failed: null } };
-  };
-
-  const carryOut = (row: ApprovalRow, move: ApprovalMove): Promise<Moved> => {
-    if (row.kind === "review" && reference !== null) return moveReview(reference, move);
-    if (row.kind === "request" && move.assign !== null)
-      return moveRequest(row, { ...move, assign: move.assign });
-    return Promise.resolve({ move: null, problem: unexpected });
-  };
-
-  const record = ({ kind, item }: ApprovalRow, outcome: ApprovalOutcome | null) =>
-    recordApproval({ account: account.id, kind, item, outcome });
-
-  const settle = async (
-    row: ApprovalRow,
-    move: ApprovalMove,
-    outcomeOf: (move: ApprovalMove) => ApprovalOutcome | null,
-  ): Promise<Partial<ApprovalDraft>> => {
-    const done = await carryOut(row, move);
-    if (done.move === null) {
-      const { outcome } = row;
-      const unfinished = outcome !== null && "move" in outcome && outcome.move.failed !== null;
-      if (done.over && unfinished) record(row, null);
-      return { problem: done.problem };
-    }
-    const outcome = outcomeOf(done.move);
-    record(row, outcome);
-    // Until the colleague has all of it, the draft is where the person finds what they wrote.
-    return outcome?.kind === "passed" && done.move.failed === null ? EMPTY_DRAFT : {};
-  };
-
-  const review = async (
-    row: ApprovalRow,
-    form: "approve" | "changes",
-    body: string,
-    outcomeOf: (headSha: string) => ApprovalOutcome,
-  ): Promise<Partial<ApprovalDraft>> => {
-    if (reference === null || work?.headSha === undefined) return { problem: unexpected };
-    const { headSha } = work;
-    const { problem } = await readNow(reference, (now) =>
-      workChange(form, account.login, work, now),
+  /** In the order the server keeps for a request: add, then write the message, then remove. */
+  const passReview = async (
+    reviewed: PullRequestRef,
+    to: PullRequestActor,
+    message: string | null,
+  ): Attempt => {
+    const read = await readNow(reviewed);
+    if (read._tag === "Failure") return { problem: problemOf(read) };
+    const { reviewers } = read.value;
+    let sent = sending(includesLogin([...holders, ...reviewers], me));
+    const missing = missingOf(
+      // Asked only through a team, the person has nothing of their own to give up.
+      { assign: to.login, unassign: sent.named ? me : null, seen: [me, ...logins(holders)] },
+      logins(reviewers),
     );
-    if (problem !== null) return { problem };
-    const verdict = form === "approve" ? "approve" : "request-changes";
-    const result = await submitReview({
-      environmentId,
-      input: { ...reference, verdict, body, expectedHeadSha: headSha, comments: [] },
-    });
-    if (result._tag === "Failure") return { problem: problemOfText(result) };
-    record(row, outcomeOf(headSha));
-    return EMPTY_DRAFT;
+    if (missing === null || !isReady(read.value)) {
+      const isTheirs = includesLogin(reviewers, me) || includesLogin(reviewers, to.login);
+      // Once neither of them has it, the person decides anew about what they see now.
+      return { problem: workChanged, ...(isTheirs ? {} : { sent: null }) };
+    }
+    if (missing.add) {
+      const result = await ask(reviewed, to.login, true);
+      if (result._tag === "Failure") return { problem: problemOfWrite(result), sent };
+      sent = { ...sent, gaveTo: to.login };
+    }
+    if (message !== null) {
+      const body = sentBody(message, sent.id);
+      // Whoever has just got it has not been told about it, whatever was written before.
+      const earlier =
+        draft.sent === null || missing.add
+          ? null
+          : await readComments({ environmentId, input: reviewed });
+      if (earlier?._tag === "Failure") return { problem: problemOf(earlier), sent };
+      if (earlier === null || !isSaid(earlier.value.comments, me, body)) {
+        const result = await comment({ environmentId, input: { ...reviewed, body } });
+        if (result._tag === "Failure")
+          return { problem: problemOfWrite(result, withoutText(to)), sent };
+      }
+    }
+    if (missing.remove) {
+      const result = await ask(reviewed, me, false);
+      if (result._tag === "Failure")
+        return { problem: problemOfWrite(result, stillYours(to)), sent };
+    }
+    // A team stands among them as `owner/team`.
+    const teamAsked = reviewers.some(({ login }) => login.includes("/"));
+    return passed(to, message, sent, teamAsked);
   };
 
   return {
-    approve: (row: ApprovalRow) =>
-      review(row, "approve", "", (headSha) => ({
-        kind: "approved",
-        headSha,
-        effect: work === null ? "merge" : approvalEffect(work),
-      })),
-
-    requestChanges: (row: ApprovalRow, note: string) =>
-      review(row, "changes", note, (headSha) => ({ kind: "returned", headSha, note })),
-
-    passOn: async (
-      row: ApprovalRow,
-      to: PullRequestActor,
-      message: string | null,
-      /** Who has the item on the person's screen. */
-      holders: ReadonlyArray<PullRequestActor>,
-    ) => {
-      const start = { assign: to.login, keep: false, message, failed: null };
-      if (row.kind === "request") {
-        const seen = holders.map(({ login }) => login);
-        return settle(row, { ...start, unassign: account.login, seen, added: false }, (move) => ({
-          kind: "passed",
-          to,
-          teamAsked: false,
-          move,
-        }));
+    /** A verdict about the version on screen. Only one with a text can be found again. */
+    decide: async (form: "approve" | "changes", note: string): Attempt => {
+      if (reference === null || work?.headSha === undefined) return { problem: unexpected };
+      const { headSha } = work;
+      const read = await readNow(reference);
+      if (read._tag === "Failure") return { problem: problemOf(read) };
+      const isAsked = ({ reviewers }: PullRequestDetail) => includesLogin(reviewers, me);
+      const sent = sending(isAsked(work));
+      const body = form === "approve" ? "" : sentBody(note, sent.id);
+      const outcome: ApprovalOutcome =
+        form === "approve"
+          ? { kind: "approved", headSha, effect: approvalEffect(work) }
+          : { kind: "returned", headSha, note };
+      if (draft.sent !== null && form === "changes") {
+        const earlier = await readComments({ environmentId, input: reference });
+        if (earlier._tag === "Failure") return { problem: problemOf(earlier) };
+        if (isSaid(earlier.value.comments, me, body)) return settle(outcome);
       }
-      if (reference === null || work === null) return { problem: unexpected };
-      const { now, problem } = await readNow(reference, (read) =>
-        workChange("hand", account.login, work, read),
-      );
-      if (now === null) return { problem };
-      const asked = (login: string) => includesLogin(now.reviewers, login);
-      // A team stands among them as `owner/team`.
-      const teamAsked = now.reviewers.some(({ login }) => login.includes("/"));
-      return settle(
-        row,
-        {
-          ...start,
-          // Asked only through a team, the person has nothing of their own to give up.
-          unassign: asked(account.login) ? account.login : null,
-          added: !asked(to.login),
+      // After an attempt it may be the verdict itself that ended the request.
+      if (draft.sent === null && isAsked(work) && !isAsked(read.value))
+        return {
+          problem: gt`GitHub no longer asks you for this check. If you still want to decide, send it again.`,
+        };
+      if (!isSameWork(form, work, read.value)) return { problem: workChanged };
+      const result = await submitReview({
+        environmentId,
+        input: {
+          ...reference,
+          verdict: form === "approve" ? "approve" : "request-changes",
+          body,
+          expectedHeadSha: headSha,
+          comments: [],
         },
-        (move) => ({ kind: "passed", to, teamAsked, move }),
-      );
+      });
+      return result._tag === "Failure"
+        ? { problem: problemOfWrite(result), sent }
+        : settle(outcome);
     },
 
-    /** Repeats the step that failed and those after it. */
-    finish: (row: ApprovalRow, outcome: ApprovalOutcome & { readonly move: ApprovalMove }) =>
-      settle(row, outcome.move, (move) =>
-        outcome.kind === "taken-back" && move.failed === null ? null : { ...outcome, move },
-      ),
-
-    /** Whoever has the item keeps it. Only the text that did not get through is given up. */
-    discardMessage: (row: ApprovalRow, outcome: ApprovalOutcome & { readonly kind: "passed" }) => {
-      record(row, { ...outcome, move: { ...outcome.move, message: null, failed: null } });
-      return EMPTY_DRAFT;
+    passOn: async (to: PullRequestActor, message: string | null): Attempt => {
+      if (kind === "request") return passRequest(to, message);
+      return reference === null ? { problem: unexpected } : passReview(reference, to, message);
     },
 
-    takeBack: async (
-      row: ApprovalRow,
-      outcome: ApprovalOutcome & { readonly kind: "passed" },
-    ): Promise<Partial<ApprovalDraft>> => {
-      const { move, to } = outcome;
-      if (reference !== null) {
-        // The server makes sure of the same for a request.
-        const { problem } = await readNow(reference, ({ reviewers, state }) =>
-          state === "open" && includesLogin(reviewers, to.login) ? null : "changed",
-        );
-        if (problem !== null) return { problem };
+    /** The person has it as before. The colleague loses it only if this hand-over gave it to them. */
+    takeBack: async ({
+      to,
+      added,
+      named,
+    }: ApprovalOutcome & { readonly kind: "passed" }): Attempt => {
+      if (kind === "request") {
+        const result = await reassign({
+          environmentId,
+          input: {
+            repository: item.repository,
+            number: item.number,
+            account: me,
+            assign: me,
+            unassign: to.login,
+            ...(added ? {} : { keep: true }),
+          },
+        });
+        if (result._tag === "Failure") return { problem: problemOfWrite(result) };
+        const { failed } = result.value;
+        return failed === null ? settle(null) : { problem: stillTheirs(to)(failureText(failed)) };
       }
-      const reviewLeftToTeam = row.kind === "review" && move.unassign === null;
-      return settle(
-        row,
-        {
-          assign: reviewLeftToTeam ? null : account.login,
-          unassign: to.login,
-          keep: !move.added,
-          message: null,
-          added: false,
-          failed: null,
-        },
-        (back) => (back.failed === null ? null : { kind: "taken-back", from: to, move: back }),
+      if (reference === null) return { problem: unexpected };
+      const read = await readNow(reference);
+      if (read._tag === "Failure") return { problem: problemOf(read) };
+      const missing = missingOf(
+        { assign: named ? me : null, unassign: to.login, keep: !added },
+        logins(read.value.reviewers),
       );
+      if (missing === null || read.value.state !== "open") return { problem: workChanged };
+      if (missing.add) {
+        const result = await ask(reference, me, true);
+        if (result._tag === "Failure") return { problem: problemOfWrite(result) };
+      }
+      if (missing.remove) {
+        const result = await ask(reference, to.login, false);
+        if (result._tag === "Failure")
+          return { problem: problemOfWrite(result, named ? stillTheirs(to) : undefined) };
+      }
+      return settle(null);
     },
   };
 }

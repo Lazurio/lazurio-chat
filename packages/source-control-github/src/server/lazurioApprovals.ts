@@ -9,6 +9,7 @@ import {
   type ApprovalRequestRef,
   type ApprovalsResult,
 } from "@t3tools/contracts/lazurioApprovals";
+import { isSaid, missingOf, sameLogin } from "@t3tools/shared/lazurioApprovals";
 import type { SourceControlApprovals } from "@t3tools/source-control-core/server/driver";
 import type { IssueTrackerError } from "@t3tools/source-control-core/server/IssueTracker";
 import * as Effect from "effect/Effect";
@@ -130,8 +131,6 @@ const decodeAssignees = Schema.decodeUnknownEffect(
     Schema.Struct({ assignees: Schema.Array(Schema.Struct({ login: Schema.String })) }),
   ),
 );
-
-const sameLogin = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
 /** What waits for the server's own GitHub account, in every repository that account can see. */
 export const makeApprovals = Effect.gen(function* () {
@@ -294,76 +293,58 @@ export const makeApprovals = Effect.gen(function* () {
   });
 
   /**
-   * Adds, then removes, then writes the message, so the issue never belongs to nobody. A new move
-   * is always from or to the account itself. A resumed one adds nobody.
+   * Adds, then writes the message, then removes. The issue stays with whom it is taken from until
+   * GitHub has the rest, so nothing gets lost when a step fails and the move is sent again.
    */
   const reassign = Effect.fn("GitHubDriver.approvals.reassign")(function* (
     input: ApprovalReassignInput,
   ) {
-    const { assign, unassign, message, seen } = input;
-    const resume = input.resume === true;
-    const isAccount = (login: string) => sameLogin(login, input.account);
-    if (
-      unassign === undefined
-        ? !resume
-        : sameLogin(assign, unassign) || !(isAccount(assign) || isAccount(unassign))
-    ) {
+    const { account, assign, unassign, message } = input;
+    const isAccount = (login: string) => sameLogin(login, account);
+    if (sameLogin(assign, unassign) || !(isAccount(assign) || isAccount(unassign))) {
       return yield* new ApprovalsError({ reason: "failed" });
     }
     const issue = yield* tracker.getIssue(target(input));
     if (issue.viewer === null || !isAccount(issue.viewer)) {
       return yield* new ApprovalsError({ reason: "account-changed" });
     }
-    const holds = (login: string) =>
-      issue.assignees.some((assignee) => sameLogin(assignee.login, login));
-    const given = holds(assign);
-    const taken = unassign === undefined || !holds(unassign);
-    // Another window may have given the issue to somebody else and not finished it.
-    const unseen =
-      seen !== undefined &&
-      issue.assignees.some(({ login }) => !seen.some((known) => sameLogin(known, login)));
-    // An unfinished move is recognised by its first step; a new one by whom it takes the issue from.
-    if (issue.state.category !== "open" || (resume ? !given : taken || unseen)) {
+    const missing = missingOf(
+      input,
+      issue.assignees.map(({ login }) => login),
+    );
+    if (issue.state.category !== "open" || missing === null) {
       return yield* new ApprovalsError({ reason: "moved" });
     }
-    const added = !given;
-    const removes = !taken && input.keep !== true;
-    if ((added || removes) && !issue.viewerPermissions.assignees) {
+    const { add, remove } = missing;
+    if ((add || remove) && !issue.viewerPermissions.assignees) {
       return yield* new ApprovalsError({ reason: "forbidden" });
     }
-    if (added) yield* setAssigned(input, assign, true);
+    if (add) yield* setAssigned(input, assign, true);
 
-    const step = (name: "unassign" | "message", write: Effect.Effect<void, ApprovalsError>) =>
+    const step = (name: "message" | "unassign", write: Effect.Effect<void, ApprovalsError>) =>
       write.pipe(
         Effect.as(null),
         Effect.catch(({ reason, detail }) =>
           Effect.succeed({ step: name, reason, ...(detail === undefined ? {} : { detail }) }),
         ),
       );
-    // GitHub may have taken the message although its answer never came.
-    const said =
-      message === undefined ||
-      (resume &&
-        issue.comments.some(
-          ({ author, body }) =>
-            author !== null && isAccount(author.login) && body.trim() === message,
-        ));
+    // Whoever has just got the issue has not been told about it, whatever was written before.
+    const said = message === undefined || (!add && isSaid(issue.comments, account, message));
     const failed =
-      (removes ? yield* step("unassign", setAssigned(input, unassign, false)) : null) ??
       (said
         ? null
         : yield* step(
             "message",
             tracker.comment({ ...target(input), body: message }).pipe(Effect.mapError(issueError)),
-          ));
-    return { added, failed } satisfies ApprovalReassignResult;
+          )) ?? (remove ? yield* step("unassign", setAssigned(input, unassign, false)) : null);
+    return { added: add, failed } satisfies ApprovalReassignResult;
   }, asPerson);
 
   return {
     list,
     request,
     colleagues,
-    // One at a time. Two open windows cannot give the issue to two people or write a message twice.
+    // One at a time, so two open windows cannot give the issue to two people.
     reassign: (input) => moving.withPermit(reassign(input)),
   } satisfies SourceControlApprovals;
 });

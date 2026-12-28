@@ -5,13 +5,10 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   approvalRows,
   approvalsSearch,
-  isWaiting,
+  isSameWork,
   matchesApproval,
   ownKey,
   SEARCH_LAG_MS,
-  unsentText,
-  workChange,
-  type ApprovalFormKind,
   type ApprovalOutcome,
   type ApprovalRecord,
 } from "./approvals.logic";
@@ -34,22 +31,14 @@ const result = (issues: ReadonlyArray<ApprovalItem>, reviews: ReadonlyArray<Appr
   }) satisfies ApprovalsResult;
 
 const approved: ApprovalOutcome = { kind: "approved", headSha: "sha-1", effect: "merge" };
-const passed = (
-  step: "unassign" | "message" | "answer" | null,
-  { teamAsked = false, message = null as string | null } = {},
-): ApprovalOutcome & { kind: "passed" } => ({
+const passed: ApprovalOutcome = {
   kind: "passed",
   to: { login: "jan", name: "Jan", avatarUrl: null },
-  teamAsked,
-  move: {
-    assign: "jan",
-    unassign: "me",
-    keep: false,
-    message,
-    added: true,
-    failed: step === null ? null : { step, text: "Refused" },
-  },
-});
+  message: null,
+  added: true,
+  named: true,
+  teamAsked: false,
+};
 const KEY = "review/acme/web/2";
 const records = (...changes: ReadonlyArray<Partial<ApprovalRecord>>) =>
   new Map(
@@ -79,89 +68,61 @@ describe("approvalsSearch", () => {
 });
 
 describe("approvalRows", () => {
+  const SOON = 2_000;
+  const LATE = 1_000 + SEARCH_LAG_MS;
+  const outcomesOf = (reviews: ReadonlyArray<ApprovalItem>, readAt: number, all = records()) =>
+    approvalRows(result([], reviews), readAt, all).map(({ outcome }) => outcome);
+
   it("puts requests and reviews in one list, newest first", () => {
     const rows = approvalRows(result([older], [newer]), 0, new Map());
-    expect(rows.map(({ key }) => key)).toEqual([KEY, "request/acme/web/1"]);
+    expect(rows).toEqual([
+      { key: KEY, kind: "review", item: newer, outcome: null, decidedAt: null },
+      { key: "request/acme/web/1", kind: "request", item: older, outcome: null, decidedAt: null },
+    ]);
   });
 
   it("keeps a decided row, listed or not, until the person leaves", () => {
     for (const reviews of [[newer], []]) {
-      const [row] = approvalRows(result([], reviews), 2_000, records());
-      expect(row).toMatchObject({ key: KEY, outcome: approved });
-      expect(approvalRows(result([], reviews), 2_000, records({ left: true }))).toEqual([]);
+      const [row] = approvalRows(result([], reviews), SOON, records());
+      expect(row).toMatchObject({ key: KEY, outcome: approved, decidedAt: 1_000 });
+      expect(outcomesOf(reviews, SOON, records({ left: true }))).toEqual([]);
     }
+    // Later it is still there for the person who still looks at it.
+    expect(outcomesOf([], LATE)).toEqual([approved]);
+    expect(outcomesOf([], LATE, records({ left: true }))).toEqual([]);
   });
 
   it("believes GitHub again once its search had time to catch up", () => {
-    const late = 1_000 + SEARCH_LAG_MS;
-    // Asked again after it was approved: it waits like any other.
-    for (const left of [true, false]) {
-      const [row] = approvalRows(result([], [newer]), late, records({ left }));
-      expect(row).toMatchObject({ key: KEY, outcome: null });
-    }
-    // No longer listed, it stays for the person who still looks at it.
-    expect(approvalRows(result([], []), late, records())).toHaveLength(1);
-    // The team's request is why this one is still listed.
-    const team = passed(null, { teamAsked: true });
-    const [row] = approvalRows(result([], [newer]), late, records({ outcome: team }));
-    expect(row?.outcome).toBe(team);
-  });
-
-  it("keeps in the list what could not be taken off the person", () => {
-    const unfinished = records({ outcome: passed("unassign"), left: true });
-    for (const reviews of [[newer], []]) {
-      const [row] = approvalRows(result([], reviews), 2_000, unfinished);
-      expect(row).toMatchObject({ key: KEY, outcome: { kind: "passed" } });
-    }
-    const late = 1_000 + SEARCH_LAG_MS;
-    const here = records({ outcome: passed("unassign") });
-    expect(approvalRows(result([], [newer]), late, here)[0]?.outcome).not.toBeNull();
-    expect(approvalRows(result([], []), late, here)).toEqual([]);
-  });
-
-  it.each(["unassign", "message", "answer"] as const)(
-    "keeps text that was not sent after the list drops its item: %s",
-    (step) => {
-      const outcome = passed(step, { message: "Yours." });
-      const late = 1_000 + SEARCH_LAG_MS;
-      const [row] = approvalRows(result([], []), late, records({ outcome }));
-      // Somebody took the item off the person, so only the message is left to add.
-      expect(row?.outcome).toMatchObject({ kind: "passed", move: { failed: { step: "message" } } });
-      expect(isWaiting(row?.outcome ?? null)).toBe(false);
-      // When the item is back, the person decides again. The form still has the text.
-      const [back] = approvalRows(result([], [newer]), late, records({ outcome }));
-      expect(isWaiting(back?.outcome ?? null)).toBe(true);
-    },
-  );
-
-  it("keeps apart what two accounts decided about the same item", () => {
-    const both = records({}, { account: "2", outcome: passed("message", { message: "Mine." }) });
-    const [mine] = approvalRows(result([], [newer]), 2_000, both);
-    expect(mine).toMatchObject({ key: KEY, outcome: approved });
-    const theirs = { ...result([], [newer]), account: { id: "2", login: "me-too" } };
-    expect(unsentText(approvalRows(theirs, 2_000, both)[0]?.outcome ?? null)).toBe("Mine.");
-    const third = { ...result([], [newer]), account: { id: "3", login: "nobody" } };
-    expect(approvalRows(third, 2_000, both)).toMatchObject([{ key: KEY, outcome: null }]);
-    expect(approvalRows({ ...third, pullRequests: result([], []).issues }, 2_000, both)).toEqual(
-      [],
-    );
+    // Asked again after it was decided: it waits like any other.
+    for (const outcome of [approved, passed])
+      for (const left of [true, false])
+        expect(outcomesOf([newer], LATE, records({ outcome, left }))).toEqual([null]);
+    // The team's request is why this one is still listed. The person has been told.
+    const outcome = { ...passed, teamAsked: true };
+    expect(outcomesOf([newer], LATE, records({ outcome }))).toEqual([outcome]);
+    expect(outcomesOf([newer], LATE, records({ outcome, left: true }))).toEqual([null]);
   });
 
   it("shows what was taken back before the search finds it again", () => {
-    const back = records({ outcome: null, left: true });
-    expect(approvalRows(result([], []), 2_000, back)).toHaveLength(1);
-    expect(approvalRows(result([], []), 1_000 + SEARCH_LAG_MS, back)).toEqual([]);
+    for (const left of [true, false]) {
+      const back = records({ outcome: null, left });
+      expect(outcomesOf([], SOON, back)).toEqual([null]);
+      expect(outcomesOf([newer], LATE, back)).toEqual([null]);
+      expect(outcomesOf([], LATE, back)).toEqual([]);
+    }
   });
-});
 
-it("counts what is still with the person as waiting", () => {
-  const { move, to } = passed("unassign");
-  expect(isWaiting(null)).toBe(true);
-  expect(isWaiting({ kind: "taken-back", from: to, move })).toBe(true);
-  expect(isWaiting(passed("unassign"))).toBe(true);
-  expect(isWaiting(passed("answer"))).toBe(true);
-  expect(isWaiting(passed("message"))).toBe(false);
-  expect(isWaiting(approved)).toBe(false);
+  it("keeps apart what two accounts decided about the same item", () => {
+    const both = records({}, { account: "2", outcome: passed });
+    const seenBy = (id: string, reviews: ReadonlyArray<ApprovalItem>) =>
+      approvalRows({ ...result([], reviews), account: { id, login: id } }, SOON, both).map(
+        ({ outcome }) => outcome,
+      );
+    expect(seenBy("1", [newer])).toEqual([approved]);
+    expect(seenBy("2", [newer])).toEqual([passed]);
+    expect(seenBy("3", [newer])).toEqual([null]);
+    expect(seenBy("3", [])).toEqual([]);
+  });
 });
 
 it.each([
@@ -171,55 +132,31 @@ it.each([
   ["#2", true],
   ["zofie api", false],
 ])("searches for %s", (query, found) => {
-  const row = { key: KEY, kind: "review", item: newer, outcome: null } as const;
+  const row = { key: KEY, kind: "review", item: newer, outcome: null, decidedAt: null } as const;
   expect(matchesApproval(row, query)).toBe(found);
 });
 
-const asked = (...logins: ReadonlyArray<string>) =>
-  logins.map((login) => ({ login, name: null, avatarUrl: null }));
-const seen = {
-  state: "open",
-  isDraft: false,
-  headSha: "sha-1",
-  autoMergeEnabled: false,
-  reviewers: asked("me", "eva"),
-} as unknown as PullRequestDetail;
-
-it.each<[string, Partial<PullRequestDetail>, Partial<Record<ApprovalFormKind, string>>]>([
-  ["nothing changed", {}, {}],
-  ["somebody else answered", { reviewers: asked("Me") }, {}],
-  [
-    "another version came",
-    { headSha: "sha-2" },
-    // Whoever takes the check over looks at the newest version anyway.
-    { approve: "changed", changes: "changed" },
-  ],
-  ["auto-merge was turned on", { autoMergeEnabled: true }, { approve: "changed" }],
-  ["a colleague was asked", { reviewers: asked("me", "eva", "jan") }, { hand: "changed" }],
-  [
-    "the person is no longer asked",
-    { reviewers: asked("jan") },
-    { approve: "not-asked", changes: "not-asked", hand: "not-asked" },
-  ],
-  [
-    "the author took it back",
-    { isDraft: true },
-    { approve: "changed", changes: "changed", hand: "changed" },
-  ],
-  [
-    "it was merged",
-    { state: "merged" },
-    { approve: "changed", changes: "changed", hand: "changed" },
-  ],
+it.each<[string, Partial<PullRequestDetail>, { approve: boolean; changes: boolean }]>([
+  ["nothing changed", {}, { approve: true, changes: true }],
+  // Whether GitHub still asks the person is another matter.
+  ["nobody is asked", { reviewers: [] }, { approve: true, changes: true }],
+  ["another version came", { headSha: "sha-2" }, { approve: false, changes: false }],
+  // An approval would lead to something else than the person was told.
+  ["it merges by itself now", { autoMergeEnabled: true }, { approve: false, changes: true }],
+  ["the author took it back", { isDraft: true }, { approve: false, changes: false }],
+  ["it was merged", { state: "merged" }, { approve: false, changes: false }],
+  ["it was closed", { state: "closed" }, { approve: false, changes: false }],
 ])("compares finished work with what was on screen: %s", (_what, change, expected) => {
-  for (const form of ["approve", "changes", "hand"] as const)
-    expect([form, workChange(form, "me", seen, { ...seen, ...change })]).toEqual([
-      form,
-      expected[form] ?? null,
-    ]);
-});
-
-it("does not refuse a person asked only through a team, who is not named", () => {
-  const team = { ...seen, reviewers: asked("acme/checks") };
-  expect(workChange("approve", "me", team, { ...team, reviewers: [] })).toBeNull();
+  const seen = {
+    state: "open",
+    isDraft: false,
+    headSha: "sha-1",
+    autoMergeEnabled: false,
+    reviewers: [{ login: "me", name: null, avatarUrl: null }],
+  } as unknown as PullRequestDetail;
+  const now = { ...seen, ...change };
+  expect({
+    approve: isSameWork("approve", seen, now),
+    changes: isSameWork("changes", seen, now),
+  }).toEqual(expected);
 });

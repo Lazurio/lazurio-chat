@@ -1,5 +1,6 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection, sign-in and the Platform script are fake, as in the other tests of the whole app.
 import { ApprovalsError } from "@t3tools/contracts/lazurioApprovals";
+import { sentBody } from "@t3tools/shared/lazurioApprovals";
 import type * as Context from "effect/Context";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -9,7 +10,7 @@ import "~/index.css";
 import * as primaryAuth from "~/environments/primary/auth";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { fakeApprovals, JAN } from "../../test/fakeApprovals";
+import { EVA, fakeApprovals, JAN, PETRA } from "../../test/fakeApprovals";
 import type { FakeDriver } from "../../test/fakeEnvironment";
 import * as fakeShell from "../../test/fakeShell";
 import { openApp } from "../../test/openApp";
@@ -50,18 +51,15 @@ const wait = (ms: number) => {
   later += ms;
   vi.spyOn(Date, "now").mockImplementation(() => now() + later);
 };
-/** Longer than GitHub's search needs to notice a write. */
-const SEARCH_CAUGHT_UP = 3 * 60_000;
 
 const ME = { login: "me", name: "Me", avatarUrl: null };
 const REQUEST = "/approvals?item=request/acme/web/38";
 const REVIEW = "/approvals?item=review/acme/web/42";
-const WORK_CHANGED =
-  "This work has changed on GitHub meanwhile. Nothing was written. Check it and decide again.";
-const MAYBE_WRITTEN =
-  "The answer did not come, so it may already be on GitHub. Check it there before you try again.";
+const WORK_CHANGED = "This work has changed on GitHub meanwhile. Check it and decide again.";
 const REQUEST_CHANGED =
-  "This request may have changed on GitHub meanwhile. Nothing was written. Check it and decide again.";
+  "This request may have changed on GitHub meanwhile. Check it and decide again.";
+const NO_ANSWER =
+  "The answer did not come, so it is not known what was written. Trying again is safe.";
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
 // Loading the whole app takes most of a test's time on a busy computer, so no test pays for it.
@@ -213,14 +211,14 @@ describe("the list", () => {
     await expect.element(row(/Počítat pouze.*Approved/)).toBeVisible();
   });
 
-  it("keeps a message one account could not send while another decides about the same", async () => {
+  it("keeps a hand-over one account could not finish while another decides about the same", async () => {
     await using _github = await start();
     await using _screen = await openApp(REQUEST);
     github.refuse = { write: "message", says: "Comments are locked" };
     await click("Return to author");
     await type("Reason", "Chybí číslo zakázky.");
     await click("Return to author");
-    await see("Petra Malá already has it, but the message could not be added.");
+    await refused(/Petra Malá already has it, but GitHub did not confirm the text\./);
     const { account } = github.list;
     github.list = { ...github.list, account: { id: "2", login: "me-too" } };
     github.request = { ...github.request, assignees: [{ ...ME, login: "me-too" }] };
@@ -230,9 +228,12 @@ describe("the list", () => {
     await click("Hand over");
     await says("Jan Horák has it now");
     github.list = { ...github.list, account };
+    github.request = { ...github.request, assignees: [ME, PETRA] };
     await click("Refresh approvals");
-    await expect.element(row(/Doprava v nabídce.*Message not added/)).toBeVisible();
-    await says("Chybí číslo zakázky.");
+    await expect
+      .element(page.getByRole("textbox", { name: "Reason" }))
+      .toHaveValue("Chybí číslo zakázky.");
+    expect(page.getByText("Jan Horák has it now").query()).toBeNull();
   });
 
   it("says when GitHub has more, and does not call a cut-short list empty", async () => {
@@ -420,20 +421,6 @@ describe("finished work", () => {
     expect(github.writes).toEqual([]);
   });
 
-  it("asks to look at GitHub before a note is sent again when its answer got lost", async () => {
-    await using _github = await start();
-    await using _screen = await openApp(REVIEW);
-    await click("Send back for changes");
-    await type("Note", "Opravte součet.");
-    github.lose = { write: "request-changes", when: "after" };
-    await click("Send back for changes");
-    await refused(MAYBE_WRITTEN);
-    await expect
-      .element(page.getByRole("textbox", { name: "Note" }))
-      .toHaveValue("Opravte součet.");
-    expect(github.writes).toEqual(["request-changes: sha-1 Opravte součet."]);
-  });
-
   it("is sent once although the person leaves the page and returns meanwhile", async () => {
     await using _github = await start();
     await using screen = await openApp(REVIEW);
@@ -478,7 +465,7 @@ describe("finished work", () => {
       "Everyone who can see acme/web will see the text. It cannot be taken back from here.",
     );
     await type("Note", "Opravte součet.");
-    github.refuse = { write: "request-changes", says: "GitHub returned an error: Not accessible" };
+    github.refuse = { write: "request-changes", says: "Not accessible" };
     await click("Send back for changes");
     await refused("GitHub refused it: Not accessible");
     await userEvent.click(row(/Doprava v nabídce/));
@@ -596,6 +583,23 @@ describe("finished work", () => {
     );
   });
 
+  it("is decided by whoever GitHub no longer asks only after they were told", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REVIEW);
+    await click("Approve");
+    await see("Approve this version?");
+    github.asked = ["jan"];
+    await click("Approve");
+    await refused(
+      "GitHub no longer asks you for this check. If you still want to decide, send it again.",
+    );
+    expect(github.writes).toEqual([]);
+    await see("Also with jan");
+    await click("Approve");
+    await says("It is waiting to be merged.");
+    expect(github.writes).toEqual(["approve: sha-1"]);
+  });
+
   it("is handed over by asking the colleague first, and can be taken back", async () => {
     await using _github = await start();
     await using screen = await openApp(REVIEW);
@@ -610,7 +614,8 @@ describe("finished work", () => {
     await type("Message (optional)", "Mrkneš na to?");
     await click("Hand over");
     await says("Jan Horák has it now");
-    expect(github.writes).toEqual(["ask: jan", "unask: me", "message: Mrkneš na to?"]);
+    expect(github.writes).toEqual(["ask: jan", "message: Mrkneš na to?", "unask: me"]);
+    expect(page.getByText(/keeps it too/).query()).toBeNull();
     await click("Take back");
     await expect.element(button("Approve")).toBeVisible();
     expect(github.writes.slice(3)).toEqual(["ask: me", "unask: jan"]);
@@ -619,14 +624,9 @@ describe("finished work", () => {
   });
 
   it.each([
-    [
-      "it went to a colleague",
-      ["jan"],
-      "This check is no longer asked of you. Nothing was written.",
-      ["ask: eva"],
-    ],
-    ["a colleague got it too", ["me", "jan"], WORK_CHANGED, ["ask: eva", "unask: me"]],
-  ])("is not handed over from an old window when %s", async (_when, asked, text, writes) => {
+    ["it went to a colleague", ["jan"], []],
+    ["a colleague got it too", ["me", "jan"], ["unask: me"]],
+  ])("is not handed over from an old window when %s", async (_when, asked, last) => {
     await using _github = await start();
     await using _screen = await openApp(REVIEW);
     await click("Hand over");
@@ -634,28 +634,13 @@ describe("finished work", () => {
     await type("Message (optional)", "Mrkneš na to?");
     github.asked = asked;
     await click("Hand over");
-    await refused(text);
+    await refused(WORK_CHANGED);
     await see("Also with jan");
     expect(github.writes).toEqual([]);
     // Now they know, so it is theirs to decide. The form is as they left it.
     await click("Hand over");
     await says("Eva Tichá has it now");
-    expect(github.writes).toEqual([...writes, "message: Mrkneš na to?"]);
-  });
-
-  it("asks to look at GitHub before a message is sent again when its answer got lost", async () => {
-    await using _github = await start();
-    await using _screen = await openApp(REVIEW);
-    await click("Hand over");
-    await click("Jan Horák jan");
-    await type("Message (optional)", "Mrkneš na to?");
-    github.lose = { write: "message", when: "after" };
-    await click("Hand over");
-    await says("Jan Horák has it now");
-    await says(MAYBE_WRITTEN);
-    await says("Mrkneš na to?");
-    await click("Discard the message");
-    expect(github.writes).toEqual(["ask: jan", "unask: me", "message: Mrkneš na to?"]);
+    expect(github.writes).toEqual(["ask: eva", "message: Mrkneš na to?", ...last]);
   });
 
   it("is not taken back from a colleague who no longer has it", async () => {
@@ -668,6 +653,7 @@ describe("finished work", () => {
     github.asked = ["eva"];
     await click("Take back");
     await refused(WORK_CHANGED);
+    await says("Jan Horák has it now");
     expect(github.writes).toEqual(["ask: jan", "unask: me"]);
   });
 
@@ -681,6 +667,23 @@ describe("finished work", () => {
     await click("Hand over");
     await see("The request for a team stays, so it may stay in your list.");
     expect(github.writes).toEqual(["ask: jan"]);
+    await click("Take back");
+    await expect.element(button("Approve")).toBeVisible();
+    expect(github.writes).toEqual(["ask: jan", "unask: jan"]);
+  });
+
+  it("offers nothing to take back when the team and the colleague had it before", async () => {
+    await using _github = await start();
+    github.asked = ["jan"];
+    github.teamAsked = true;
+    await using _screen = await openApp(REVIEW);
+    await click("Hand over");
+    await click("Jan Horák jan");
+    await type("Message (optional)", "Mrkneš na to?");
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(button("Take back").query()).toBeNull();
+    expect(github.writes).toEqual(["message: Mrkneš na to?"]);
   });
 
   it("offers only what the account may do", async () => {
@@ -734,9 +737,14 @@ describe("a request", () => {
     await says("Petra Malá has it now");
     expect(github.writes).toEqual([
       "assign: petra",
-      "unassign: me",
       "message: Chybí číslo zakázky.",
+      "unassign: me",
     ]);
+    // GitHub keeps a line with the text that nobody needs to see.
+    await click("Comments · 2");
+    const comment = page.getByRole("article").filter({ hasText: "Chybí číslo zakázky." });
+    await expect.element(comment).toBeVisible();
+    expect(document.body.textContent).not.toContain("lazurio:sent");
     await click("Take back");
     await expect.element(button("Return to author")).toBeVisible();
     expect(github.writes.slice(3)).toEqual(["assign: me", "unassign: petra"]);
@@ -744,55 +752,33 @@ describe("a request", () => {
 
   it("leaves it with a colleague who had it too when it is taken back", async () => {
     await using _github = await start();
-    const jan = { login: "jan", name: "Jan Horák", avatarUrl: null };
-    github.request = { ...github.request, assignees: [...github.request.assignees, jan] };
+    github.request = { ...github.request, assignees: [ME, JAN] };
     await using _screen = await openApp(REQUEST);
     await click("Hand over");
     await click("Jan Horák jan");
     await click("Hand over");
     await says("Jan Horák has it now");
+    await see("If you take it back, Jan Horák keeps it too.");
     await click("Take back");
+    await see("Also with Jan Horák");
     await expect.element(button("Hand over")).toBeVisible();
     expect(github.writes).toEqual(["unassign: me", "assign: me"]);
   });
 
-  it("still counts as waiting when it could not be taken off the person", async () => {
-    await using _github = await start();
-    await using screen = await openApp(REQUEST);
-    github.refuse = { write: "unassign", says: "Server error" };
-    await click("Hand over");
-    await click("Jan Horák jan");
-    await click("Hand over");
-    await see("Jan Horák already has it, but it could not be taken off you.");
-    await screen.router.navigate({ to: "/" });
-    await click("Approvals, 4 waiting");
-    await userEvent.click(row(/Doprava v nabídce/));
-    await click("Try the rest again");
-    await vi.waitFor(() => expect(github.writes).toEqual(["assign: jan", "unassign: me"]));
-    await screen.router.navigate({ to: "/" });
-    await entry("Approvals, 3 waiting");
-  });
-
-  it("offers the decision again when a move cannot be finished any more", async () => {
+  it("is the person's again the moment they take it back", async () => {
     await using _github = await start();
     await using _screen = await openApp(REQUEST);
-    github.refuse = { write: "unassign", says: "Server error" };
     await click("Hand over");
     await click("Jan Horák jan");
     await click("Hand over");
-    await see("Jan Horák already has it, but it could not be taken off you.");
-    // The colleague gives it up meanwhile.
-    const me = { login: "me", name: "Me", avatarUrl: null };
-    github.request = { ...github.request, assignees: [me] };
-    await click("Try the rest again");
-    await refused(REQUEST_CHANGED);
-    expect(button("Try the rest again").query()).toBeNull();
-    expect(github.writes).toEqual(["assign: jan"]);
-    // The form is as it was before the first attempt.
-    await see("Jan Horák will take it over.");
-    await click("Hand over");
     await says("Jan Horák has it now");
-    expect(github.writes).toEqual(["assign: jan", "assign: jan", "unassign: me"]);
+    // What was read before says that it is with Jan, and the next read takes its time.
+    const { promise, resolve } = Promise.withResolvers<void>();
+    github.reads = () => promise;
+    await click("Take back");
+    await expect.element(button("Return to author")).toBeVisible();
+    expect(page.getByText(/somebody else has it now|Also with/).query()).toBeNull();
+    resolve();
   });
 
   it("is not handed over from an old window when a colleague got it meanwhile", async () => {
@@ -809,87 +795,6 @@ describe("a request", () => {
     await click("Hand over");
     await says("Eva Tichá has it now");
     expect(github.writes).toEqual(["assign: eva", "unassign: me"]);
-  });
-
-  it("finds out what was written when the answer got lost, and writes only the rest", async () => {
-    await using _github = await start();
-    await using _screen = await openApp(REQUEST);
-    await click("Return to author");
-    await type("Reason", "Chybí číslo zakázky.");
-    github.lose = { write: "assign", when: "after" };
-    await click("Return to author");
-    await says("Petra Malá may have it now");
-    await says("Chybí číslo zakázky.");
-    await click("Try the rest again");
-    await says("Petra Malá has it now");
-    const writes = ["assign: petra", "unassign: me", "message: Chybí číslo zakázky."];
-    expect(github.writes).toEqual(writes);
-    // It was this move that gave it to her, so she does not keep it.
-    await click("Take back");
-    await expect.element(button("Return to author")).toBeVisible();
-    expect(github.writes).toEqual([...writes, "assign: me", "unassign: petra"]);
-  });
-
-  it("gives the form back when the answer got lost before anything was written", async () => {
-    await using _github = await start();
-    await using _screen = await openApp(REQUEST);
-    await click("Return to author");
-    await type("Reason", "Chybí číslo zakázky.");
-    github.lose = { write: "assign", when: "before" };
-    await click("Return to author");
-    await says("Petra Malá may have it now");
-    await click("Try the rest again");
-    await refused(REQUEST_CHANGED);
-    await expect
-      .element(page.getByRole("textbox", { name: "Reason" }))
-      .toHaveValue("Chybí číslo zakázky.");
-    expect(github.writes).toEqual([]);
-    await click("Return to author");
-    await says("Petra Malá has it now");
-    expect(github.writes).toHaveLength(3);
-  });
-
-  it("gives the text back in the form when the item returns before the message was sent", async () => {
-    await using _github = await start();
-    await using _screen = await openApp(REQUEST);
-    await click("Return to author");
-    await type("Reason", "Chybí číslo zakázky.");
-    github.refuse = { write: "message", says: "Comments are locked" };
-    await click("Return to author");
-    await see("Petra Malá already has it, but the message could not be added.");
-    // She gave it back, so it waits for a new decision.
-    github.request = { ...github.request, assignees: [ME] };
-    wait(SEARCH_CAUGHT_UP);
-    await click("Refresh approvals");
-    await expect
-      .element(page.getByRole("textbox", { name: "Reason" }))
-      .toHaveValue("Chybí číslo zakázky.");
-    await click("Return to author");
-    await says("Petra Malá has it now");
-    const moved = ["assign: petra", "unassign: me"];
-    expect(github.writes).toEqual([...moved, ...moved, "message: Chybí číslo zakázky."]);
-  });
-
-  it("keeps the message of a hand-over that somebody else finished", async () => {
-    await using _github = await start();
-    await using _screen = await openApp(REQUEST);
-    await click("Hand over");
-    await click("Jan Horák jan");
-    await type("Message (optional)", "Prosím o ověření.");
-    github.refuse = { write: "unassign", says: "Server error" };
-    await click("Hand over");
-    await see("Jan Horák already has it, but it could not be taken off you.");
-    const { issues } = github.list;
-    const items = issues.items.filter(({ number }) => number !== 38);
-    github.list = { ...github.list, issues: { ...issues, items } };
-    github.request = { ...github.request, assignees: [JAN] };
-    wait(SEARCH_CAUGHT_UP);
-    await click("Refresh approvals");
-    await expect.element(row(/Doprava v nabídce.*Message not added/)).toBeVisible();
-    await says("Prosím o ověření.");
-    await click("Add the message again");
-    await says("Jan Horák has it now");
-    expect(github.writes).toEqual(["assign: jan", "message: Prosím o ověření."]);
   });
 
   it("keeps what the person wrote through another page and when somebody else takes it", async () => {
@@ -917,31 +822,6 @@ describe("a request", () => {
     expect(github.writes).toEqual([]);
   });
 
-  it.each([
-    ["Add the message again", ["message: Chybí číslo zakázky."]],
-    ["Discard the message", []],
-  ])("stays in the list until its message is dealt with: %s", async (name, written) => {
-    await using _github = await start();
-    await using screen = await openApp(REQUEST);
-    github.refuse = { write: "message", says: "Comments are locked" };
-    await click("Return to author");
-    await type("Reason", "Chybí číslo zakázky.");
-    await click("Return to author");
-    await see("Petra Malá already has it, but the message could not be added.");
-    await screen.router.navigate({ to: "/" });
-    await click("Approvals, 3 waiting");
-    await userEvent.click(row(/Doprava v nabídce.*Message not added/));
-    await says("Chybí číslo zakázky.");
-    await click(name);
-    await expect.element(row(/Doprava v nabídce.*Petra Malá has it now/)).toBeVisible();
-    expect(button(name).query()).toBeNull();
-    expect(github.writes.slice(2)).toEqual(written);
-    await screen.router.navigate({ to: "/" });
-    await click("Approvals, 3 waiting");
-    await expect.element(row(/Počítat pouze/)).toBeVisible();
-    expect(rows()).not.toContain("request/acme/web/38");
-  });
-
   it("says who will get it wherever the search is, and Enter there sends nothing", async () => {
     await using _github = await start();
     await using _screen = await openApp(REQUEST);
@@ -963,24 +843,6 @@ describe("a request", () => {
     await expect.element(button("Eva Tichá eva")).toHaveAttribute("aria-pressed", "true");
     await see("Eva Tichá will take it over.");
     expect(page.getByText("Jan Horák will take it over.").query()).toBeNull();
-  });
-
-  it("says what did not get through and repeats only that", async () => {
-    await using _github = await start();
-    github.refuse = { write: "message", says: "Comments are locked" };
-    await using _screen = await openApp(REQUEST);
-    await click("Hand over");
-    await click("Jan Horák jan");
-    await type("Message (optional)", "Prosím o ověření.");
-    await click("Hand over");
-    await see("Jan Horák already has it, but the message could not be added.");
-    await see(/Comments are locked/);
-    // The colleague gives it back meanwhile, which repeating the message must not undo.
-    const me = { login: "me", name: "Me", avatarUrl: null };
-    github.request = { ...github.request, assignees: [...github.request.assignees, me] };
-    await click("Add the message again");
-    await vi.waitFor(() => expect(button("Add the message again").query()).toBeNull());
-    expect(github.writes).toEqual(["assign: jan", "unassign: me", "message: Prosím o ověření."]);
   });
 
   it("keeps the text and the person when GitHub refuses", async () => {
@@ -1018,4 +880,421 @@ describe("a request", () => {
     expect(button("Hand over").query()).toBeNull();
     expect(button("Return to author").query()).toBeNull();
   });
+});
+
+/** Both kinds of items pass to a colleague in the same steps, each in GitHub's own words. */
+const PASSING = {
+  request: {
+    address: REQUEST,
+    steps: ["assign: jan", "message: Prosím o ověření.", "unassign: me"],
+    back: ["assign: me", "unassign: jan"],
+    withJan: "Also with Jan Horák",
+    changed: REQUEST_CHANGED,
+  },
+  review: {
+    address: REVIEW,
+    steps: ["ask: jan", "message: Prosím o ověření.", "unask: me"],
+    back: ["ask: me", "unask: jan"],
+    withJan: "Also with jan",
+    changed: WORK_CHANGED,
+  },
+} as const;
+const KINDS = ["request", "review"] as const;
+const LOST = KINDS.flatMap((kind) =>
+  (["before", "after"] as const).flatMap((when) =>
+    (["app", "server"] as const).flatMap((by) =>
+      [0, 1, 2].map((step) => ({ kind, step, when, by })),
+    ),
+  ),
+);
+const NOBODY_KNOWS = {
+  app: NO_ANSWER,
+  server: /GitHub did not answer as expected|Could not reach GitHub/,
+};
+const message = () => page.getByRole("textbox", { name: "Message (optional)" });
+/** The open item is about to go to Jan. Only sending it is left. */
+const prepareForJan = async () => {
+  await click("Hand over");
+  await click("Jan Horák jan");
+  await type("Message (optional)", "Prosím o ověření.");
+};
+/** Who has the open item changes on GitHub, without the person. */
+const nowWith = (...people: typeof github.request.assignees) => {
+  github.request = { ...github.request, assignees: people };
+  github.asked = people.map(({ login }) => login);
+};
+
+/** The account wrote the same words before: with nothing to tell them by, and as another sending. */
+const sayElsewhere = (text: string) => {
+  const same = [text, sentBody(text, "another-sending")].map((body, index) => ({
+    id: `same-${index}`,
+    author: ME,
+    body,
+    createdAt: github.comments[0]!.createdAt,
+    url: "https://github.com/acme/web",
+  }));
+  const { request } = github;
+  github.request = { ...request, comments: [...request.comments, ...same] };
+  github.comments = [
+    ...github.comments,
+    ...same.map((one) => ({
+      ...one,
+      kind: "review" as const,
+      path: null,
+      reviewState: "CHANGES_REQUESTED",
+    })),
+  ];
+};
+
+describe("a hand-over that did not get through", () => {
+  it.each(LOST)(
+    "writes only what is missing the next time: $kind, step $step lost $when it, by the $by",
+    async ({ kind, step, when, by }) => {
+      const { address, steps, back } = PASSING[kind];
+      await using _github = await start();
+      sayElsewhere("Prosím o ověření.");
+      await using _screen = await openApp(address);
+      await prepareForJan();
+      github.lose = { write: steps[step]!, when, by };
+      await click("Hand over");
+      await refused(NOBODY_KNOWS[by]);
+      // Nothing is decided here until GitHub has confirmed all of it.
+      await expect.element(message()).toHaveValue("Prosím o ověření.");
+      expect(page.getByText("Jan Horák has it now").query()).toBeNull();
+      await click("Hand over");
+      await says("Jan Horák has it now");
+      expect(github.writes).toEqual(steps);
+
+      // Jan loses it again only if GitHub confirmed that he has it from here.
+      const isSure = step === 0 ? when === "before" : kind === "review" || by === "server";
+      expect(page.getByText("If you take it back, Jan Horák keeps it too.").query() === null).toBe(
+        isSure,
+      );
+      await click("Take back");
+      await expect.element(button("Hand over")).toBeVisible();
+      expect(github.writes.slice(3)).toEqual(isSure ? back : back.slice(0, 1));
+    },
+  );
+
+  it.each(LOST.filter(({ step }) => step < 2))(
+    "takes back only what is missing the next time: $kind, step $step lost $when it, by the $by",
+    async ({ kind, step, when, by }) => {
+      const { address, back } = PASSING[kind];
+      await using _github = await start();
+      await using _screen = await openApp(address);
+      await prepareForJan();
+      await click("Hand over");
+      await says("Jan Horák has it now");
+      github.lose = { write: back[step]!, when, by };
+      await click("Take back");
+      await refused(NOBODY_KNOWS[by]);
+      await says("Jan Horák has it now");
+      await click("Take back");
+      await expect.element(button("Hand over")).toBeVisible();
+      expect(github.writes.slice(3)).toEqual(back);
+    },
+  );
+
+  it.each(KINDS)("is finished without a text GitHub refuses: %s", async (kind) => {
+    const { address, steps } = PASSING[kind];
+    await using _github = await start();
+    await using screen = await openApp(address);
+    await prepareForJan();
+    github.refuse = { write: "message", says: "Comments are locked" };
+    await click("Hand over");
+    await refused(/^Jan Horák already has it, but GitHub did not confirm the text\./);
+    await refused(/Comments are locked/);
+    await refused(/You can delete the text and hand it over without it\.$/);
+    expect(github.writes).toEqual([steps[0]]);
+    // It is still theirs too.
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals, 4 waiting");
+    screen.router.history.back();
+    await expect.element(message()).toHaveValue("Prosím o ověření.");
+    await type("Message (optional)", "");
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(github.writes).toEqual([steps[0], steps[2]]);
+  });
+
+  it("does not return a request to its author without the reason GitHub refuses", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    await click("Return to author");
+    await type("Reason", "Chybí číslo zakázky.");
+    for (const _attempt of [1, 2]) {
+      github.refuse = { write: "message", says: "Comments are locked" };
+      await click("Return to author");
+      await vi.waitFor(() => expect(github.refuse).toBeNull());
+      await refused(
+        /^Petra Malá already has it, but GitHub did not confirm the text\..*Comments are locked$/,
+      );
+    }
+    expect(github.writes).toEqual(["assign: petra"]);
+    expect(github.request.assignees).toEqual([ME, PETRA]);
+    await type("Reason", " ");
+    await expect.element(button("Return to author")).toBeDisabled();
+  });
+
+  it.each(KINDS)("still counts when it could not be taken off the person: %s", async (kind) => {
+    const { address, steps } = PASSING[kind];
+    await using _github = await start();
+    await using screen = await openApp(address);
+    await prepareForJan();
+    github.refuse = { write: steps[2], says: "Server error" };
+    await click("Hand over");
+    await refused(/but GitHub did not confirm that it was taken off you\..*Server error$/);
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals, 4 waiting");
+    // What failed then may be long over.
+    screen.router.history.back();
+    await expect.element(message()).toHaveValue("Prosím o ověření.");
+    expect(page.getByText(/Server error/).query()).toBeNull();
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(github.writes).toEqual(steps);
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals, 3 waiting");
+  });
+
+  it.each(KINDS)("sends what the person wrote instead since: %s", async (kind) => {
+    const { address, steps } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
+    github.lose = { write: "message", when: "after", by: "app" };
+    await click("Hand over");
+    await refused(NO_ANSWER);
+    await type("Message (optional)", "Prosím o ověření do pátku.");
+    await click("Hand over");
+    await says("Prosím o ověření do pátku.");
+    expect(github.writes).toEqual([
+      steps[0],
+      steps[1],
+      "message: Prosím o ověření do pátku.",
+      steps[2],
+    ]);
+  });
+
+  it.each(KINDS)("goes to whom the person chose instead since: %s", async (kind) => {
+    const { address, steps, back, withJan } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
+    github.lose = { write: steps[0], when: "after", by: "server" };
+    await click("Hand over");
+    // Jan has it now, which the person can see.
+    await see(withJan);
+    await click("Eva Tichá eva");
+    await click("Hand over");
+    await says("Eva Tichá has it now");
+    const toEva = steps[0].replace("jan", "eva");
+    expect(github.writes).toEqual([steps[0], toEva, steps[1], steps[2]]);
+    await click("Take back");
+    await see(withJan);
+    expect(github.writes.slice(4)).toEqual([back[0], back[1].replace("jan", "eva")]);
+  });
+
+  it.each(KINDS)("is a new one once the person closed it: %s", async (kind) => {
+    const { address, steps } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
+    github.lose = { write: "message", when: "after", by: "app" };
+    await click("Hand over");
+    await refused(NO_ANSWER);
+    await click("Cancel");
+    await click("Hand over");
+    await expect.element(message()).toHaveValue("Prosím o ověření.");
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(github.writes).toEqual([steps[0], steps[1], steps[1], steps[2]]);
+    const { comments } = kind === "request" ? github.request : github;
+    const texts = comments.map(({ body }) => body).filter((body) => body.startsWith("Prosím"));
+    expect(new Set(texts).size).toBe(2);
+  });
+
+  it.each(KINDS)("does not go past somebody the person has not seen: %s", async (kind) => {
+    const { address, steps, withJan, changed } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
+    github.lose = { write: steps[2], when: "before", by: "app" };
+    await click("Hand over");
+    await see(withJan);
+    nowWith(ME, JAN, EVA);
+    await click("Hand over");
+    await refused(changed);
+    expect(github.writes).toEqual(steps.slice(0, 2));
+    await see(/^Also with .*, (eva|Eva Tichá)$/);
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(github.writes).toEqual(steps);
+  });
+
+  it.each(KINDS)("starts over when the colleague gave it back meanwhile: %s", async (kind) => {
+    const { address, steps, withJan } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
+    github.lose = { write: steps[2], when: "before", by: "app" };
+    await click("Hand over");
+    await see(withJan);
+    nowWith(ME);
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(github.writes).toEqual([...steps.slice(0, 2), ...steps]);
+  });
+
+  it("leaves only the text to copy once a request is with somebody else", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    await prepareForJan();
+    github.lose = { write: "unassign", when: "before", by: "app" };
+    await click("Hand over");
+    await see("Also with Jan Horák");
+    nowWith(EVA);
+    await click("Hand over");
+    await refused(REQUEST_CHANGED);
+    await see("This request is closed or somebody else has it now.");
+    await see("Prosím o ověření.");
+    expect(message().query()).toBeNull();
+    expect(github.writes).toEqual(["assign: jan", "message: Prosím o ověření."]);
+  });
+
+  it("asks a colleague anew once finished work is with somebody else", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REVIEW);
+    await prepareForJan();
+    github.lose = { write: "unask", when: "before", by: "app" };
+    await click("Hand over");
+    await see("Also with jan");
+    nowWith(EVA);
+    await click("Hand over");
+    await refused(WORK_CHANGED);
+    await see("Also with eva");
+    const written = ["ask: jan", "message: Prosím o ověření."];
+    expect(github.writes).toEqual(written);
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    expect(github.writes).toEqual([...written, ...written]);
+  });
+
+  it.each(KINDS)("can still be confirmed after the list dropped it: %s", async (kind) => {
+    const { address, steps } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
+    github.lose = { write: steps[2], when: "after", by: "app" };
+    await click("Hand over");
+    await refused(NO_ANSWER);
+    const { issues, pullRequests } = github.list;
+    const without = (list: typeof issues) => ({
+      ...list,
+      items: list.items.filter(({ number }) => number !== 38 && number !== 42),
+    });
+    github.list = {
+      ...github.list,
+      issues: without(issues),
+      pullRequests: without(pullRequests),
+    };
+    await click("Refresh approvals");
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    await click("Hand over");
+    await says("Jan Horák has it now");
+    await expect.element(row(/Jan Horák has it now/)).toBeVisible();
+    expect(github.writes).toEqual(steps);
+  });
+});
+
+describe("a verdict whose answer got lost", () => {
+  const VERDICTS = LOST.filter(({ kind, step }) => kind === "review" && step === 0);
+
+  it.each(VERDICTS)(
+    "sends a note back once although the same words are there: lost $when it, by the $by",
+    async ({ when, by }) => {
+      await using _github = await start();
+      sayElsewhere("Opravte součet.");
+      await using _screen = await openApp(REVIEW);
+      await click("Send back for changes");
+      await type("Note", "Opravte součet.");
+      github.lose = { write: "request-changes", when, by };
+      await click("Send back for changes");
+      await refused(NOBODY_KNOWS[by]);
+      await expect
+        .element(page.getByRole("textbox", { name: "Note" }))
+        .toHaveValue("Opravte součet.");
+      await click("Send back for changes");
+      await says("Sent back for changes");
+      expect(github.writes).toEqual(["request-changes: sha-1 Opravte součet."]);
+    },
+  );
+
+  it.each(VERDICTS)(
+    "approves the same version the next time: lost $when it, by the $by",
+    async ({ when, by }) => {
+      await using _github = await start();
+      await using _screen = await openApp(REVIEW);
+      await click("Approve");
+      await see("Approve this version?");
+      github.lose = { write: "approve", when, by };
+      await click("Approve");
+      await refused(NOBODY_KNOWS[by]);
+      await click("Approve");
+      await says("It is waiting to be merged.");
+      // An approval has no text to be found by. A second one changes nothing about the first.
+      expect(github.writes).toEqual(Array(when === "after" ? 2 : 1).fill("approve: sha-1"));
+    },
+  );
+
+  it("is not mistaken for a request GitHub took back while the screen is behind", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REVIEW);
+    await click("Approve");
+    await see("Approve this version?");
+    github.lose = { write: "approve", when: "after", by: "app" };
+    // What the screen reads after the attempt is still on its way.
+    github.reads = () => (github.lose === null ? new Promise(() => {}) : Promise.resolve());
+    await click("Approve");
+    await refused(NO_ANSWER);
+    github.reads = () => Promise.resolve();
+    await click("Approve");
+    await says("It is waiting to be merged.");
+  });
+
+  it.each([
+    ["Approve", null, "before"],
+    ["Approve", null, "after"],
+    ["Send back for changes", "Opravte součet.", "before"],
+    ["Send back for changes", "Opravte součet.", "after"],
+  ] as const)(
+    "is not carried over to a version that came meanwhile: %s, %s Lost %s it",
+    async (name, note, when) => {
+      const write = (version: string) =>
+        note === null ? `approve: ${version}` : `request-changes: ${version} ${note}`;
+      await using _github = await start();
+      await using _screen = await openApp(REVIEW);
+      await click(name);
+      if (note !== null) await type("Note", note);
+      github.lose = { write: write("sha-1"), when, by: "app" };
+      await click(name);
+      await refused(NO_ANSWER);
+      github.detail = { ...github.detail, headSha: "sha-2", body: "Druhá verze." };
+      await click(name);
+      // A note that got there is found and done with. Nothing on GitHub tells so of an approval.
+      const isFound = note !== null && when === "after";
+      if (isFound) await says("Sent back for changes");
+      await see("There is a new version meanwhile. Load it and decide again.");
+      const written = when === "after" ? [write("sha-1")] : [];
+      expect(github.writes).toEqual(written);
+      await click("Load the new version");
+      await see("Druhá verze.");
+      if (note === null || isFound) await click(name);
+      if (isFound) await type("Note", note);
+      if (note !== null)
+        await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveValue(note);
+      await click(name);
+      await vi.waitFor(() => expect(github.writes).toEqual([...written, write("sha-2")]));
+    },
+  );
 });

@@ -87,22 +87,21 @@ export type ApprovalColleagues = typeof ApprovalColleagues.Type;
 
 /**
  * "This issue goes from `unassign` to `assign`, and say `message`." Handing over, returning to the
- * author and taking either back are all this write. One of the two is always `account`.
+ * author and taking either back are all this write. One of the two is always `account`. Sent once
+ * more, it writes only what GitHub still lacks.
  */
 export const ApprovalReassignInput = Schema.Struct({
   ...ApprovalRequestRef.fields,
   /** `ApprovalAccount.login` of the list the decision was made on. */
   account: Login,
   assign: Login,
-  /** Left out only when resuming a move whose removal is already done. */
-  unassign: Schema.optional(Login),
-  /** Who had the issue on the person's screen. Anybody else who has it by now stops a new move. */
+  unassign: Login,
+  /** Who had the issue on the person's screen. Anybody else who has it by now stops the move. */
   seen: Schema.optional(Schema.Array(Login)),
-  /** `unassign` had the issue before `assign` came to it, so both have it afterwards. */
+  /** Both have the issue afterwards. */
   keep: Schema.optional(Schema.Boolean),
+  /** Written as it is. Its last line tells this sending from the same words sent another time. */
   message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(65_536))),
-  /** Finishes an earlier move that stopped after `assign`, doing only what is still missing. */
-  resume: Schema.optional(Schema.Boolean),
 });
 export type ApprovalReassignInput = typeof ApprovalReassignInput.Type;
 
@@ -125,10 +124,13 @@ export type ApprovalsFailureReason = typeof ApprovalsFailureReason.Type;
 export const ApprovalReassignResult = Schema.Struct({
   /** This write assigned `assign`, who was not assigned before it. */
   added: Schema.Boolean,
-  /** The step that failed once `assign` had the issue. Steps after it were not tried. */
+  /**
+   * The step GitHub did not confirm once `assign` had the issue. Steps after it were not tried, so
+   * `unassign` keeps the issue until the message is there.
+   */
   failed: Schema.NullOr(
     Schema.Struct({
-      step: Schema.Literals(["unassign", "message"]),
+      step: Schema.Literals(["message", "unassign"]),
       reason: ApprovalsFailureReason,
       detail: Schema.optional(Schema.String),
     }),

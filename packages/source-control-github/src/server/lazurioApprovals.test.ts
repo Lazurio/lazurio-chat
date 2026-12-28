@@ -12,6 +12,7 @@ import * as TestClock from "effect/testing/TestClock";
 import type { ApprovalReassignInput } from "@t3tools/contracts/lazurioApprovals";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
+import { sentBody } from "@t3tools/shared/lazurioApprovals";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as TestSourceControlHost from "@t3tools/source-control-testing/TestSourceControlHost";
@@ -171,10 +172,14 @@ interface IssueOptions {
   readonly meanwhile?: (github: FakeIssue, write: string) => void;
   /** Answers a write instead of applying it. */
   readonly refuse?: (write: string) => Response | undefined;
+  /** Applies a write whose answer never arrives. */
+  readonly lose?: (write: string) => boolean;
 }
 
 const issueAnswer = (assignees: ReadonlyArray<string>) =>
   json({ assignees: assignees.map((login) => ({ login })) });
+/** All the server learns when what it asked of GitHub may or may not have been done. */
+const noAnswer = () => json({}, { status: 502 });
 
 interface FakeIssue {
   assignees: string[];
@@ -210,17 +215,16 @@ function issueHarness(options?: IssueOptions) {
       github.writes.push(write);
       const refused = options?.refuse?.(write);
       if (refused !== undefined) return refused;
+      // GitHub drops people it cannot assign and answers with success.
       if (write === "message") {
         github.comments.push({ author: login, body: String(sent.body["body"]) });
-        return json({ id: 1 }, { status: 201 });
-      }
-      // GitHub drops people it cannot assign and answers with success.
-      if (sent.method === "DELETE") {
+      } else if (sent.method === "DELETE") {
         github.assignees = github.assignees.filter((assignee) => assignee !== name);
       } else if (assignable.includes(name) && !github.assignees.includes(name)) {
         github.assignees.push(name);
       }
-      return issueAnswer(github.assignees);
+      if (options?.lose?.(write) === true) return noAnswer();
+      return write === "message" ? json({ id: 1 }, { status: 201 }) : issueAnswer(github.assignees);
     }
     if (sent.operation === "IssueNodeId") {
       return json({
@@ -299,6 +303,8 @@ function issueHarness(options?: IssueOptions) {
 
 const ref = { repository: "acme/web", number: 9 };
 const handOver = { ...ref, account: "me", assign: "colleague", unassign: "me" };
+const takeBack = { ...ref, account: "me", assign: "me", unassign: "colleague" };
+const message = sentBody("Yours.", "1");
 
 describe("GitHub approvals", () => {
   it.effect("lists requested reviews that still lack the approval that counts", () => {
@@ -441,15 +447,16 @@ describe("GitHub approval requests", () => {
     });
   });
 
-  it.effect("hands over by adding, then removing, then writing the message", () => {
+  it.effect("hands over by adding, then writing the message, then removing", () => {
     const { run, github, tokens } = issueHarness({ assignees: ["other", "me"] });
     return Effect.gen(function* () {
-      expect(
-        yield* run((approvals) => approvals.reassign({ ...handOver, message: "Yours." })),
-      ).toEqual({ added: true, failed: null });
-      expect(github.writes).toEqual(["add colleague", "remove me", "message"]);
+      expect(yield* run((approvals) => approvals.reassign({ ...handOver, message }))).toEqual({
+        added: true,
+        failed: null,
+      });
+      expect(github.writes).toEqual(["add colleague", "message", "remove me"]);
       expect(github.assignees).toEqual(["other", "colleague"]);
-      expect(github.comments).toEqual([{ author: "me", body: "Yours." }]);
+      expect(github.comments).toEqual([{ author: "me", body: message }]);
       expect(new Set(tokens)).toEqual(new Set(["Bearer personal"]));
     });
   });
@@ -457,17 +464,13 @@ describe("GitHub approval requests", () => {
   it.effect("returns to the author and takes it back", () => {
     const { run, github } = issueHarness();
     return Effect.gen(function* () {
-      yield* run((approvals) =>
-        approvals.reassign({ ...handOver, assign: "author", message: "Which account?" }),
-      );
+      yield* run((approvals) => approvals.reassign({ ...handOver, assign: "author", message }));
       expect(github.assignees).toEqual(["author"]);
       expect(
-        yield* run((approvals) =>
-          approvals.reassign({ ...ref, account: "me", assign: "me", unassign: "author" }),
-        ),
+        yield* run((approvals) => approvals.reassign({ ...takeBack, unassign: "author" })),
       ).toEqual({ added: true, failed: null });
       expect(github.assignees).toEqual(["me"]);
-      expect(github.comments).toEqual([{ author: "me", body: "Which account?" }]);
+      expect(github.comments).toEqual([{ author: "me", body: message }]);
     });
   });
 
@@ -480,15 +483,7 @@ describe("GitHub approval requests", () => {
       });
       expect(github.writes).toEqual(["remove me"]);
       // So taking it back leaves them where they were.
-      yield* run((approvals) =>
-        approvals.reassign({
-          ...ref,
-          account: "me",
-          assign: "me",
-          unassign: "colleague",
-          keep: true,
-        }),
-      );
+      yield* run((approvals) => approvals.reassign({ ...takeBack, keep: true }));
       expect(github.writes).toEqual(["remove me", "add me"]);
       expect(github.assignees).toEqual(["colleague", "me"]);
     });
@@ -516,28 +511,28 @@ describe("GitHub approval requests", () => {
   });
 
   it.effect("says when GitHub leaves the account assigned without a word", () => {
-    const { run, github } = issueHarness({
+    const { run } = issueHarness({
       refuse: (write) => (write === "remove me" ? issueAnswer(["me", "colleague"]) : undefined),
     });
     return Effect.gen(function* () {
-      expect(
-        yield* run((approvals) => approvals.reassign({ ...handOver, message: "Yours." })),
-      ).toEqual({ added: true, failed: { step: "unassign", reason: "forbidden" } });
-      expect(github.comments).toEqual([]);
+      expect(yield* run((approvals) => approvals.reassign({ ...handOver, message }))).toEqual({
+        added: true,
+        failed: { step: "unassign", reason: "forbidden" },
+      });
     });
   });
 
   it.effect.each<[string, () => Response, string]>([
     ["an answer it cannot read", () => json({ ok: true }), "failed"],
     ["a refusal", () => json({ message: "Not Found" }, { status: 404 }), "not-found"],
-  ])("removes nobody after %s", ([, answer, reason]) => {
+  ])("writes nothing more after %s", ([, answer, reason]) => {
     const { run, github } = issueHarness({
       refuse: (write) => (write === "add colleague" ? answer() : undefined),
     });
     return Effect.gen(function* () {
-      expect(yield* Effect.flip(run((approvals) => approvals.reassign(handOver)))).toMatchObject({
-        reason,
-      });
+      expect(
+        yield* Effect.flip(run((approvals) => approvals.reassign({ ...handOver, message }))),
+      ).toMatchObject({ reason });
       expect(github.writes).toEqual(["add colleague"]);
       expect(github.assignees).toEqual(["me"]);
     });
@@ -548,7 +543,7 @@ describe("GitHub approval requests", () => {
     let asked = 0;
     const { run, tokens } = issueHarness({ token: "", cli: () => `cli-${(asked += 1)}` });
     return Effect.gen(function* () {
-      yield* run((approvals) => approvals.reassign({ ...handOver, message: "Yours." }));
+      yield* run((approvals) => approvals.reassign({ ...handOver, message }));
       expect(tokens.length).toBeGreaterThan(3);
       expect(new Set(tokens)).toEqual(new Set(["Bearer cli-1"]));
     });
@@ -559,9 +554,7 @@ describe("GitHub approval requests", () => {
     return Effect.gen(function* () {
       expect(
         yield* Effect.flip(
-          run((approvals) =>
-            approvals.reassign({ ...handOver, assign: "stranger", message: "Yours." }),
-          ),
+          run((approvals) => approvals.reassign({ ...handOver, assign: "stranger", message })),
         ),
       ).toMatchObject({ reason: "unassignable" });
       expect(github.assignees).toEqual(["me", "other"]);
@@ -572,11 +565,18 @@ describe("GitHub approval requests", () => {
   it.effect.each<[string, IssueOptions, Partial<ApprovalReassignInput>, string]>([
     ["the account may not assign", { permission: "READ" }, {}, "forbidden"],
     ["somebody else took it", { assignees: ["other"] }, {}, "moved"],
+    ["nobody has it", { assignees: [] }, {}, "moved"],
     ["it was closed", { state: "CLOSED" }, {}, "moved"],
     [
       "another window gave it to somebody the person did not see",
       { assignees: ["me", "other"] },
       { seen: ["me"] },
+      "moved",
+    ],
+    [
+      "the colleague passed it on before it was taken back",
+      { assignees: ["other"] },
+      { assign: "me", unassign: "colleague" },
       "moved",
     ],
     ["the server changed its account", { viewer: "somebody" }, {}, "account-changed"],
@@ -588,98 +588,165 @@ describe("GitHub approval requests", () => {
       { unassign: "other" },
       "failed",
     ],
-    ["it does not say whom it is taken from", {}, { unassign: undefined }, "failed"],
-    [
-      "an unfinished write is between two others",
-      { assignees: ["colleague", "other"] },
-      { unassign: "other", resume: true },
-      "failed",
-    ],
-    [
-      "an unfinished write has nobody to finish it for",
-      { assignees: ["other"] },
-      { resume: true },
-      "moved",
-    ],
   ])("writes nothing when %s", ([, options, input, reason]) => {
     const { run, github } = issueHarness(options);
     return Effect.gen(function* () {
       expect(
         yield* Effect.flip(
-          run((approvals) => approvals.reassign({ ...handOver, ...input, message: "Yours." })),
+          run((approvals) => approvals.reassign({ ...handOver, message, ...input })),
         ),
       ).toMatchObject({ _tag: "ApprovalsError", reason });
       expect(github.writes).toEqual([]);
     });
   });
+});
 
-  it.effect("reports a failed message and repeats only the message", () => {
-    let locked = true;
+describe("a write whose answer got lost", () => {
+  /** A fake GitHub whose first answer to `step` gets lost, before the step is done or after. */
+  const losing = (step: string, when: "before" | "after", options?: IssueOptions) => {
+    let first = true;
+    const isLost = (write: string) => {
+      if (write !== step || !first) return false;
+      first = false;
+      return true;
+    };
+    return issueHarness({
+      ...options,
+      ...(when === "after"
+        ? { lose: isLost }
+        : { refuse: (write) => (isLost(write) ? noAnswer() : undefined) }),
+    });
+  };
+
+  it.effect.each<[string, "before" | "after", ReadonlyArray<string>]>([
+    ["add colleague", "before", ["add colleague", "message", "remove me"]],
+    ["add colleague", "after", ["message", "remove me"]],
+    ["message", "before", ["message", "remove me"]],
+    ["message", "after", ["remove me"]],
+    ["remove me", "before", ["remove me"]],
+    ["remove me", "after", []],
+  ])("adds only what is missing when it was lost at: %s, %s", ([step, when, rest]) => {
+    const { run, github } = losing(step, when);
+    const send = run((approvals) =>
+      Effect.result(approvals.reassign({ ...handOver, seen: ["me"], message })),
+    );
+    return Effect.gen(function* () {
+      const attempt = yield* send;
+      expect(
+        attempt._tag === "Failure" ? attempt.failure.reason : attempt.success.failed?.reason,
+      ).toBe("failed");
+      // Until GitHub has everything else, the request stays with the person too.
+      if (step !== "remove me") expect(github.assignees).toContain("me");
+      github.writes.length = 0;
+      expect(yield* send).toMatchObject({ _tag: "Success", success: { failed: null } });
+      expect(github.writes).toEqual(rest);
+      expect(github.assignees).toEqual(["colleague"]);
+      expect(github.comments).toEqual([{ author: "me", body: message }]);
+    });
+  });
+
+  it.effect.each<[string, "before" | "after", ReadonlyArray<string>]>([
+    ["add me", "before", ["add me", "remove colleague"]],
+    ["add me", "after", ["remove colleague"]],
+    ["remove colleague", "before", ["remove colleague"]],
+    ["remove colleague", "after", []],
+  ])("takes back only what is missing when it was lost at: %s, %s", ([step, when, rest]) => {
+    const { run, github } = losing(step, when, { assignees: ["colleague"] });
+    const send = run((approvals) => Effect.result(approvals.reassign(takeBack)));
+    return Effect.gen(function* () {
+      yield* send;
+      expect(github.assignees).not.toEqual([]);
+      github.writes.length = 0;
+      expect(yield* send).toMatchObject({ _tag: "Success", success: { failed: null } });
+      expect(github.writes).toEqual(rest);
+      expect(github.assignees).toEqual(["me"]);
+    });
+  });
+
+  it.effect("does not take the same words from elsewhere for the message", () => {
+    const { run, github } = losing("message", "before", {
+      comments: [
+        { author: "me", body: "Yours." },
+        { author: "me", body: sentBody("Yours.", "2") },
+        { author: "other", body: message },
+      ],
+      // An agent signed in as the same account writes them in the very moment too.
+      meanwhile: ({ comments }, write) => {
+        if (write === "message") comments.push({ author: "me", body: "Yours." });
+      },
+    });
+    const send = run((approvals) => approvals.reassign({ ...handOver, message }));
+    return Effect.gen(function* () {
+      expect(yield* send).toMatchObject({ failed: { step: "message" } });
+      expect(github.assignees).toEqual(["me", "colleague"]);
+      expect(yield* send).toEqual({ added: false, failed: null });
+      const mine = github.comments.filter(
+        ({ author, body }) => author === "me" && body === message,
+      );
+      expect(mine).toHaveLength(1);
+      expect(github.assignees).toEqual(["colleague"]);
+    });
+  });
+
+  it.effect("adds the new words when the person changed them before the next attempt", () => {
+    const { run, github } = losing("message", "after");
+    const other = sentBody("Yours, please.", "1");
+    return Effect.gen(function* () {
+      yield* run((approvals) => approvals.reassign({ ...handOver, message }));
+      yield* run((approvals) => approvals.reassign({ ...handOver, message: other }));
+      expect(github.comments.map(({ body }) => body)).toEqual([message, other]);
+      expect(github.assignees).toEqual(["colleague"]);
+    });
+  });
+
+  it.effect("adds the colleague and the message again when they gave it back meanwhile", () => {
+    const { run, github } = losing("remove me", "before");
+    const send = run((approvals) => approvals.reassign({ ...handOver, message }));
+    return Effect.gen(function* () {
+      yield* send;
+      github.assignees = ["me"];
+      github.writes.length = 0;
+      expect(yield* send).toEqual({ added: true, failed: null });
+      expect(github.writes).toEqual(["add colleague", "message", "remove me"]);
+    });
+  });
+
+  it.effect("writes nothing once somebody has it whom the person has not seen", () => {
+    const { run, github } = losing("remove me", "before");
+    const send = run((approvals) => approvals.reassign({ ...handOver, seen: ["me"], message }));
+    return Effect.gen(function* () {
+      yield* send;
+      github.assignees.push("other");
+      github.writes.length = 0;
+      expect(yield* Effect.flip(send)).toMatchObject({ reason: "moved" });
+      expect(github.writes).toEqual([]);
+    });
+  });
+});
+
+describe("a write GitHub refused or got twice", () => {
+  it.effect("keeps the request with the person until the refused message is left out", () => {
     const { run, github } = issueHarness({
       refuse: (write) =>
-        write === "message" && locked
+        write === "message"
           ? json({ message: "Unable to create comment because issue is locked." }, { status: 403 })
           : undefined,
     });
-    const input = { ...handOver, message: "Yours." };
     return Effect.gen(function* () {
-      const result = yield* run((approvals) => approvals.reassign(input));
+      const result = yield* run((approvals) => approvals.reassign({ ...handOver, message }));
       expect(result).toMatchObject({
         added: true,
         failed: { step: "message", reason: "forbidden" },
       });
       expect(result.failed?.detail).toContain("issue is locked");
-      expect(github.assignees).toEqual(["colleague"]);
-
-      // Meanwhile the colleague gave it back as well, which finishing must not undo.
-      github.assignees.push("me");
-      github.writes.length = 0;
-      locked = false;
-      const { unassign: _, ...rest } = input;
-      const resumed = run((approvals) => approvals.reassign({ ...rest, resume: true }));
-      expect(yield* resumed).toEqual({ added: false, failed: null });
-      expect(github.writes).toEqual(["message"]);
-      expect(github.assignees).toEqual(["colleague", "me"]);
-
-      // Its answer got lost, so it is sent once more.
-      expect(yield* resumed).toEqual({ added: false, failed: null });
-      expect(github.comments).toEqual([{ author: "me", body: "Yours." }]);
-    });
-  });
-
-  it.effect("writes the message although somebody else wrote the same, or it did before", () => {
-    const { run, github } = issueHarness({
-      assignees: ["colleague"],
-      comments: [{ author: "other", body: "Yours." }],
-    });
-    const input = { ...ref, account: "me", assign: "colleague", message: "Yours." };
-    return Effect.gen(function* () {
-      yield* run((approvals) => approvals.reassign({ ...input, resume: true }));
-      expect(github.comments).toHaveLength(2);
-      github.assignees = ["me"];
-      yield* run((approvals) => approvals.reassign({ ...input, unassign: "me" }));
-      expect(github.comments).toHaveLength(3);
-    });
-  });
-
-  it.effect("stops before the message when the account could not be removed", () => {
-    let down = true;
-    const { run, github } = issueHarness({
-      refuse: (write) => (write === "remove me" && down ? json({}, { status: 502 }) : undefined),
-    });
-    const input = { ...handOver, message: "Yours." };
-    return Effect.gen(function* () {
-      expect(yield* run((approvals) => approvals.reassign(input))).toMatchObject({
-        added: true,
-        failed: { step: "unassign", reason: "failed" },
-      });
       expect(github.assignees).toEqual(["me", "colleague"]);
-      expect(github.comments).toEqual([]);
 
-      down = false;
-      yield* run((approvals) => approvals.reassign({ ...input, resume: true }));
+      expect(yield* run((approvals) => approvals.reassign(handOver))).toEqual({
+        added: false,
+        failed: null,
+      });
       expect(github.assignees).toEqual(["colleague"]);
-      expect(github.comments).toEqual([{ author: "me", body: "Yours." }]);
+      expect(github.comments).toEqual([]);
     });
   });
 
@@ -689,7 +756,7 @@ describe("GitHub approval requests", () => {
       const handedOver = yield* run((approvals) =>
         Effect.forEach(
           ["colleague", "other"],
-          (assign) => Effect.result(approvals.reassign({ ...handOver, assign, message: "Yours." })),
+          (assign) => Effect.result(approvals.reassign({ ...handOver, assign, message })),
           { concurrency: "unbounded" },
         ),
       );
@@ -702,29 +769,14 @@ describe("GitHub approval requests", () => {
     });
   });
 
-  it.effect("writes a missing message once when two windows send it", () => {
-    const { run, github } = issueHarness({ assignees: ["colleague"] });
+  it.effect("writes one sending once although it arrives twice", () => {
+    const { run, github } = issueHarness();
     return Effect.gen(function* () {
       yield* run((approvals) => {
-        const { unassign: _, ...rest } = handOver;
-        const resumed = approvals.reassign({ ...rest, message: "Yours.", resume: true });
-        return Effect.all([resumed, resumed], { concurrency: "unbounded" });
+        const sent = approvals.reassign({ ...handOver, message });
+        return Effect.all([sent, sent], { concurrency: "unbounded" });
       });
-      expect(github.comments).toEqual([{ author: "me", body: "Yours." }]);
-    });
-  });
-
-  it.effect("takes nothing from a colleague who passed the request on", () => {
-    const { run, github } = issueHarness({ assignees: ["other"] });
-    return Effect.gen(function* () {
-      expect(
-        yield* Effect.flip(
-          run((approvals) =>
-            approvals.reassign({ ...ref, account: "me", assign: "me", unassign: "colleague" }),
-          ),
-        ),
-      ).toMatchObject({ reason: "moved" });
-      expect(github.writes).toEqual([]);
+      expect(github.writes).toEqual(["add colleague", "message", "remove me"]);
     });
   });
 });

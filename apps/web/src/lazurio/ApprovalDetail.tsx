@@ -7,16 +7,11 @@ import type {
   PullRequestDetail,
   PullRequestRef,
 } from "@t3tools/contracts/pullRequest";
+import { sameLogin } from "@t3tools/shared/lazurioApprovals";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, Var } from "gt-react";
-import {
-  ArrowLeftIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  ExternalLinkIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { PullRequestCommentBody } from "~/components/pullRequest/PullRequestCommentBody";
 import {
@@ -44,9 +39,8 @@ import { ApprovalForm } from "./ApprovalForm";
 import {
   approvalEffect,
   includesLogin,
-  isUndecided,
+  isReady,
   personName,
-  sameLogin,
   type ApprovalDraft,
   type ApprovalFormKind,
   type ApprovalRow,
@@ -201,24 +195,22 @@ function Written({ text }: { text: string | null }) {
   );
 }
 
-/** What was decided, what of it did not reach GitHub, and the way back where there is one. */
+/** What was decided, and the way back where there is one. */
 function Outcome({
   row,
   draft,
-  onFinish,
-  onDiscard,
   onTakeBack,
 }: {
   row: ApprovalRow;
   draft: ApprovalDraft;
-  onFinish: () => void;
-  onDiscard: () => void;
   onTakeBack: () => void;
 }) {
   const gt = useGT();
+  const keptId = useId();
   const { outcome } = row;
   if (outcome === null) return null;
-  const failed = "move" in outcome ? outcome.move.failed : null;
+  // Whoever had it only through a team, and handed it to somebody who had it too, changed nothing.
+  const passed = outcome.kind === "passed" && (outcome.named || outcome.added) ? outcome : null;
   const [title, text, note] = ((): readonly [string, ReactNode, string | null] => {
     switch (outcome.kind) {
       case "approved":
@@ -235,25 +227,11 @@ function Outcome({
         ];
       case "returned":
         return [gt`Sent back for changes`, null, outcome.note];
-      case "passed": {
-        const name = personName(outcome.to);
+      case "passed":
         return [
-          failed?.step === "answer" ? gt`${{ name }} may have it now` : gt`${{ name }} has it now`,
-          failed?.step === "unassign"
-            ? gt`${{ name }} already has it, but it could not be taken off you.`
-            : failed?.step === "message"
-              ? gt`${{ name }} already has it, but the message could not be added.`
-              : outcome.teamAsked
-                ? gt`The request for a team stays, so it may stay in your list.`
-                : null,
-          outcome.move.message,
-        ];
-      }
-      case "taken-back":
-        return [
-          gt`You have it again`,
-          gt`${{ name: personName(outcome.from) }} could not be removed and still has it too.`,
-          null,
+          gt`${{ name: personName(outcome.to) }} has it now`,
+          outcome.teamAsked ? gt`The request for a team stays, so it may stay in your list.` : null,
+          outcome.message,
         ];
     }
   })();
@@ -265,17 +243,10 @@ function Outcome({
       className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 outline-none"
     >
       <div className="flex items-start gap-3">
-        {failed === null ? (
-          <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
-        ) : (
-          <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-        )}
+        <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
         <div className="flex min-w-0 flex-col gap-0.5">
           <p className="text-sm font-medium wrap-anywhere">{title}</p>
           {text === null ? null : <p className="text-sm text-muted-foreground">{text}</p>}
-          {failed === null ? null : (
-            <p className="text-sm text-muted-foreground wrap-anywhere">{failed.text}</p>
-          )}
         </div>
       </div>
       <Written text={note} />
@@ -284,23 +255,22 @@ function Outcome({
           {draft.problem}
         </p>
       )}
-      {failed === null && outcome.kind !== "passed" ? null : (
-        <div className="flex flex-wrap gap-2">
-          {failed === null ? null : (
-            <Button size="sm" onClick={onFinish} disabled={draft.sending}>
-              {failed.step === "message" ? gt`Add the message again` : gt`Try the rest again`}
-            </Button>
+      {passed === null ? null : (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button
+            size="sm"
+            variant="outline"
+            aria-describedby={passed.added ? undefined : keptId}
+            onClick={onTakeBack}
+            disabled={draft.sending}
+          >
+            <T>Take back</T>
+          </Button>
+          {passed.added ? null : (
+            <span id={keptId} className="text-xs text-muted-foreground wrap-anywhere">
+              {gt`If you take it back, ${{ name: personName(passed.to) }} keeps it too.`}
+            </span>
           )}
-          {failed?.step === "message" ? (
-            <Button size="sm" variant="outline" onClick={onDiscard} disabled={draft.sending}>
-              <T>Discard the message</T>
-            </Button>
-          ) : null}
-          {outcome.kind === "passed" ? (
-            <Button size="sm" variant="outline" onClick={onTakeBack} disabled={draft.sending}>
-              <T>Take back</T>
-            </Button>
-          ) : null}
         </div>
       )}
     </div>
@@ -340,23 +310,30 @@ function DetailBody({
 }) {
   const gt = useGT();
   const time = useApprovalTime();
-  const decisions = useApprovalDecisions({ environmentId, account, reference, work });
+  const decisions = useApprovalDecisions({
+    row,
+    draft,
+    environmentId,
+    account,
+    reference,
+    work,
+    holders,
+  });
   const { item, kind, outcome } = row;
   const region = useRef<HTMLDivElement>(null);
-  const open = isUndecided(outcome);
+  const open = outcome === null;
   const form = open && draft.form !== null && allowed.includes(draft.form) ? draft.form : null;
   const others =
     open && allowed.length > 0
       ? holders.filter(({ login }) => !sameLogin(login, account.login))
       : [];
 
-  // Only the reason is left of a hand-over that cannot be finished any more. A newer version of
-  // the work says so itself below, and leaves `blocked` empty.
-  const leftover = outcome === null && form === null && blocked !== null ? draft.problem : null;
+  // Only the reason is left of a decision that cannot be made any more. A newer version of the work
+  // says so itself below, and leaves `blocked` empty.
+  const leftover = open && form === null && blocked !== null ? draft.problem : null;
 
   // What had the focus went away with the step before, such as the button that sent the decision.
-  const failedStep = outcome !== null && "move" in outcome ? outcome.move.failed?.step : undefined;
-  const step = `${outcome?.kind} ${failedStep} ${form}`;
+  const step = `${outcome?.kind} ${form}`;
   const shownStep = useRef(step);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the DOM focus once the next step is on screen, before T3 Code looks for another place for it
   useLayoutEffect(() => {
@@ -385,16 +362,13 @@ function DetailBody({
     const note = draft.note.trim();
     switch (form) {
       case "approve":
-        void write(() => decisions.approve(row));
-        return;
       case "changes":
-        void write(() => decisions.requestChanges(row, note));
+        void write(() => decisions.decide(form, note));
         return;
       case "author":
       case "hand": {
         const to = form === "author" ? item.author : draft.to;
-        if (to === null) return;
-        void write(() => decisions.passOn(row, to, note === "" ? null : note, holders));
+        if (to !== null) void write(() => decisions.passOn(to, note === "" ? null : note));
         return;
       }
       case null:
@@ -430,15 +404,8 @@ function DetailBody({
           <Outcome
             row={row}
             draft={draft}
-            onFinish={() => {
-              if (outcome !== null && "move" in outcome)
-                void write(() => decisions.finish(row, outcome));
-            }}
-            onDiscard={() => {
-              if (outcome?.kind === "passed") onDraft(decisions.discardMessage(row, outcome));
-            }}
             onTakeBack={() => {
-              if (outcome?.kind === "passed") void write(() => decisions.takeBack(row, outcome));
+              if (outcome?.kind === "passed") void write(() => decisions.takeBack(outcome));
             }}
           />
         </div>
@@ -545,12 +512,16 @@ function DetailGhost({ label }: { label: string }) {
   );
 }
 
+/** What was read before the person decided or took it back does not know about it. */
+const isOutdated = ({ decidedAt }: ApprovalRow, readAt: number) =>
+  decidedAt !== null && readAt < decidedAt;
+
 /** Any project does: it only lends its folder and its connection to GitHub. */
 const useAnyProject = (environmentId: EnvironmentId) =>
   useProjects().find((project) => project.environmentId === environmentId) ?? null;
 
 function RequestDetail(props: DetailProps) {
-  const { row, account, environmentId } = props;
+  const { row, account, environmentId, draft } = props;
   const gt = useGT();
   const { item, outcome } = row;
   const cwd = useAnyProject(environmentId)?.workspaceRoot ?? "";
@@ -562,10 +533,16 @@ function RequestDetail(props: DetailProps) {
     }),
   );
   const { data } = query;
+  const outdated = isOutdated(row, query.dataUpdatedAt);
+  const has = (person: PullRequestActor | null) =>
+    data !== null && person !== null && includesLogin(data.assignees, person.login);
+  // An attempt may have moved it already. Where it was to go, the person can still finish it.
+  const isSentThere = draft.sent !== null && has(draft.form === "author" ? item.author : draft.to);
   const mine =
     data === null ||
     outcome !== null ||
-    (data.open && includesLogin(data.assignees, account.login));
+    outdated ||
+    (data.open && (includesLogin(data.assignees, account.login) || isSentThere));
   const allowed: ApprovalFormKind[] = [];
   if (data !== null && mine && canWrite) {
     if (data.canReassign) allowed.push("hand");
@@ -577,7 +554,7 @@ function RequestDetail(props: DetailProps) {
       body={data?.body ?? null}
       cwd={cwd}
       reference={null}
-      holders={data?.assignees ?? []}
+      holders={data === null || outdated ? [] : data.assignees}
       allowed={allowed}
       blocked={
         !mine ? (
@@ -689,9 +666,8 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   const checksLook = checksState === null ? null : pullRequestChecksStatePresentation(checksState);
   const otherAccount = shown?.viewer !== undefined && !sameLogin(shown.viewer, account.login);
   const permissions = shown?.viewerPermissions;
-  const isReady = shown?.state === "open" && !shown.isDraft;
   const allowed: ApprovalFormKind[] = [];
-  if (permissions && isReady && !newer && canWrite && !otherAccount) {
+  if (permissions && isReady(shown) && !newer && canWrite && !otherAccount) {
     const hasVersion = shown.headSha !== undefined;
     if (hasVersion && permissions.verdicts.includes("approve")) allowed.push("approve");
     if (permissions.requestReviewers) allowed.push("hand");
@@ -704,7 +680,7 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
       body={shown?.body ?? null}
       cwd={shown?.workspaceRoot ?? ""}
       work={shown}
-      holders={shown?.reviewers ?? []}
+      holders={shown === null || isOutdated(row, query.dataUpdatedAt) ? [] : shown.reviewers}
       allowed={allowed}
       blocked={
         newer ? null : otherAccount ? (
@@ -816,10 +792,11 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
                   size="sm"
                   disabled={askedAt !== null}
                   onClick={() => {
-                    // An approval belongs to its version, made or only opened. A written note stays.
+                    // A verdict belongs to its version, made or only opened. A written note stays.
                     onDraft({
                       problem: null,
                       headSha: latest.headSha ?? null,
+                      ...(draft.form === "hand" ? {} : { sent: null }),
                       ...(draft.form === "approve" ? { form: null } : {}),
                     });
                     if (decided !== null)

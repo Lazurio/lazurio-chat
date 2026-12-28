@@ -16,9 +16,7 @@ import {
   approvalKey,
   approvalRows,
   EMPTY_DRAFT,
-  isWaiting,
   ownKey,
-  unsentText,
   type ApprovalDraft,
   type ApprovalRecord,
   type ApprovalRecords,
@@ -61,6 +59,12 @@ export const readApprovalWork = createEnvironmentRpcCommand(connectionAtomRuntim
   tag: WS_METHODS.pullRequestsDetail,
 });
 
+/** What was written about finished work, to find what an earlier attempt got through. */
+export const readApprovalComments = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:comments",
+  tag: WS_METHODS.pullRequestsActivity,
+});
+
 const approvalDraftsAtom = Atom.make<ReadonlyMap<string, ApprovalDraft>>(new Map()).pipe(
   Atom.keepAlive,
   Atom.withLabel("lazurio:approval-drafts"),
@@ -93,8 +97,8 @@ export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
 }
 
 /**
- * Decided rows stay only while the person can see them, or while they hold text not sent. What they
- * wrote stays, but not why the last attempt failed, which may be long over when they return.
+ * Decided rows stay only while the person can see them. What they wrote stays, but not why the last
+ * attempt failed, which may be long over when they return.
  */
 export function leaveApprovals() {
   const records = appAtomRegistry.get(approvalRecordsAtom);
@@ -105,12 +109,7 @@ export function leaveApprovals() {
   );
   appAtomRegistry.set(
     approvalRecordsAtom,
-    new Map(
-      [...records].map(([key, record]) => [
-        key,
-        unsentText(record.outcome) === null ? { ...record, left: true } : record,
-      ]),
-    ),
+    new Map([...records].map(([key, record]) => [key, { ...record, left: true }])),
   );
 }
 
@@ -137,7 +136,7 @@ export function useApprovalsCount(): string | null {
   const records = useApprovalRecords();
   if (query.data === null || !query.isSuccess) return null;
   const rows = approvalRows(query.data, query.dataUpdatedAt, records);
-  const count = rows.filter((row) => isWaiting(row.outcome)).length;
+  const count = rows.filter(({ outcome }) => outcome === null).length;
   const more = query.data.pullRequests.hasMore || query.data.issues.hasMore;
   return count === 0 ? null : more ? `${count}+` : String(count);
 }
