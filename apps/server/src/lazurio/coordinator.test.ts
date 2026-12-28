@@ -15,6 +15,7 @@ import type { ServerProvider } from "@t3tools/contracts/server";
 import type { ProviderAdapterEvent } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -51,6 +52,7 @@ import * as PullRequestProviderRegistry from "../pullRequest/PullRequestProvider
 import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as VcsProvisioningService from "../vcs/VcsProvisioningService.ts";
 import { startCoordinator } from "./coordinator.ts";
 
@@ -87,8 +89,13 @@ const layerSettlement = Layer.mergeAll(GitManager.layer, PendingSettleScripts.la
 const environmentId = EnvironmentId.make("environment:coordinator");
 const id = Hosting.COORDINATOR_THREAD_ID;
 
-/** The server's own services with its three managed folders, started as startup starts them. */
-const startedServer = Effect.fn("test.startedServer")(function* () {
+/**
+ * The server's own services with its three managed folders, started as startup starts them.
+ * `whileCreating` commits once the Coordinator's thread has its settings, before it is created.
+ */
+const startedServer = Effect.fn("test.startedServer")(function* (
+  whileCreating?: Effect.Effect<unknown, never, ServerSettings.ServerSettingsService>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-lazurio-" });
   const buddy = yield* fs.makeTempDirectoryScoped({ prefix: "t3-buddy-" });
@@ -142,6 +149,14 @@ const startedServer = Effect.fn("test.startedServer")(function* () {
   );
   return yield* Effect.gen(function* () {
     const projects = yield* ProjectService.ProjectService;
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    if (whileCreating !== undefined) {
+      const dispatch = orchestrator.dispatch;
+      vi.spyOn(orchestrator, "dispatch").mockImplementationOnce((command) => {
+        assert.equal(command.type, "thread.create");
+        return whileCreating.pipe(Effect.provide(services), Effect.andThen(dispatch(command)));
+      });
+    }
     yield* startCoordinator(modelSelection);
     const { project } = yield* projects.bootstrap({
       commandId: CommandId.make("root"),
@@ -149,7 +164,6 @@ const startedServer = Effect.fn("test.startedServer")(function* () {
       workspaceRoot: root,
       title: "Lazurio",
     });
-    const orchestrator = yield* Orchestrator.OrchestratorV2;
     const { thread } = yield* orchestrator.getThreadProjection(id);
     let commands = 0;
     const commandId = () => CommandId.make(`command:${++commands}`);
@@ -803,6 +817,110 @@ it.effect("keeps the Coordinator's thread permanent and pinned", () =>
       yield* settlement.drain;
       assert.isNull((yield* thread).settledOverride);
     }).pipe(Effect.provide(layerSettlement), Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("keeps the Coordinator on the default model until its first run or a pick", () =>
+  Effect.gen(function* () {
+    const { commandId, rootProject, send, services } = yield* startedServer();
+    yield* Effect.gen(function* () {
+      const eventSink = yield* EventSink.EventSinkV2;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const settings = yield* ServerSettings.ServerSettingsService;
+      const threads = yield* ProjectionStore.ProjectionStoreV2;
+      const model = threads.getThread(id).pipe(Effect.map((thread) => thread.modelSelection.model));
+      const pick = (name: string) =>
+        orchestrator.dispatch({
+          type: "thread.model-selection.set",
+          commandId: commandId(),
+          threadId: id,
+          modelSelection: { instanceId, model: name },
+        });
+      /**
+       * Changes the default and waits for the server's try to move the thread there. Says whether the
+       * try failed. It starts while `other` is in its commit, which holds the thread's lock.
+       */
+      const setDefault = Effect.fn("test.setDefault")(function* <E = never, R = never>(
+        name: string,
+        other?: Effect.Effect<unknown, E, R>,
+        instance = instanceId,
+      ) {
+        const committing = yield* Deferred.make<void>();
+        const tried = yield* Deferred.make<boolean>();
+        const move = orchestrator.changeModelBeforeFirstRun;
+        vi.spyOn(orchestrator, "changeModelBeforeFirstRun").mockImplementationOnce((input) =>
+          Deferred.await(committing).pipe(
+            Effect.andThen(move(input)),
+            Effect.onExit((exit) => Deferred.succeed(tried, Exit.isFailure(exit))),
+          ),
+        );
+        yield* settings.updateProjectSettingsOverrides(rootProject, (current) => ({
+          ...current,
+          defaultModelSelection: { instanceId: instance, model: name },
+        }));
+        if (other === undefined) {
+          yield* Deferred.succeed(committing, undefined);
+        } else {
+          const commit = eventSink.commitCommand;
+          vi.spyOn(eventSink, "commitCommand").mockImplementationOnce((input) =>
+            Deferred.succeed(committing, undefined).pipe(
+              Effect.andThen(Effect.repeat(Effect.yieldNow, { times: 1_000 })),
+              Effect.andThen(commit(input)),
+            ),
+          );
+          yield* other;
+        }
+        return yield* Deferred.await(tried);
+      });
+
+      // The host sets the default once the server runs. One that no adapter runs changes nothing.
+      assert.equal(yield* model, modelSelection.model);
+      const noAdapter = ProviderInstanceId.make("codex");
+      assert.isTrue(yield* setDefault("no-adapter", undefined, noAdapter));
+      assert.equal(yield* model, modelSelection.model);
+      assert.isFalse(yield* setDefault("default-1"));
+      assert.equal(yield* model, "default-1");
+      // A pick stays when the default changes. Back on the default the thread follows again.
+      yield* pick("picked");
+      yield* setDefault("default-2");
+      assert.equal(yield* model, "picked");
+      yield* pick("default-2");
+      yield* setDefault("default-3");
+      assert.equal(yield* model, "default-3");
+      // So does a pick made in the moment the server moves the thread.
+      yield* setDefault("default-4", pick("picked"));
+      assert.equal(yield* model, "picked");
+      // The first run keeps its model too, also when it starts in that moment.
+      yield* pick("default-4");
+      yield* setDefault("default-5", send(id));
+      assert.equal(yield* model, "default-4");
+    }).pipe(Effect.provide(services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("starts the Coordinator on the latest default and keeps a pick over a restart", () =>
+  Effect.gen(function* () {
+    const latest = { instanceId, model: "latest" };
+    const { commandId, services } = yield* startedServer(
+      Effect.flatMap(ServerSettings.ServerSettingsService, (settings) =>
+        settings.updateSettings({ defaultModelSelection: latest }),
+      ).pipe(Effect.orDie),
+    );
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threads = yield* ProjectionStore.ProjectionStoreV2;
+      const model = threads.getThread(id).pipe(Effect.map((thread) => thread.modelSelection));
+      assert.deepEqual(yield* model, latest);
+      const picked = { instanceId, model: "picked" };
+      yield* orchestrator.dispatch({
+        type: "thread.model-selection.set",
+        commandId: commandId(),
+        threadId: id,
+        modelSelection: picked,
+      });
+      yield* startCoordinator(modelSelection);
+      assert.deepEqual(yield* model, picked);
+    }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
