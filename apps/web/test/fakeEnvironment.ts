@@ -624,6 +624,8 @@ export function installFakeEnvironment(
     readonly providers?: ReadonlyArray<unknown>;
     readonly settings?: Record<string, unknown>;
     readonly scratchWorkspaceRoot?: string;
+    /** The host's managed Folder and main Chat. */
+    readonly managed?: Pick<ServerConfig, "lazurioManagedFolder" | "lazurioMainChat">;
     /** Groups the project with its copy on another machine. */
     readonly repositoryIdentity?: OrchestrationProjectShell["repositoryIdentity"];
   },
@@ -637,6 +639,7 @@ export function installFakeEnvironment(
       options?.scratchWorkspaceRoot,
     ),
     keybindings: options?.keybindings ?? DEFAULT_RESOLVED_KEYBINDINGS,
+    ...options?.managed,
   };
   dispatched = [];
   acceptCommands = options?.acceptCommands === true;

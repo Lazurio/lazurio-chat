@@ -1,6 +1,7 @@
 import { CommandId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
+import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -51,6 +52,15 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     folder,
   );
   if (problem !== undefined) return yield* Effect.fail(problem);
+  let thread = yield* threads.findThread(COORDINATOR_THREAD_ID);
+  if (thread !== null) {
+    // Checked before the bootstrap, so a thread that cannot be used leaves no project behind.
+    if (thread.deletedAt !== null)
+      return yield* Effect.fail("The Coordinator's thread is deleted.");
+    const home = Option.getOrUndefined(yield* projects.getById(thread.projectId));
+    if (home?.workspaceRoot !== folder)
+      return yield* Effect.fail("The Coordinator's thread belongs to another folder.");
+  }
 
   const { project } = yield* projects.bootstrap({
     commandId: yield* commandId,
@@ -58,7 +68,6 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     workspaceRoot: folder,
     title: "Coordinator",
   });
-  let thread = yield* threads.findThread(COORDINATOR_THREAD_ID);
   if (thread === null) {
     // The same defaults as a new thread in the root project.
     const root = Option.getOrNull(yield* projects.getByWorkspaceRoot(managed.root));
@@ -84,8 +93,13 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     });
     thread = yield* threads.getThread(COORDINATOR_THREAD_ID);
   }
-  if (thread.projectId !== project.id)
-    return yield* Effect.fail("The Coordinator's thread belongs to another folder.");
+  if (thread.archivedAt !== null) {
+    yield* orchestrator.dispatch({
+      type: "thread.unarchive",
+      commandId: yield* commandId,
+      threadId: COORDINATOR_THREAD_ID,
+    });
+  }
   if (thread.autoSettleDisabledAt == null) {
     yield* orchestrator.dispatch({
       type: "thread.auto-settle.set",
@@ -95,10 +109,17 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     });
   }
   if (thread.pinnedAt == null) {
+    // Above the pins already there: without a key a client sorts it below them.
+    const orderKey = topOfPinnedRunOrderKey(
+      (yield* threads.listActiveShellIndex()).flatMap((entry) =>
+        entry.pinnedAt == null ? [] : [entry.pinOrderKey],
+      ),
+    );
     yield* orchestrator.dispatch({
       type: "thread.pin",
       commandId: yield* commandId,
       threadId: COORDINATOR_THREAD_ID,
+      ...(orderKey === null ? {} : { orderKey }),
     });
   }
   managed.mainChat = { threadId: COORDINATOR_THREAD_ID, projectId: project.id };

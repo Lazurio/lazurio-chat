@@ -1,4 +1,4 @@
-import { folders, isHiddenFolder } from "../lazurio/folder.ts";
+import { allowedWorkspace, folders } from "../lazurio/folder.ts";
 import {
   AgentSessionImportProjectChangedError,
   AgentSessionImportProjectNotFoundError,
@@ -25,6 +25,7 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -155,6 +156,7 @@ function historyTruncatedEvent(input: {
 }
 
 const make = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
   const scanner = yield* AgentSessionScanner.AgentSessionScanner;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projects = yield* ProjectService.ProjectService;
@@ -170,8 +172,6 @@ const make = Effect.gen(function* () {
     input: AgentSessionImportInput,
   ) {
     const project = yield* projects.getById(input.projectId).pipe(
-      // An imported session would be a second thread in a folder that takes no other.
-      Effect.map(Option.filter((found) => !isHiddenFolder(folders, found.workspaceRoot))),
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-projects", cause })),
       Effect.flatMap(
         Option.match({
@@ -181,6 +181,10 @@ const make = Effect.gen(function* () {
         }),
       ),
     );
+    // An import writes its threads past the orchestrator, which would check their folder.
+    if (folders && !(yield* allowedWorkspace(fileSystem, folders.root, project, null))) {
+      return yield* new AgentSessionImportProjectNotFoundError({ projectId: input.projectId });
+    }
     if (
       input.expectedWorkspaceRoot !== undefined &&
       normalizeProjectPathForComparison(project.workspaceRoot) !==

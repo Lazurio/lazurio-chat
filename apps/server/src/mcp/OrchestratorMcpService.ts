@@ -1891,7 +1891,7 @@ const make = Effect.gen(function* () {
     );
     return projectId === parent.thread.projectId
       ? parent
-      : { ...parent, thread: { ...parent.thread, projectId, branch: null } };
+      : { ...parent, thread: { ...parent.thread, projectId, branch: null, worktreePath: null } };
   });
 
   const loadThreadCaller = Effect.fn("OrchestratorMcpService.loadThreadCaller")(function* (
@@ -3073,7 +3073,11 @@ const make = Effect.gen(function* () {
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
       function* (scope, input) {
         const { parent } = yield* loadCaller(scope, []);
-        const projectId = input.projectId ?? parent?.thread.projectId;
+        // The caller's own project, and the one its unbound tasks go to when that is another.
+        const projectIds =
+          input.projectId !== undefined
+            ? [input.projectId]
+            : parent && [parent.thread.projectId, (yield* asWorkParent(parent)).thread.projectId];
         const { tasks } = yield* scheduledTasks
           .list()
           .pipe(
@@ -3085,7 +3089,7 @@ const make = Effect.gen(function* () {
           tasks: tasks
             .filter(
               (task) =>
-                (projectId === undefined || task.projectId === projectId) &&
+                (projectIds === undefined || projectIds.includes(task.projectId)) &&
                 (input.scheduledTaskId === undefined || task.id === input.scheduledTaskId),
             )
             .map((task) => {
@@ -3132,14 +3136,10 @@ const make = Effect.gen(function* () {
               ? parent.thread.id
               : null;
         // Reset the workspace only when the binding flips, so unbinding cannot leave runs in the shared checkout.
-        const projectId =
-          threadId === null && parent?.thread.projectId === existing.projectId
-            ? (yield* asWorkParent(parent)).thread.projectId
-            : existing.projectId;
         const workspaceStrategy =
           (threadId === null) === (existing.threadId === null)
             ? existing.workspaceStrategy
-            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, projectId);
+            : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId);
         const upsertInput: ScheduledTaskUpsertInput = {
           id: existing.id,
           requireExisting: true,
@@ -3147,7 +3147,7 @@ const make = Effect.gen(function* () {
           prompt: input.prompt ?? existing.prompt,
           enabled: input.enabled ?? existing.enabled,
           schedule: input.schedule ?? existing.schedule,
-          projectId,
+          projectId: existing.projectId,
           threadId,
           threadMode:
             input.freshSession === undefined && input.bindToCurrentThread === undefined

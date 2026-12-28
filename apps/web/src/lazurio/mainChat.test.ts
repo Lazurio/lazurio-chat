@@ -1,7 +1,7 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { expect, it } from "vite-plus/test";
 
-import { newThreadProject } from "./mainChat";
+import { homeStartProject, newThreadProject } from "./mainChat";
 
 const environmentId = EnvironmentId.make("local");
 const project = (id: string, workspaceRoot: string, archivedAt: string | null = null) => ({
@@ -33,4 +33,22 @@ it("keeps the project where there is no main Chat", () => {
     coordinator,
   );
   expect(newThreadProject(coordinator, projects, undefined)).toBe(coordinator);
+});
+
+it("starts the home page's draft only where a thread can open", () => {
+  expect(homeStartProject(coordinator, projects, config, "connected")).toBe(root);
+  expect(homeStartProject(root, projects, config, "connected")).toBe(root);
+  // The Folder's project is not listed yet.
+  expect(homeStartProject(coordinator, [coordinator], config, "connected")).toBeNull();
+  expect(homeStartProject(root, projects, {}, "connected")).toBe(root);
+});
+
+it.each([
+  ["available", null],
+  ["connecting", null],
+  ["connected", null],
+  ["reconnecting", coordinator],
+  ["offline", coordinator],
+] as const)("waits for the config of an Environment that is %s", (phase, expected) => {
+  expect(homeStartProject(coordinator, projects, null, phase)).toBe(expected);
 });

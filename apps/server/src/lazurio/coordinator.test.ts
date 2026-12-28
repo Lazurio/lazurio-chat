@@ -7,6 +7,7 @@ import {
   MessageId,
   ProjectId,
   ProviderTurnId,
+  type ScheduledTaskId,
   ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
@@ -38,6 +39,7 @@ import * as PendingSettleScripts from "../orchestration-v2/PendingSettleScripts.
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSettlementService from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
@@ -47,6 +49,7 @@ import * as PullRequestFilesViewed from "../persistence/PullRequestFilesViewed.t
 import * as PullRequestProviderRegistry from "../pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
+import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as VcsProvisioningService from "../vcs/VcsProvisioningService.ts";
 import { startCoordinator } from "./coordinator.ts";
 
@@ -401,11 +404,21 @@ it.effect("shows the Coordinator's project to clients and offers it to nobody el
 it.effect("starts the Coordinator's threads and tasks in the root project", () =>
   Effect.gen(function* () {
     const server = yield* startedServer();
-    const { coordinatorProject, rootProject, scope, send } = server;
+    const { commandId, coordinator, coordinatorProject, rootProject, scope, send } = server;
     yield* Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const service = yield* OrchestratorMcpService.OrchestratorMcpService;
       const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+      // Its own folder named as its checkout must not follow the work it starts.
+      yield* orchestrator.dispatch({
+        type: "thread.workspace.move",
+        commandId: commandId(),
+        threadId: id,
+        projectId: coordinatorProject,
+        worktreePath: coordinator,
+        expectedProjectId: coordinatorProject,
+        expectedWorktreePath: null,
+      });
       yield* send(id);
       const projectOf = (threadId: ThreadId) =>
         orchestrator
@@ -466,6 +479,97 @@ it.effect("starts the Coordinator's threads and tasks in the root project", () =
         schedule: { type: "interval", everyMs: 3_600_000 },
       });
       assert.equal(bound.projectId, coordinatorProject);
+      // It sees both, wherever they live.
+      const listed = yield* service.listScheduledTasks(scope, {});
+      assert.sameMembers(
+        listed.tasks.map((row) => row.scheduledTaskId),
+        [unbound.scheduledTaskId, bound.scheduledTaskId],
+      );
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("saves no scheduled task that would open threads in the Coordinator's folder", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { coordinatorProject, createThread, rootProject, scope, send } = server;
+    yield* Effect.gen(function* () {
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+      const only = "The Coordinator's folder holds only its own thread and its side chats.";
+      const schedule = { type: "interval", everyMs: 3_600_000 } as const;
+      const task = {
+        title: "Report",
+        prompt: "Report.",
+        enabled: true,
+        schedule,
+        projectId: coordinatorProject,
+        threadId: null,
+        threadMode: "new_thread",
+        workspaceStrategy: { type: "root" },
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      } as const;
+      const other = ThreadId.make("other");
+      yield* createThread(other, rootProject);
+      yield* send(id);
+      yield* send(other);
+      const fromOther: McpInvocationScope = {
+        ...scope,
+        requestNamespace: "provider-session:other",
+        thread: { ...scope.thread!, threadId: other },
+      };
+
+      assert.include(yield* refusal(tasks.upsert(task)), only);
+      for (const caller of [scope, fromOther]) {
+        assert.include(
+          yield* refusal(
+            service.scheduleTask(caller, {
+              prompt: "Report.",
+              schedule,
+              projectId: coordinatorProject,
+              bindToCurrentThread: false,
+            }),
+          ),
+          only,
+        );
+      }
+      assert.deepEqual((yield* tasks.list()).tasks, []);
+
+      // Unbound from the Coordinator's thread, a task opens its threads in the root project.
+      const bind = tasks.upsert({ ...task, threadId: id, threadMode: "continue" });
+      const client: McpInvocationScope = {
+        environmentId,
+        requestNamespace: "client:external",
+        thread: undefined,
+        client: {
+          sessionId: "external",
+          label: "External",
+          access: "full-access",
+          linked: false,
+          hostedAppUrl: undefined,
+        },
+        capabilities: new Set(["orchestration"]),
+        issuedAt: 1,
+      };
+      for (const unbind of [
+        ...[scope, fromOther, client].map(
+          (caller) => (scheduledTaskId: ScheduledTaskId) =>
+            service.updateScheduledTask(caller, { scheduledTaskId, bindToCurrentThread: false }),
+        ),
+        // As the web's task form saves it.
+        (taskId: ScheduledTaskId) => tasks.upsert({ ...task, id: taskId, unbindThread: true }),
+      ]) {
+        const { task: bound } = yield* bind;
+        assert.deepInclude(bound, { projectId: coordinatorProject, threadId: id });
+        yield* unbind(bound.id);
+        const { tasks: saved } = yield* tasks.list();
+        assert.deepInclude(
+          saved.find((candidate) => candidate.id === bound.id),
+          { projectId: rootProject, threadId: null, workspaceStrategy: { type: "root" } },
+        );
+      }
     }).pipe(Effect.provide(server.services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
@@ -629,32 +733,21 @@ it.effect("keeps the Coordinator's thread permanent and pinned", () =>
           reason,
         );
       }
-      for (const change of [{ archived: true }, { delete: true }]) {
-        assert.notEqual(
-          yield* refusal(
-            "delete" in change
-              ? projects.delete({
-                  projectId: coordinatorProject,
-                  commandId: commandId(),
-                  force: true,
-                })
-              : projects.update({
-                  projectId: coordinatorProject,
-                  commandId: commandId(),
-                  ...change,
-                }),
-          ),
-          "accepted",
-        );
+      const project = { projectId: coordinatorProject, commandId: commandId() };
+      for (const change of [
+        projects.update({ ...project, archived: true }),
+        projects.delete({ ...project, force: true }),
+      ]) {
+        assert.include(yield* refusal(change), "The managed Folder determines the active project.");
       }
       assert.deepEqual(yield* thread, before);
-      assert.notEqual(
+      assert.include(
         yield* refusal(
           Effect.flatMap(VcsProvisioningService.VcsProvisioningService, (vcs) =>
             vcs.initRepository({ cwd: coordinator }),
           ),
         ),
-        "accepted",
+        "Cannot initialize a repository at a managed root.",
       );
 
       yield* orchestrator.dispatch({
@@ -694,6 +787,26 @@ it.effect("keeps the Coordinator's thread permanent and pinned", () =>
       yield* settlement.drain;
       assert.isNull((yield* thread).settledOverride);
     }).pipe(Effect.provide(layerSettlement), Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("tells the Coordinator's agent at once that its thread stays open", () =>
+  Effect.gen(function* () {
+    const server = yield* startedServer();
+    const { commandId, send } = server;
+    yield* Effect.gen(function* () {
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      yield* send(id);
+      for (const action of ["settle", "archive"] as const) {
+        assert.include(
+          yield* refusal(
+            threads.closeThread({ action, threadId: id, commandId: commandId(), byOwnAgent: true }),
+          ),
+          "The Coordinator's thread is permanent.",
+          action,
+        );
+      }
+    }).pipe(Effect.provide(server.services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

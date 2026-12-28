@@ -784,6 +784,106 @@ it.effect("keeps the Coordinator's conversation while its folder is gone", () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+it.effect("leaves everything as it is when the Coordinator's folder is another one", () =>
+  Effect.gen(function* () {
+    const server = yield* managedServer();
+    const { fs, coordinator } = server;
+    yield* server.start(coordinator);
+    const first = yield* server.state;
+    const other = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-managed-other-" });
+    assert.isUndefined((yield* server.start(other)).coordinator);
+    const moved = yield* server.state;
+    assert.lengthOf(moved.projects, 2);
+    assert.deepEqual(moved.thread, first.thread);
+    assert.include(JSON.stringify(server.warnings), "belongs to another folder");
+    yield* server.start(other);
+    assert.deepEqual(yield* server.state, moved);
+
+    yield* server.start(coordinator);
+    assert.deepEqual((yield* server.state).projects, first.projects);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("pins the Coordinator's thread above the pinned ones", () =>
+  Effect.gen(function* () {
+    const server = yield* managedServer();
+    const { root, coordinator } = server;
+    yield* server.start(undefined);
+    const threadId = ThreadId.make("pinned-before");
+    yield* server.run(
+      Effect.gen(function* () {
+        const projects = yield* ProjectService.ProjectService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const project = Option.getOrThrow(yield* projects.getByWorkspaceRoot(root));
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("create-pinned"),
+          threadId,
+          projectId: project.id,
+          title: "Pinned",
+          modelSelection: { instanceId: ProviderInstanceId.make("custom"), model: "custom-model" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.pin",
+          commandId: CommandId.make("pin"),
+          threadId,
+          orderKey: "m",
+        });
+      }),
+    );
+    yield* server.start(coordinator);
+    const key = (yield* server.state).thread?.pinOrderKey;
+    assert.isString(key);
+    assert.isTrue(key! < "m");
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("brings back an archived Coordinator's thread and starts without a deleted one", () =>
+  Effect.gen(function* () {
+    const server = yield* managedServer();
+    const { root, coordinator } = server;
+    yield* server.start(coordinator);
+    const first = yield* server.state;
+    // Only a server that does not manage the folders lets either happen.
+    const change = (type: "thread.archive" | "thread.delete") => {
+      vi.spyOn(Hosting, "folders", "get").mockReturnValue(undefined);
+      return server.run(
+        Effect.flatMap(Orchestrator.OrchestratorV2, (orchestrator) =>
+          orchestrator.dispatch({
+            type,
+            commandId: CommandId.make(type),
+            threadId: Hosting.COORDINATOR_THREAD_ID,
+          }),
+        ),
+      );
+    };
+    yield* change("thread.archive");
+    assert.isNotNull((yield* server.state).thread?.archivedAt);
+    assert.isDefined((yield* server.start(coordinator)).mainChat);
+    const restored = (yield* server.state).thread;
+    assert.isNull(restored?.archivedAt);
+    assert.isNotNull(restored?.pinnedAt);
+    assert.deepEqual(server.warnings, []);
+
+    yield* change("thread.delete");
+    const without = yield* server.start(coordinator);
+    assert.isUndefined(without.coordinator);
+    assert.isUndefined(without.mainChat);
+    const deleted = yield* server.state;
+    assert.deepEqual(deleted.listed, [root]);
+    assert.lengthOf(deleted.projects, first.projects.length);
+    assert.include(JSON.stringify(server.warnings), "The Coordinator's thread is deleted.");
+    yield* server.start(coordinator);
+    assert.deepEqual(yield* server.state, deleted);
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("parks automatic pull until activation without delaying command readiness", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

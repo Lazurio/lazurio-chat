@@ -1,9 +1,9 @@
 import {
   CommandId,
   MessageId,
+  ProjectId,
   ScheduledTaskId,
   ThreadId,
-  type ProjectId,
   type RunId,
 } from "@t3tools/contracts/baseSchemas";
 import { PROVIDER_SEND_TURN_MAX_INPUT_CHARS } from "@t3tools/contracts/chatAttachment";
@@ -66,6 +66,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import { folders, workspaceRefusal } from "../lazurio/folder.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
@@ -2345,6 +2346,38 @@ export const layer = Layer.effect(
       return { task: saved };
     });
 
+    /**
+     * Where a saved task lives. The Coordinator's folder takes no new thread, so a task that opens
+     * its own is refused there, and one that leaves that folder's thread goes to the root project.
+     */
+    const taskPlace = Effect.fnUntraced(function* (
+      { projectId, workspaceStrategy }: ScheduledTaskUpsertInput,
+      id: ScheduledTaskId,
+      threadId: ThreadId | null,
+      existingTask: ScheduledTask | null,
+    ) {
+      const kept = { projectId, workspaceStrategy };
+      if (threadId !== null || folders?.coordinator === undefined) return kept;
+      const projects = yield* sql<{ project_id: string; workspace_root: string }>`
+        SELECT project_id, workspace_root FROM projection_projects
+        WHERE workspace_root IN (${folders.root}, ${folders.coordinator})
+          AND archived_at IS NULL AND deleted_at IS NULL
+      `;
+      const project = projects.find((row) => row.project_id === projectId);
+      if (project?.workspace_root !== folders.coordinator) return kept;
+      const root = projects.find((row) => row.workspace_root === folders?.root);
+      if (
+        root !== undefined &&
+        existingTask?.threadId != null &&
+        existingTask.projectId === projectId
+      ) {
+        const workspaceStrategy = { type: "root" } as const;
+        return { projectId: ProjectId.make(root.project_id), workspaceStrategy };
+      }
+      const reason = workspaceRefusal(folders, { id: undefined }, project.workspace_root, "");
+      return yield* taskError(reason, { taskId: id });
+    });
+
     const saveTaskInTx = Effect.fnUntraced(function* (
       id: ScheduledTaskId,
       input: ScheduledTaskUpsertInput,
@@ -2373,6 +2406,7 @@ export const layer = Layer.effect(
         existingTask.projectId !== input.projectId &&
         keptThreadId === existingTask.threadId;
       const threadId = threadMode === "new_thread" || movedOffThread ? null : keptThreadId;
+      const place = yield* taskPlace(input, id, threadId, existingTask);
       // Refused on save rather than at run time; a disabled task can still be saved, so one
       // stored above the ceiling can be turned off before its mode is lowered. A task bound to a
       // thread runs in that thread's mode, which the orchestrator checks instead. Checked before
@@ -2463,12 +2497,12 @@ export const layer = Layer.effect(
         prompt: input.prompt,
         enabled,
         schedule,
-        projectId: input.projectId,
+        projectId: place.projectId,
         threadId,
         threadMode,
         // Omitted keeps the stored mode, so clients and tools that predate it keep it on re-save.
         sendMode: input.sendMode ?? existingTask?.sendMode ?? "queue",
-        workspaceStrategy: input.workspaceStrategy,
+        workspaceStrategy: place.workspaceStrategy,
         modelSelection: input.modelSelection,
         runtimeMode: input.runtimeMode,
         interactionMode: input.interactionMode,

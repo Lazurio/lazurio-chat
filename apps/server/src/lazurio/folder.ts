@@ -46,6 +46,13 @@ const isCoordinatorThread = ({ id, lineage }: FolderThread) =>
   id === COORDINATOR_THREAD_ID ||
   (lineage?.sideChat === true && lineage.parentThreadId === COORDINATOR_THREAD_ID);
 
+export const PERMANENT_THREAD =
+  "The Coordinator's thread is permanent. It cannot be archived, deleted, moved, settled, snoozed, or unpinned.";
+
+/** Whether the thread is one that nothing may hide, close, or take away. */
+export const isPermanentThread = (managed: ManagedFolders | undefined, id: ThreadId) =>
+  managed !== undefined && id === COORDINATOR_THREAD_ID;
+
 /**
  * The folders whose projects agents and the CLI are never offered for work. Clients do get the
  * Coordinator's project, because its thread opens like any other.
@@ -101,7 +108,7 @@ export const permanentThreadRefusal = (event: OrchestrationV2DomainEvent) => {
     default:
       return undefined;
   }
-  return "The Coordinator's thread is permanent. It cannot be archived, deleted, moved, settled, snoozed, or unpinned.";
+  return PERMANENT_THREAD;
 };
 
 /**

@@ -1,7 +1,7 @@
 import {
   allowedWorkspace,
-  COORDINATOR_THREAD_ID,
   folders,
+  isPermanentThread,
   newWorkProjectId,
   permanentThreadRefusal,
   workFolder,
@@ -21446,7 +21446,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             return;
           // An automatic arm never shortens a snooze the user chose, nor hides the permanent thread.
           const keepsSnooze =
-            input.threadId === COORDINATOR_THREAD_ID ||
+            isPermanentThread(folders, input.threadId) ||
             (thread.snoozedUntil != null &&
               DateTime.toEpochMillis(thread.snoozedUntil) >
                 Date.parse(input.limitRecovery.resetAt));
