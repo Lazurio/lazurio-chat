@@ -8,14 +8,8 @@ import { figurePlaceAtom, followChat, followSheets } from "./figurePlace";
 import { SHELL_COLORS, useShellPhoneLayout } from "./shellPanel";
 
 /**
- * The person's Buddy, drawn by the shell with his window. The shell takes his address from the
- * signed-in account and draws nothing without it, and without the shell this is an empty element.
- * Chat only says where the figure stands until the person moves it.
- *
- * Only the signed-in web app mounts it, once beside the routes, so his window outlives navigation.
- * His layer is over the chat's header and its controls (50). It follows the layout in the page, so
- * dialogs and menus in their portals stay over it. An open sheet (46) and the full-screen recap would
- * not, so the layer steps under them.
+ * The person's Buddy, drawn by the shell with his window; without the shell an empty element. His layer
+ * is over the chat's header (50) and under dialogs and menus. Sheets (46) and the recap would be under it.
  */
 export function Buddy() {
   const recap = useLocation({ select: (location) => location.pathname === "/wrapped" });
