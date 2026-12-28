@@ -20,7 +20,6 @@ import {
 } from "~/components/pullRequest/PullRequestMarkdown";
 import {
   ApprovalNote,
-  PullRequestActorAvatar,
   pullRequestChecksState,
   pullRequestChecksStatePresentation,
 } from "~/components/pullRequest/pullRequestPresentation";
@@ -35,6 +34,8 @@ import { type EnvironmentQueryView, useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { textDirection } from "~/textDirection";
+import styles from "./approvals.module.css";
+import { ApprovalAvatar } from "./ApprovalAvatar";
 import { ApprovalForm } from "./ApprovalForm";
 import {
   approvalEffect,
@@ -117,7 +118,7 @@ function Comments({
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-sm text-muted-foreground underline underline-offset-2"
+          className="flex items-center text-sm text-info-foreground underline underline-offset-2 pointer-coarse:min-h-11"
         >
           <T>Older comments are on GitHub</T>
         </a>
@@ -125,7 +126,7 @@ function Comments({
       {comments.map((comment) => (
         <article key={comment.id} className="flex min-w-0 flex-col gap-1.5">
           <h4 className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <PullRequestActorAvatar actor={comment.author} />
+            <ApprovalAvatar actor={comment.author} small />
             <span className="truncate font-medium text-foreground">
               {personName(comment.author)}
             </span>
@@ -147,7 +148,10 @@ function Notice({ children, action }: { children: ReactNode; action?: ReactNode 
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/30 bg-warning-surface px-3 py-2 text-sm"
+      className={cn(
+        styles.card,
+        "flex flex-wrap items-center justify-between gap-3 border border-warning/30 bg-warning-surface px-4 py-3.5 text-sm",
+      )}
     >
       <span className="min-w-0 wrap-anywhere">{children}</span>
       {action}
@@ -166,12 +170,17 @@ function ReadFailure({
   return (
     <Notice
       action={
-        <span className="flex gap-2">
-          <Button size="xs" variant="outline" onClick={query.refresh} disabled={query.isPending}>
+        <span className="flex flex-wrap gap-2">
+          <Button
+            size="sm-touch"
+            variant="outline"
+            onClick={query.refresh}
+            disabled={query.isPending}
+          >
             <T>Retry</T>
           </Button>
           <Button
-            size="xs"
+            size="sm-touch"
             variant="outline"
             render={<a href={url} target="_blank" rel="noopener noreferrer" />}
           >
@@ -248,7 +257,10 @@ function Outcome({
       tabIndex={-1}
       data-approval-focus
       data-workspace-focus-default
-      className="flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 outline-none"
+      className={cn(
+        styles.card,
+        "flex flex-col gap-3 bg-muted px-4 py-3.5 focus-visible:outline-2 focus-visible:outline-ring",
+      )}
     >
       <div className="flex items-start gap-3">
         <CheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
@@ -266,7 +278,7 @@ function Outcome({
       {passed === null ? null : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button
-            size="sm"
+            size="sm-touch"
             variant="outline"
             aria-describedby={passed.added ? undefined : keptId}
             onClick={onTakeBack}
@@ -391,12 +403,12 @@ function DetailBody({
   };
   const start = (next: ApprovalFormKind) => () =>
     onDraft({ form: next, version: work && versionOf(work), sent: null, problem: null });
-  const primary = allowed.includes("approve");
+  const primary = allowed[0];
   return (
     <PullRequestMarkdownContext value={markdown}>
       <div ref={region} className="flex flex-1 flex-col gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <PullRequestActorAvatar actor={item.author} className="size-9 text-sm" />
+        <div className="flex min-w-0 items-center gap-2">
+          <ApprovalAvatar actor={item.author} />
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-sm font-medium">{personName(item.author)}</span>
             <span className="truncate text-xs text-muted-foreground">
@@ -411,7 +423,7 @@ function DetailBody({
             )}
           </div>
         </div>
-        <h2 className="text-lg font-semibold wrap-anywhere" dir={textDirection(item.title)}>
+        <h2 className="text-xl font-bold wrap-anywhere" dir={textDirection(item.title)}>
           {item.title}
         </h2>
         {/* Always here, so a screen reader hears what is put into it. */}
@@ -450,7 +462,7 @@ function DetailBody({
           />
         ) : allowed.length === 0 ? (
           blocked === null ? null : (
-            <div className="flex flex-col gap-3 border-t border-border pt-4 text-sm text-muted-foreground">
+            <div className="flex flex-col gap-3 pt-4 text-sm text-muted-foreground">
               <p>{blocked}</p>
               <Written text={draft.note} />
             </div>
@@ -459,9 +471,14 @@ function DetailBody({
           <>
             {/* Of a form that cannot be sent any more. */}
             {draft.form === null ? null : <Written text={draft.note} />}
-            <div className="sticky bottom-0 -mx-4 mt-auto flex flex-col gap-2 border-t border-border bg-background px-4 py-4">
-              {primary ? (
-                <Button data-approval-focus size="lg" className="w-full" onClick={start("approve")}>
+            <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-card py-4">
+              {primary === "approve" ? (
+                <Button
+                  data-approval-focus
+                  size="touch"
+                  className="w-full"
+                  onClick={start("approve")}
+                >
                   <CheckIcon aria-hidden />
                   {gt({ context: "verb, approve finished work" })`Approve`}
                 </Button>
@@ -473,14 +490,14 @@ function DetailBody({
                     ["changes", gt`Send back for changes`],
                     ["author", gt`Return to author`],
                   ] as const
-                ).map(([next, label], index) =>
+                ).map(([next, label]) =>
                   allowed.includes(next) ? (
                     <Button
                       key={next}
-                      size="lg"
+                      size="touch"
                       variant="outline"
                       className="flex-1"
-                      data-approval-focus={!primary && index === 0 ? "" : undefined}
+                      data-approval-focus={next === primary ? "" : undefined}
                       onClick={start(next)}
                     >
                       {label}
@@ -512,7 +529,7 @@ function Facts({ facts }: { facts: ReadonlyArray<readonly [label: string, value:
 function GitHubLink({ url }: { url: string }) {
   return (
     <Button
-      size="sm"
+      size="sm-touch"
       variant="outline"
       render={<a href={url} target="_blank" rel="noopener noreferrer" />}
     >
@@ -796,7 +813,7 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
               />
               <div className="flex flex-wrap gap-2">
                 <Button
-                  size="sm"
+                  size="sm-touch"
                   variant="outline"
                   render={
                     <Link
@@ -823,7 +840,7 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
             <Notice
               action={
                 <Button
-                  size="sm"
+                  size="sm-touch"
                   disabled={askedAt !== null}
                   onClick={() => {
                     // A verdict belongs to its version, made or only opened. A written note stays.
@@ -860,11 +877,13 @@ export function ApprovalDetail({ onBack, ...props }: DetailProps & { onBack: () 
   const { row, account, environmentId } = props;
   const project = useAnyProject(environmentId);
   return (
-    <div className="flex min-h-full flex-col gap-4 px-4 pt-4">
+    <div
+      className={cn(styles.detail, "flex min-h-full flex-col gap-4 pt-5.5 pb-3.5 wrap-anywhere")}
+    >
       <Button
-        size="sm"
+        size="sm-touch"
         variant="ghost-muted"
-        className="self-start @3xl/approvals:hidden"
+        className="-ml-2 self-start @3xl/approvals:hidden"
         onClick={onBack}
       >
         <ArrowLeftIcon aria-hidden />

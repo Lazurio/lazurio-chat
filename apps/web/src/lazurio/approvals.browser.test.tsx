@@ -119,6 +119,17 @@ describe("the list", () => {
       "request/acme/web/35",
       "review/acme/web/40",
     ]);
+    const waiting = (count: number) =>
+      expect
+        .element(page.getByRole("heading", { name: `Waiting on you · ${count}` }))
+        .toBeVisible();
+    await waiting(4);
+    const color = (title: RegExp, initials: string) =>
+      getComputedStyle(row(title).getByText(initials, { exact: true }).element()).backgroundColor;
+    const petra = color(/Doprava v nabídce/, "PM");
+    expect(color(/Počítat pouze/, "PM")).toBe(petra);
+    expect(color(/Termín montáže/, "JH")).not.toBe(petra);
+
     // Numbers belong to the details.
     expect(document.body.textContent).not.toContain("#38");
 
@@ -126,8 +137,10 @@ describe("the list", () => {
     await vi.waitFor(() => expect(rows()).toEqual(["review/acme/web/42", "review/acme/web/40"]));
     expect(screen.router.state.location.search).toEqual({ filter: "reviews" });
 
+    await waiting(2);
     await userEvent.fill(page.getByRole("searchbox"), "horak");
     await vi.waitFor(() => expect(rows()).toEqual(["review/acme/web/40"]));
+    await waiting(1);
     await userEvent.fill(page.getByRole("searchbox"), "nobody");
     await see("No match. Try another title or name.");
   });
@@ -404,6 +417,7 @@ describe("finished work", () => {
     await vi.waitFor(() =>
       expect(document.activeElement?.textContent).toContain("It is waiting to be merged."),
     );
+    await expect.element(page.getByRole("heading", { name: "Waiting on you · 3" })).toBeVisible();
     expect(button("Approve").query()).toBeNull();
   });
 
