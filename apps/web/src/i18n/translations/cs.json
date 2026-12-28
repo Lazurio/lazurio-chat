@@ -4440,7 +4440,7 @@
   "85b5375ebd871231": ["GitHub omezuje počet požadavků do ", ["time"], ". Pak to zkuste znovu."],
   "0b9a391b35a941c5": "Toto Prostředí je teď na GitHubu přihlášené jiným účtem. Obnovte seznam a rozhodněte znovu.",
   "f46b1830b9e9deab": "Požadavek se mezitím na GitHubu možná změnil. Zkontrolujte ho a rozhodněte znovu.",
-  "17122082ca06a64b": "GitHub nezměnil, kdo požadavek má. Váš účet na to tady nejspíš nemá právo, nebo tomuto člověku požadavky přidělit nejde.",
+  "7e10b29d82c69a97": "GitHub nezměnil, kdo to má. Váš účet na to tady nejspíš nemá právo, nebo to tomuto člověku přidělit nejde.",
   "da5243f852a0b377": "GitHub už tento požadavek vašemu účtu neukazuje.",
   "b0de46fbeff058db": "Váš účet na GitHubu na to nemá právo.",
   "38b3fd631ee31aa5": ["Váš účet na GitHubu na to nemá právo. GitHub uvádí: ", ["detail"]],

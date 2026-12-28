@@ -13950,7 +13950,7 @@
   "85b5375ebd871231": ["GitHub ограничивает запросы до ", ["time"], ". Попробуйте снова после этого."],
   "0b9a391b35a941c5": "This environment is now signed in to GitHub with another account. Refresh the list and decide again.",
   "f46b1830b9e9deab": "This request may have changed on GitHub meanwhile. Check it and decide again.",
-  "17122082ca06a64b": "GitHub did not change who has the request. Your account may not have the right to do it here, or this person cannot take requests.",
+  "7e10b29d82c69a97": "GitHub did not change who has it. Your account may not have the right to do it here, or this person cannot take it.",
   "da5243f852a0b377": "GitHub does not show this request to your account any more.",
   "b0de46fbeff058db": "Your GitHub account may not do this.",
   "38b3fd631ee31aa5": ["Your GitHub account may not do this. GitHub says: ", ["detail"]],

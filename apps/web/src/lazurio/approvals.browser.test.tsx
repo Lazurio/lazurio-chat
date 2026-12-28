@@ -98,11 +98,10 @@ const nowWith = (...people: typeof github.request.assignees) => {
   github.asked = people.map(({ login }) => login);
 };
 /** Sends the open form, which fails, and lets the screen read the item again after it. */
-const fail = async (name: string, text: string | RegExp, reads = 2) => {
-  const before = github.itemReads;
+const fail = async (name: string, text: string | RegExp) => {
   await click(name);
   await refused(text);
-  await vi.waitFor(() => expect(github.itemReads).toBeGreaterThanOrEqual(before + reads));
+  await vi.waitFor(() => expect(github.itemReads).toBeGreaterThan(0));
 };
 
 describe("the list", () => {
@@ -1140,6 +1139,25 @@ describe("a hand-over that did not get through", () => {
     expect(github.writes).toEqual([steps[0], steps[2]]);
   });
 
+  it.each(KINDS)("ends when GitHub leaves somebody out without a word: %s", async (kind) => {
+    const { address, steps, back } = PASSING[kind];
+    await using _github = await start();
+    await using _screen = await openApp(address);
+    await prepareForJan();
+    github.leavesOut = "jan";
+    await fail("Hand over", /^GitHub did not change who has it\./);
+    // It is the person's as before, and nobody was told anything.
+    await expect.element(message()).toHaveValue("Prosím o ověření.");
+    github.leavesOut = null;
+    await click("Hand over");
+    await says("Handed over to Jan Horák");
+    expect(github.writes).toEqual([steps[0], ...steps]);
+    github.leavesOut = "me";
+    await fail("Take back", /^GitHub did not change who has it\./);
+    await says("Handed over to Jan Horák");
+    expect(github.writes.slice(4)).toEqual([back[0]]);
+  });
+
   it("does not return a request to its author without the reason GitHub refuses", async () => {
     await using _github = await start();
     await using _screen = await openApp(REQUEST);
@@ -1270,7 +1288,7 @@ describe("a hand-over that did not get through", () => {
         await type("Reason", words);
       }
       github.lose = { write: written[2]!, when: "before", by: "app" };
-      await fail(send, NO_ANSWER, 1);
+      await fail(send, NO_ANSWER);
       nowWith(ME);
       // They get it again, but not the message. The first one was about what they gave back.
       github.refuse = { write: "message", says: "Comments are locked" };

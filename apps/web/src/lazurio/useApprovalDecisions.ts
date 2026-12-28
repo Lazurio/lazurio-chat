@@ -68,7 +68,7 @@ export function useApprovalsFailureText() {
       case "moved":
         return gt`This request may have changed on GitHub meanwhile. Check it and decide again.`;
       case "unassignable":
-        return gt`GitHub did not change who has the request. Your account may not have the right to do it here, or this person cannot take requests.`;
+        return gt`GitHub did not change who has it. Your account may not have the right to do it here, or this person cannot take it.`;
       case "not-found":
         return gt`GitHub does not show this request to your account any more.`;
       case "forbidden":
@@ -176,6 +176,15 @@ export function useApprovalDecisions({
       environmentId,
       input: { ...reviewed, reviewers: [{ id: login, kind: "user" }], requested },
     });
+  /** GitHub leaves out whom it does not know without a word, so only a new read confirms it. */
+  const askInstead = async (reviewed: PullRequestRef, login: string) => {
+    const asked = await ask(reviewed, login, true);
+    const read = asked._tag === "Failure" ? asked : await readNow(reviewed);
+    if (read._tag === "Failure") return problemOfWrite(read);
+    return includesLogin(read.value.reviewers, login)
+      ? null
+      : failureText({ reason: "unassignable" });
+  };
 
   const settle = (outcome: ApprovalOutcome | null) => {
     recordApproval(environmentId, { account: account.id, kind, item, outcome });
@@ -229,8 +238,8 @@ export function useApprovalDecisions({
     if (missing === null || !isReady(read.value)) return { problem: workChanged };
     const sent = sendingTo(to, reviewers);
     if (missing.add) {
-      const result = await ask(reviewed, to.login, true);
-      if (result._tag === "Failure") return { problem: problemOfWrite(result), sent };
+      const problem = await askInstead(reviewed, to.login);
+      if (problem !== null) return { problem, sent };
     }
     if (message !== null) {
       const body = sentBody(message, sent);
@@ -328,8 +337,8 @@ export function useApprovalDecisions({
       );
       if (missing === null || read.value.state !== "open") return { problem: workChanged };
       if (missing.add) {
-        const result = await ask(reference, me, true);
-        if (result._tag === "Failure") return { problem: problemOfWrite(result) };
+        const problem = await askInstead(reference, me);
+        if (problem !== null) return { problem };
       }
       if (missing.remove) {
         const result = await ask(reference, to.login, false);

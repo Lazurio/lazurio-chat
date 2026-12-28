@@ -135,8 +135,10 @@ export function fakeApprovals() {
     answersAfterMs: 0,
     /** What a read of one item waits for. */
     reads: (() => Promise.resolve()) as () => Promise<unknown>,
-    /** How many of them came back. */
+    /** How many of them came back since a write was last tried. */
     itemReads: 0,
+    /** Whom GitHub leaves out without a word when somebody adds them. */
+    leavesOut: null as string | null,
     /** Refuses the next write with this start, with GitHub's words. */
     refuse: null as { readonly write: string; readonly says: string } | null,
     /**
@@ -153,6 +155,7 @@ export function fakeApprovals() {
   const write = (name: string, take: () => void): Effect.Effect<void, { readonly says?: string }> =>
     Effect.suspend(() => {
       const { lose, refuse } = github;
+      github.itemReads = 0;
       if (refuse !== null && name.startsWith(refuse.write)) {
         github.refuse = null;
         return Effect.fail({ says: refuse.says });
@@ -256,6 +259,7 @@ export function fakeApprovals() {
     } as PullRequestDetail;
   };
   const ask = (login: string, requested: boolean) => {
+    if (requested && login === github.leavesOut) return;
     const others = github.asked.filter((asked) => asked !== login);
     github.asked = requested ? [...others, login] : others;
   };
@@ -297,6 +301,7 @@ export function fakeApprovals() {
     })),
   );
   const assign = (login: string, assigned: boolean) => {
+    if (assigned && login === github.leavesOut) return;
     const others = github.request.assignees.filter((assignee) => assignee.login !== login);
     const known = [...github.colleagues, person("me", "Me")].find((one) => one.login === login);
     github.request = {
@@ -350,6 +355,8 @@ export function fakeApprovals() {
         yield* write(`assign: ${input.assign}`, () => assign(input.assign, true)).pipe(
           Effect.mapError((error) => new ApprovalsError(failure(error))),
         );
+        if (input.assign === github.leavesOut)
+          return yield* new ApprovalsError({ reason: "unassignable" });
       }
       const step = (name: "message" | "unassign", one: ReturnType<typeof write>) =>
         one.pipe(
