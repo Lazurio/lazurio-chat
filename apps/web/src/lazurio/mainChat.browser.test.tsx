@@ -247,6 +247,21 @@ describe("the main Chat in the app", () => {
     },
   );
 
+  it.each([
+    { at: main, heading: "Chat Coordinator" },
+    { at: plain, heading: null },
+  ])("greets under its own name before the first message: $heading", async ({ at, heading }) => {
+    await using _app = await open({ at, instead: { ...at, runs: [], items: [] } });
+    if (heading === null) {
+      await expect.element(page.getByText("No messages yet")).toBeVisible();
+      expect(page.getByText("How can I help you today?").elements()).toEqual([]);
+      return;
+    }
+    await expect.element(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible();
+    await expect.element(page.getByText("How can I help you today?")).toBeVisible();
+    expect(page.getByText("No messages yet").elements()).toEqual([]);
+  });
+
   it("offers no action that it refuses", async () => {
     await using _app = await open();
     expect(await menuOf(main)).toEqual(["Mark unread", "Rename…", "Copy link", "Copy other"]);

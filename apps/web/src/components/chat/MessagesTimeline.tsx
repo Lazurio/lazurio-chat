@@ -25,6 +25,8 @@ import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { MarkdownFindContext } from "./markdownFindContext";
 import { ChatCanvasTimelineContext } from "./ChatCanvasContext";
 import { WorkLogBlock, WorkLogRow } from "./WorkLog";
+import { MainChatGreeting } from "~/lazurio/ChatGreeting";
+import { useIsMainChat } from "~/lazurio/mainChat";
 import { ReplyHeading } from "~/lazurio/ReplyHeading";
 import { StepsLabel } from "~/lazurio/StepsLabel";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
@@ -587,6 +589,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     setExpandedAttemptIds(paintedExpandedAttemptIds);
   }
   const citationThreadRef = parseScopedThreadKey(routeThreadKey);
+  const isMainChat = useIsMainChat(citationThreadRef);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
   const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
   const visibleMinimapStrips = useRef(new Set<HTMLSpanElement>());
@@ -1869,7 +1872,9 @@ const ConversationTimeline = memo(function ConversationTimeline({
               {footerStatus}
             </div>
           )}
-          {hideEmptyPlaceholder ? null : (
+          {hideEmptyPlaceholder ? null : isMainChat ? (
+            <MainChatGreeting />
+          ) : (
             <Empty size="compact">
               <EmptyMedia variant="icon">
                 <MessageSquareIcon />
