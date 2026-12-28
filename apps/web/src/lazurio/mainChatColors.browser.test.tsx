@@ -67,8 +67,13 @@ function wearTheme(name: string, mode: "light" | "dark"): Disposable {
 
 const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true })!;
 
-/** The luminance of `layers` painted over each other, each with its opacity. */
-function luminance(layers: ReadonlyArray<{ color: string; opacity: number }>): number {
+interface Layer {
+  readonly color: string;
+  readonly opacity: number;
+}
+
+/** What `layers` look like painted over each other. */
+function painted(layers: ReadonlyArray<Layer>): ReadonlyArray<number> {
   context.globalAlpha = 1;
   context.clearRect(0, 0, 1, 1);
   for (const { color, opacity } of layers) {
@@ -76,10 +81,22 @@ function luminance(layers: ReadonlyArray<{ color: string; opacity: number }>): n
     context.fillStyle = color;
     context.fillRect(0, 0, 1, 1);
   }
-  return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
+  return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3));
+}
+
+const luminance = (layers: ReadonlyArray<Layer>) =>
+  painted(layers)
     .map((value) => value / 255)
     .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
     .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+
+/** The backgrounds under `element`, from the sidebar's own up. */
+function backgrounds(element: Element): ReadonlyArray<Layer> {
+  const layers: Array<Layer> = [];
+  for (let node = element; ; node = node.parentElement!) {
+    layers.unshift({ color: getComputedStyle(node).backgroundColor, opacity: 1 });
+    if (node.matches("[data-ground]")) return layers;
+  }
 }
 
 /** Every visible text of the row with its contrast on what is painted under it. */
@@ -94,15 +111,10 @@ function contrasts(row: HTMLElement) {
     const box = element.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
     let opacity = 1;
-    const grounds: Array<{ color: string; opacity: number }> = [];
-    for (let node: Element = element; ; node = node.parentElement!) {
-      const style = getComputedStyle(node);
-      opacity *= Number(style.opacity);
-      if (style.visibility === "hidden") opacity = 0;
-      grounds.unshift({ color: style.backgroundColor, opacity: 1 });
-      if (node === row) break;
-    }
-    if (opacity === 0) continue;
+    for (let node: Element = element; node !== row; node = node.parentElement!)
+      opacity *= Number(getComputedStyle(node).opacity);
+    if (opacity === 0 || getComputedStyle(element).visibility === "hidden") continue;
+    const grounds = backgrounds(element);
     const under = luminance(grounds);
     const ink = luminance([...grounds, { color: getComputedStyle(element).color, opacity }]);
     const [low, high] = [under, ink].toSorted((a, b) => a - b);
@@ -201,48 +213,64 @@ const Row = ({
 it.each(THEMES.flatMap((theme) => (["light", "dark"] as const).map((mode) => ({ theme, mode }))))(
   "is readable on $theme $mode in every state",
   async ({ theme, mode }) => {
-    await page.viewport(1280, 900);
+    await page.viewport(2400, 1200);
     using _theme = wearTheme(theme, mode);
     await using screen = await render(
-      <div data-app-sidebar data-testid="sidebar" className="flex bg-sidebar">
-        {(["card", "folder"] as const).map((variant) =>
-          [false, true].map((isActive) => (
-            <ul key={`${variant}:${isActive}`} className="w-72 p-1">
-              {rows.map((sample) => (
-                <Row
-                  key={sample.thread.title}
-                  sample={sample}
-                  variant={variant}
-                  isActive={isActive}
-                />
-              ))}
-            </ul>
-          )),
-        )}
+      <div className="flex">
+        {/* On a phone the sheet around the sidebar paints its background. */}
+        {(["desktop", "phone"] as const).map((place) => (
+          <div
+            key={place}
+            data-ground
+            className="flex bg-sidebar"
+            {...(place === "desktop" ? { "data-app-sidebar": "" } : {})}
+          >
+            {(["card", "folder"] as const).map((variant) =>
+              [false, true].map((isActive) => (
+                <ul key={`${variant}:${isActive}`} data-app-sidebar className="w-72 p-1">
+                  {rows.map((sample) => (
+                    <Row
+                      key={sample.thread.title}
+                      sample={sample}
+                      variant={variant}
+                      isActive={isActive}
+                    />
+                  ))}
+                </ul>
+              )),
+            )}
+          </div>
+        ))}
       </div>,
     );
-    const sidebar = getComputedStyle(page.getByTestId("sidebar").element()).backgroundColor;
-    const painted = [...screen.container.querySelectorAll<HTMLElement>("[data-sidebar-row]")];
+    const shown = [...screen.container.querySelectorAll<HTMLElement>("[data-sidebar-row]")];
     const unreadable: Array<string> = [];
     let measured = 0;
     const measure = (row: HTMLElement, state: string) => {
-      const ground = getComputedStyle(row).backgroundColor;
-      expect(ground).not.toBe(sidebar);
+      const ground = painted(backgrounds(row));
+      expect(ground).not.toEqual(painted(backgrounds(row.closest("[data-ground]")!)));
       for (const { part, ratio } of contrasts(row)) {
         measured += 1;
         if (ratio < 4.5) unreadable.push(`${state}: ${part} ${ratio.toFixed(2)}`);
       }
       return ground;
     };
-    for (const row of painted) {
-      const state = row.hasAttribute("aria-current") ? "open" : "rest";
-      const ground = measure(row, state);
-      // One-line and open rows hover on the same colors.
-      if (state === "open" || row.dataset.testid !== "sidebar-row-card") continue;
-      await userEvent.hover(row);
-      expect(measure(row, "hovered")).not.toBe(ground);
+    // The pointer changes only the background, so one real hover gives it for every row.
+    const ground = measure(shown[0]!, "rest");
+    await userEvent.hover(shown[0]!);
+    expect(measure(shown[0]!, "hovered")).not.toEqual(ground);
+    const hovered = getComputedStyle(shown[0]!).backgroundColor;
+    await userEvent.unhover(shown[0]!);
+    for (const row of shown) {
+      if (row.hasAttribute("aria-current")) {
+        measure(row, "open");
+        continue;
+      }
+      measure(row, "rest");
+      row.style.backgroundColor = hovered;
+      measure(row, "hovered");
     }
     expect(unreadable).toEqual([]);
-    expect(measured).toBeGreaterThan(rows.length * 2 * 4);
+    expect(measured).toBeGreaterThan(rows.length * 2 * 8);
   },
 );

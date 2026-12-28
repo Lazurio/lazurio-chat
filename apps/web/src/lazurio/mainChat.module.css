@@ -2,11 +2,14 @@
    ink, so they stay readable on the tint in every theme (mainChatColors.browser.test.tsx). */
 .row {
   --tint: var(--app-theme-accent, var(--primary));
+  --rest: 14%;
+  --hover: 20%;
+  --open: 26%;
   --ink: var(--contrast-sidebar-foreground);
   --dim: color-mix(in oklab, var(--contrast-secondary-label), var(--ink) 60%);
   --row-info: color-mix(in oklab, var(--info-foreground), var(--ink) 45%);
   --row-warning: color-mix(in oklab, var(--warning-foreground), var(--ink) 45%);
-  --row-error: color-mix(in oklab, var(--error-foreground), var(--ink) 45%);
+  --row-error: color-mix(in oklab, var(--error-foreground), var(--ink) 60%);
   --row-success: color-mix(in oklab, var(--success-foreground), var(--ink) 45%);
   --row-guest: color-mix(in oklab, var(--guest-foreground), var(--ink) 45%);
   --row-question: color-mix(
@@ -23,7 +26,7 @@
   --row-draft: color-mix(
     in oklab,
     light-dark(var(--color-zinc-500), var(--color-zinc-400)),
-    var(--ink) 60%
+    var(--ink) 80%
   );
   --row-closed: color-mix(
     in oklab,
@@ -36,8 +39,15 @@
     var(--ink) 45%
   );
 
-  background: color-mix(in oklab, var(--tint) 14%, var(--sidebar));
+  background: color-mix(in oklab, var(--tint) var(--rest), transparent);
   color: var(--ink);
+}
+
+/* The same share of a color shows less on a dark ground. */
+:global(.dark) .row {
+  --rest: 22%;
+  --hover: 26%;
+  --open: 30%;
 }
 
 /* One level down, where a token can take a value mixed from itself. */
@@ -67,12 +77,12 @@
 }
 
 .row:hover {
-  background: color-mix(in oklab, var(--tint) 20%, var(--sidebar));
+  background: color-mix(in oklab, var(--tint) var(--hover), transparent);
 }
 
 .row[aria-current],
 .row[aria-current]:hover {
-  background: color-mix(in oklab, var(--tint) 26%, var(--sidebar));
+  background: color-mix(in oklab, var(--tint) var(--open), transparent);
 }
 
 .row[aria-current]:not(:focus-visible) {

@@ -4,6 +4,7 @@ import { expect, it } from "vite-plus/test";
 
 import {
   homeStartProject,
+  mainChatKeys,
   mainChatMenuItems,
   newThreadProject,
   presentMainChat,
@@ -63,6 +64,17 @@ it.each([
 it("starts the draft before the connection where there is only one project to pick", () => {
   const lone = projects.filter((candidate) => candidate !== coordinator);
   expect(homeStartProject(root, lone, null, "connecting")).toBe(root);
+});
+
+it("puts the main Chat of the Environment that serves Chat first", () => {
+  const other = EnvironmentId.make("other");
+  const configs = new Map<EnvironmentId, Partial<typeof config>>([
+    [other, config],
+    [EnvironmentId.make("plain"), {}],
+    [environmentId, config],
+  ]);
+  expect(mainChatKeys(configs, environmentId)).toEqual(["local:main", "other:main"]);
+  expect(mainChatKeys(configs, null)).toEqual(["other:main", "local:main"]);
 });
 
 it("takes the main Chats out of the pinned threads, in the order of the Environments", () => {

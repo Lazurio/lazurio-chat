@@ -96,14 +96,22 @@ async function open({
   folders = true,
   group,
   at = plain,
-}: { managed?: boolean; folders?: boolean; group?: ThreadGroup; at?: { id: string } } = {}) {
+}: {
+  managed?: boolean;
+  folders?: boolean;
+  /** The group of the main Chat and the first one. */
+  group?: ThreadGroup;
+  at?: { id: string };
+} = {}) {
   await using stack = new AsyncDisposableStack();
   stack.defer(() => {
     useThreadSelectionStore.getState().clearSelection();
     localStorage.clear();
   });
-  const grouped = (thread: typeof main) =>
-    group ? { ...thread, shell: { ...thread.shell, group } } : thread;
+  const grouped = (thread: typeof main) => ({
+    ...thread,
+    shell: { ...thread.shell, ...(group ? { group } : {}) },
+  });
   appAtomRegistry.reset();
   useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
   await page.viewport(1280, 900);
@@ -242,6 +250,31 @@ describe("the main Chat in the app", () => {
     await userEvent.click(rowOf(main), { modifiers: ["Shift"] });
     expect(selected()).toEqual([keyOf(first)]);
     expect(app.path()).toBe(`/${ENVIRONMENT_ID}/${main.id}`);
+  });
+
+  it("stays out when Settle is dragged over more rows", async () => {
+    await using _app = await open({ folders: false });
+    const settle = (thread: { id: string }) =>
+      rowOf(thread).querySelector<HTMLElement>('button[aria-label="Settle thread"]')!;
+    await userEvent.hover(rowOf(second));
+    await userEvent.dragAndDrop(settle(second), rowOf(main), { steps: 12 });
+    await vi.waitFor(() =>
+      expect(writes().map((command) => "threadId" in command && command.threadId)).toEqual(
+        expect.arrayContaining([first.id, second.id]),
+      ),
+    );
+    expect(writes()).toHaveLength(2);
+  });
+
+  it("offers in the header what its row does", async () => {
+    await using _app = await open({ at: main });
+    await userEvent.click(
+      page.getByRole("button", { name: "Thread actions for Chat Coordinator" }),
+    );
+    await expect.element(page.getByRole("menuitem", { name: "Rename thread" })).toBeVisible();
+    const items = page.getByRole("menuitem").elements();
+    const refused = /pin|settle|snooze|group|archive|delete|move|continue/i;
+    expect(items.filter(({ textContent }) => refused.test(textContent!))).toEqual([]);
   });
 
   it("offers a side chat and no fork", async () => {

@@ -148,15 +148,21 @@ export const withoutMainChatProjects = (
     return offered.length === projects.length ? projects : offered;
   }).pipe(Atom.withLabel("lazurio-offered-projects"));
 
-const mainChatKeysAtom = Atom.make((get) => {
-  const primary = get(primaryEnvironmentIdAtom);
-  return [...get(environmentServerConfigsAtom)]
+/** The keys of the main Chats, first the one of the `primary` Environment. */
+export const mainChatKeys = (
+  configs: ReadonlyMap<EnvironmentId, Config>,
+  primary: EnvironmentId | null,
+): ReadonlyArray<string> =>
+  [...configs]
     .flatMap(([environmentId, { lazurioMainChat }]) =>
       lazurioMainChat ? [{ environmentId, threadId: lazurioMainChat.threadId }] : [],
     )
     .toSorted((a, b) => Number(b.environmentId === primary) - Number(a.environmentId === primary))
     .map(scopedThreadKey);
-}).pipe(
+
+const mainChatKeysAtom = Atom.make((get) =>
+  mainChatKeys(get(environmentServerConfigsAtom), get(primaryEnvironmentIdAtom)),
+).pipe(
   Atom.withEquality<ReadonlyArray<string>>(arrayElementsEqual),
   Atom.withLabel("lazurio-main-chat-keys"),
 );
