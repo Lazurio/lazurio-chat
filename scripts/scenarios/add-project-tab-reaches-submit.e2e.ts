@@ -9,8 +9,11 @@ test(
     await t3.project("demo");
     await t3.open();
 
-    await screen.getByRole("combobox", "Projects").tap();
-    await screen.getByRole("option", "Add project").tap();
+    await screen.getByRole("textbox").waitFor();
+    await browser.keyboard.press("Control+k");
+    const palette = screen.getByRole("dialog", "Command palette");
+    await palette.getByRole("combobox").fill("> Add project");
+    await palette.getByText("Add project", { exact: true }).tap();
     await screen.getByText("Git URL").tap();
     await screen.getByRole("combobox").fill("https://github.com/pingdotgg/t3code.git");
     const submit = screen.getByRole("button", "Continue (Enter)");
