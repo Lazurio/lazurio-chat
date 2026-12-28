@@ -2,9 +2,11 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { FolderIcon, LayoutGridIcon } from "lucide-react";
 import { use } from "react";
 
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { isScreen, type Screen, shellDrawsScreens } from "./screens";
-import type { ScreenSurface } from "./screenSurface";
+import type { OpenPanelScreen } from "./panelScreens";
+import { isScreen, shellDrawsScreens } from "./screens";
+import { isNewTab, type ScreenSurface } from "./screenSurface";
 import { ScreenView } from "./ScreenView";
 import { ShellPanel } from "./shellPanelState";
 
@@ -16,6 +18,8 @@ export function PanelScreen({
   readonly threadRef: ScopedThreadRef;
   readonly surface: ScreenSurface;
 }) {
+  // The panel draws the New tab itself, from the actions it has.
+  if (isNewTab(surface)) return null;
   return (
     <ScreenView
       screen={isScreen(surface.screen) ? surface.screen : undefined}
@@ -30,9 +34,13 @@ export function ScreenTabIcon({ surface }: { readonly surface: ScreenSurface }) 
   return <Icon className="size-3 shrink-0" />;
 }
 
-/** Opens a screen beside the thread, or undefined where the shell offers none. */
+/** Opens a screen or the New tab beside the thread. */
 export function useAddPanelScreen(threadRef: ScopedThreadRef | null) {
-  const offered = use(ShellPanel) !== null && shellDrawsScreens();
-  if (threadRef === null || !offered) return undefined;
-  return (screen: Screen) => useRightPanelStore.getState().openScreen(threadRef, screen);
+  const open = useStableCallback((...[screen, at]: Parameters<OpenPanelScreen>) => {
+    if (threadRef) useRightPanelStore.getState().openScreen(threadRef, screen, at);
+  });
+  return threadRef === null ? undefined : open;
 }
+
+/** Whether the shell offers its screens now. */
+export const useOffersScreens = () => use(ShellPanel) !== null && shellDrawsScreens();
