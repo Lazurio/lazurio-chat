@@ -41,12 +41,14 @@ import {
   askedThrough,
   includesLogin,
   isReady,
+  isTeam,
   personName,
+  versionOf,
   type ApprovalDraft,
   type ApprovalFormKind,
   type ApprovalRow,
 } from "./approvals.logic";
-import { approvalRequestQuery, recordApproval } from "./approvalsState";
+import { approvalRequestQuery, readApprovalsAgain, recordApproval } from "./approvalsState";
 import { useApprovalTime } from "./approvalTime";
 import {
   isApprovalsError,
@@ -214,7 +216,9 @@ function Outcome({
   if (outcome === null) return null;
   // Whoever had it only through a team, and handed it to somebody who had it too, changed nothing.
   const passed =
-    canTakeBack && outcome.kind === "passed" && (outcome.named || outcome.added) ? outcome : null;
+    canTakeBack && outcome.kind === "passed" && (outcome.added || !isTeam(outcome.from))
+      ? outcome
+      : null;
   const [title, text, note] = ((): readonly [string, ReactNode, string | null] => {
     switch (outcome.kind) {
       case "approved":
@@ -358,6 +362,7 @@ function DetailBody({
     onDraft({ sending: true, problem: null });
     onDraft({ sending: false, ...(await send()) });
     onWritten();
+    readApprovalsAgain(environmentId);
   };
   const markdown = {
     extensions: {
@@ -385,7 +390,7 @@ function DetailBody({
     }
   };
   const start = (next: ApprovalFormKind) => () =>
-    onDraft({ form: next, headSha: work?.headSha ?? null, sent: null, problem: null });
+    onDraft({ form: next, version: work && versionOf(work), sent: null, problem: null });
   const primary = allowed.includes("approve");
   return (
     <PullRequestMarkdownContext value={markdown}>
@@ -532,14 +537,8 @@ const isOutdated = ({ decidedAt }: ApprovalRow, readAt: number) =>
   decidedAt !== null && readAt < decidedAt;
 
 /** An attempt may have moved the item already. Where it was to go, the person can still finish it. */
-function isSentTo(
-  { form, sent, to }: ApprovalDraft,
-  author: PullRequestActor | null,
-  holders: ReadonlyArray<PullRequestActor>,
-) {
-  const target = form === "author" ? author : form === "hand" ? to : null;
-  return sent !== null && target !== null && includesLogin(holders, target.login);
-}
+const isSentTo = ({ form, sent }: ApprovalDraft, holders: ReadonlyArray<PullRequestActor>) =>
+  form !== null && sent !== null && sent.to !== null && includesLogin(holders, sent.to);
 
 /** Any project does: it only lends its folder and its connection to GitHub. */
 const useAnyProject = (environmentId: EnvironmentId) =>
@@ -562,9 +561,11 @@ function RequestDetail(props: DetailProps) {
   const holders = data?.assignees ?? [];
   const mine =
     data === null ||
-    outcome !== null ||
-    outdated ||
-    (data.open && (includesLogin(holders, account.login) || isSentTo(draft, item.author, holders)));
+    (data.open &&
+      (outcome !== null ||
+        outdated ||
+        includesLogin(holders, account.login) ||
+        isSentTo(draft, holders)));
   const allowed: ApprovalFormKind[] = [];
   if (data !== null && mine && canWrite) {
     if (data.canReassign) allowed.push("hand");
@@ -629,9 +630,9 @@ function RequestDetail(props: DetailProps) {
 }
 
 function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
-  const { row, account, environmentId, reference, onDraft } = props;
+  const { row, account, environmentId, draft, reference, onDraft } = props;
   const gt = useGT();
-  const { item } = row;
+  const { item, outcome } = row;
   const canWrite = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const query = useEnvironmentQuery(
     pullRequestEnvironment.detail({ environmentId, input: { ...reference, allowStale: false } }),
@@ -645,7 +646,7 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   // The query itself repeats once a minute, but not when the person comes back to the item.
   useLiveRefresh(query.refresh, { key: `approval:${environmentId}:${row.key}` });
   // The decision is about the version on screen. Reads in the background may bring another one,
-  // which waits here until the person asks for it.
+  // which waits here until the person asks for it. Whoever has handed the work over decides nothing.
   const latest = query.data;
   // T3 Code first offers the copy it stored on this device, which may be an old version.
   const [shown, setShown] = useState<PullRequestDetail | null>(query.isPending ? null : latest);
@@ -657,20 +658,19 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   } else if (
     latest !== null &&
     latest !== shown &&
-    (shown === null ? !query.isPending : latest.headSha === shown.headSha)
+    (shown === null
+      ? !query.isPending
+      : versionOf(latest) === versionOf(shown) || outcome?.kind === "passed")
   ) {
     setShown(latest);
   }
   // So may the time the person spent on another item, after a decision or with its form left open.
-  const { draft } = props;
-  const { outcome } = row;
-  const decided = outcome !== null && "headSha" in outcome ? outcome.headSha : null;
-  const about = decided ?? (draft.form === null ? null : draft.headSha);
+  const decided = outcome !== null && "version" in outcome ? outcome.version : null;
+  const about = decided ?? (draft.form === null ? null : draft.version);
   const newer =
     latest !== null &&
     shown !== null &&
-    (latest.headSha !== shown.headSha || (about !== null && about !== shown.headSha)) &&
-    outcome?.kind !== "passed";
+    (versionOf(latest) !== versionOf(shown) || (about ?? versionOf(shown)) !== versionOf(shown));
   const checksQuery = useEnvironmentQuery(
     shown === null ? null : pullRequestEnvironment.checks({ environmentId, input: reference }),
   );
@@ -689,13 +689,12 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   const checksLook = checksState === null ? null : pullRequestChecksStatePresentation(checksState);
   const otherAccount = shown?.viewer !== undefined && !sameLogin(shown.viewer, account.login);
   const outdated = isOutdated(row, query.dataUpdatedAt);
-  // Who has the work is the same for all its versions.
-  const holders = shown === null || latest === null ? [] : latest.reviewers;
+  const holders = shown?.reviewers ?? [];
   const mine =
     outcome !== null ||
     outdated ||
     askedThrough(holders, account.login) !== undefined ||
-    isSentTo(draft, null, holders);
+    isSentTo(draft, holders);
   const permissions = shown?.viewerPermissions;
   const allowed: ApprovalFormKind[] = [];
   if (permissions && isReady(shown) && !newer && canWrite && !otherAccount) {
@@ -788,7 +787,10 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
                     gt({ context: "the number of an issue or pull request" })`Number`,
                     `#${item.number}`,
                   ],
-                  [gt({ context: "a Git branch" })`Branch`, shown.headBranch],
+                  [
+                    gt({ context: "a Git branch" })`Branch`,
+                    `${shown.headBranch} → ${shown.baseBranch}`,
+                  ],
                   [gt`Changed files`, shown.changedFiles],
                 ]}
               />
@@ -827,17 +829,12 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
                     // A verdict belongs to its version, made or only opened. A written note stays.
                     onDraft({
                       problem: null,
-                      headSha: latest.headSha ?? null,
+                      version: versionOf(latest),
                       ...(draft.form === "hand" ? {} : { sent: null }),
                       ...(draft.form === "approve" ? { form: null } : {}),
                     });
                     if (decided !== null)
-                      recordApproval(environmentId, {
-                        account: account.id,
-                        kind: row.kind,
-                        item,
-                        outcome: null,
-                      });
+                      recordApproval({ account: account.id, kind: row.kind, item, outcome: null });
                     setAskedAt(Date.now());
                     void readAgain();
                   }}

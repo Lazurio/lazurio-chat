@@ -135,7 +135,7 @@ export function fakeApprovals() {
     answersAfterMs: 0,
     /** What a read of one item waits for. */
     reads: (() => Promise.resolve()) as () => Promise<unknown>,
-    /** How many of them came back since a write was last tried. */
+    /** How many of them came back since the list did, which the app reads after every write. */
     itemReads: 0,
     /** Whom GitHub leaves out without a word when somebody adds them. */
     leavesOut: null as string | null,
@@ -155,7 +155,6 @@ export function fakeApprovals() {
   const write = (name: string, take: () => void): Effect.Effect<void, { readonly says?: string }> =>
     Effect.suspend(() => {
       const { lose, refuse } = github;
-      github.itemReads = 0;
       if (refuse !== null && name.startsWith(refuse.write)) {
         github.refuse = null;
         return Effect.fail({ says: refuse.says });
@@ -271,6 +270,7 @@ export function fakeApprovals() {
   answer(WS_METHODS.approvalsList, () =>
     Effect.suspend(() => {
       github.listReads += 1;
+      github.itemReads = 0;
       return github.listFailure === null
         ? Effect.succeed(github.list)
         : Effect.fail(github.listFailure);

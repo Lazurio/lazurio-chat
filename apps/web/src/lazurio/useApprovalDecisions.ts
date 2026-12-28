@@ -33,9 +33,11 @@ import {
   isSameWork,
   isTeam,
   personName,
+  versionOf,
   type ApprovalDraft,
   type ApprovalOutcome,
   type ApprovalRow,
+  type ApprovalSending,
 } from "./approvals.logic";
 import {
   readApprovalComments,
@@ -187,19 +189,27 @@ export function useApprovalDecisions({
   };
 
   const settle = (outcome: ApprovalOutcome | null) => {
-    recordApproval(environmentId, { account: account.id, kind, item, outcome });
+    recordApproval({ account: account.id, kind, item, outcome });
     return EMPTY_DRAFT;
   };
-  /** Anybody else who has the item by now came after the person last saw it. */
-  const seenWith = (to: PullRequestActor) => [me, to.login, ...logins(holders)];
+  const seen = logins(holders);
+  /** GitHub may have the last one. Other words, or for somebody else, are a sending of their own. */
+  const sendingOf = (text: string, to: string | null): ApprovalSending =>
+    draft.sent?.text === text && draft.sent.to === to ? draft.sent : { id: randomUUID(), text, to };
   /** Whoever has yet to get the item has not been told, whatever an earlier attempt wrote. */
-  const sendingTo = (to: PullRequestActor, now: ReadonlyArray<PullRequestActor>) =>
-    (includesLogin(now, to.login) ? draft.sent : null) ?? randomUUID();
+  const sendingTo = (
+    { login }: PullRequestActor,
+    message: string | null,
+    now: ReadonlyArray<PullRequestActor>,
+  ) => {
+    const sent = sendingOf(message ?? "", login);
+    return includesLogin(now, login) ? sent : { ...sent, id: randomUUID() };
+  };
 
   const passRequest = async (to: PullRequestActor, message: string | null): Attempt => {
     const read = draft.sent === null ? null : await readRequest({ environmentId, input: request });
     if (read?._tag === "Failure") return { problem: problemOf(read) };
-    const sent = sendingTo(to, read?.value.assignees ?? []);
+    const sent = sendingTo(to, message, read?.value.assignees ?? []);
     const result = await reassign({
       environmentId,
       input: {
@@ -207,14 +217,14 @@ export function useApprovalDecisions({
         account: me,
         assign: to.login,
         unassign: me,
-        seen: seenWith(to),
-        ...(message === null ? {} : { message: sentBody(message, sent) }),
+        seen,
+        ...(message === null ? {} : { message: sentBody(message, sent.id) }),
       },
     });
     if (result._tag === "Failure") return { problem: problemOfWrite(result), sent };
     const { added, failed } = result.value;
     if (failed === null)
-      return settle({ kind: "passed", to, message, added, named: true, teamAsked: false });
+      return settle({ kind: "passed", to, from: me, message, added, teamAsked: false });
     const describe = failed.step === "message" ? withoutText(to) : stillYours(to);
     return { problem: describe(failureText(failed)), sent };
   };
@@ -228,21 +238,20 @@ export function useApprovalDecisions({
     const read = await readNow(reviewed);
     if (read._tag === "Failure") return { problem: problemOf(read) };
     const { reviewers } = read.value;
-    // Asked only through a team, the person passes on what stays with the team as well.
-    const from = includesLogin(holders, me) ? me : (askedThrough(reviewers, me) ?? me);
-    const named = from === me;
+    // What a team was asked for stays with the team as well.
+    const from = askedThrough(holders, me) ?? me;
     const missing = missingOf(
-      { assign: to.login, unassign: from, keep: !named, seen: seenWith(to) },
+      { assign: to.login, unassign: from, keep: isTeam(from), seen },
       logins(reviewers),
     );
     if (missing === null || !isReady(read.value)) return { problem: workChanged };
-    const sent = sendingTo(to, reviewers);
+    const sent = sendingTo(to, message, reviewers);
     if (missing.add) {
       const problem = await askInstead(reviewed, to.login);
       if (problem !== null) return { problem, sent };
     }
     if (message !== null) {
-      const body = sentBody(message, sent);
+      const body = sentBody(message, sent.id);
       const earlier =
         sent === draft.sent ? await readComments({ environmentId, input: reviewed }) : null;
       if (earlier?._tag === "Failure") return { problem: problemOf(earlier), sent };
@@ -257,8 +266,8 @@ export function useApprovalDecisions({
       if (result._tag === "Failure")
         return { problem: problemOfWrite(result, stillYours(to)), sent };
     }
-    const teamAsked = reviewers.some(isTeam);
-    return settle({ kind: "passed", to, message, added: missing.add, named, teamAsked });
+    const teamAsked = reviewers.some(({ login }) => isTeam(login));
+    return settle({ kind: "passed", to, from, message, added: missing.add, teamAsked });
   };
 
   return {
@@ -268,23 +277,25 @@ export function useApprovalDecisions({
       const { headSha } = work;
       const read = await readNow(reference);
       if (read._tag === "Failure") return { problem: problemOf(read) };
-      const sent = form === "approve" ? null : (draft.sent ?? randomUUID());
-      const body = sent === null ? "" : sentBody(note, sent);
+      const sent = form === "approve" ? null : sendingOf(note, null);
+      const body = sent === null ? "" : sentBody(note, sent.id);
+      const version = versionOf(work);
       const outcome: ApprovalOutcome =
         form === "approve"
-          ? { kind: "approved", headSha, effect: approvalEffect(work) }
-          : { kind: "returned", headSha, note };
+          ? { kind: "approved", version, effect: approvalEffect(work) }
+          : { kind: "returned", version, note };
       if (sent !== null && sent === draft.sent) {
         const earlier = await readComments({ environmentId, input: reference });
         if (earlier._tag === "Failure") return { problem: problemOf(earlier) };
         if (isSaid(earlier.value.comments, me, body)) return settle(outcome);
       }
       // Once the screen says that GitHub no longer asks them, the person may still decide.
-      const through = askedThrough(holders, me);
-      const isAsked =
-        through === undefined ||
-        [me, through].some((login) => includesLogin(read.value.reviewers, login));
-      if (!isAsked || !isSameWork(form, work, read.value)) return { problem: workChanged };
+      const from = askedThrough(holders, me);
+      const { reviewers } = read.value;
+      const isAsSeen =
+        (from === undefined || includesLogin(reviewers, from)) &&
+        reviewers.every(({ login }) => includesLogin(holders, login));
+      if (!isAsSeen || !isSameWork(form, work, read.value)) return { problem: workChanged };
       const result = await submitReview({
         environmentId,
         input: {
@@ -308,10 +319,9 @@ export function useApprovalDecisions({
     /** The person has it as before. The colleague loses it only if this hand-over gave it to them. */
     takeBack: async ({
       to,
+      from,
       added,
-      named,
     }: ApprovalOutcome & { readonly kind: "passed" }): Attempt => {
-      const seen = seenWith(to);
       if (kind === "request") {
         const result = await reassign({
           environmentId,
@@ -332,10 +342,12 @@ export function useApprovalDecisions({
       const read = await readNow(reference);
       if (read._tag === "Failure") return { problem: problemOf(read) };
       const missing = missingOf(
-        { assign: named ? me : null, unassign: to.login, keep: !added, seen },
+        { assign: from, unassign: to.login, keep: !added, seen },
         logins(read.value.reviewers),
       );
-      if (missing === null || read.value.state !== "open") return { problem: workChanged };
+      // What a team is no longer asked for is not the person's to ask it again.
+      if (missing === null || (missing.add && isTeam(from)) || read.value.state !== "open")
+        return { problem: workChanged };
       if (missing.add) {
         const problem = await askInstead(reference, me);
         if (problem !== null) return { problem };
@@ -343,7 +355,7 @@ export function useApprovalDecisions({
       if (missing.remove) {
         const result = await ask(reference, to.login, false);
         if (result._tag === "Failure")
-          return { problem: problemOfWrite(result, named ? stillTheirs(to) : undefined) };
+          return { problem: problemOfWrite(result, isTeam(from) ? undefined : stillTheirs(to)) };
       }
       return settle(null);
     },

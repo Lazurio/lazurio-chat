@@ -2,11 +2,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { isSaid, missingOf, sentBody, type ApprovalMove } from "./lazurioApprovals.ts";
 
-const handOver = { assign: "jan", unassign: "me", seen: ["me"] };
-const takeBack = { assign: "me", unassign: "jan", seen: ["me", "jan"] };
-/** Only a team is asked, so the person has nothing of their own to give up or get back. */
-const forTeam = { assign: "jan", unassign: "acme/checks", keep: true, seen: ["me", "acme/checks"] };
-const fromTeam = { assign: null, unassign: "jan", seen: ["me", "jan", "acme/checks"] };
+const handOver = { assign: "jan", unassign: "me", seen: [] };
+const takeBack = { assign: "me", unassign: "jan", seen: [] };
+/** Only a team is asked, so the person has nothing of their own to give up. */
+const forTeam = { assign: "jan", unassign: "acme/checks", keep: true, seen: [] };
 const nothing = { add: false, remove: false };
 
 describe("missingOf", () => {
@@ -21,7 +20,7 @@ describe("missingOf", () => {
     ["somebody else got it after the colleague", handOver, ["jan", "eva"], null],
     [
       "the person saw who else has it",
-      { ...handOver, seen: ["me", "Eva"] },
+      { ...handOver, seen: ["Eva"] },
       ["me", "eva"],
       { add: true, remove: true },
     ],
@@ -47,14 +46,6 @@ describe("missingOf", () => {
     ["the colleague passed it on", takeBack, ["eva"], null],
     ["the colleague gave it up", takeBack, [], null],
     ["somebody else got it beside the colleague", takeBack, ["jan", "eva"], null],
-    [
-      "the colleague has it from the person's team",
-      fromTeam,
-      ["acme/checks", "jan"],
-      { add: false, remove: true },
-    ],
-    ["the team has it alone again", fromTeam, ["acme/checks"], nothing],
-    ["somebody else got it from the team", fromTeam, ["acme/checks", "eva"], null],
   ])("when %s", (_when, move, holders, missing) => {
     expect(missingOf(move, holders)).toEqual(missing);
   });

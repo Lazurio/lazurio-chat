@@ -34,55 +34,62 @@ export const includesLogin = (people: ReadonlyArray<PullRequestActor>, login: st
   people.some((person) => sameLogin(person.login, login));
 
 /** GitHub names a team it asks for a check as `owner/team`. */
-export const isTeam = ({ login }: PullRequestActor) => login.includes("/");
+export const isTeam = (login: string) => login.includes("/");
 
 /** Through whom GitHub asks the person for a check: themselves, or else a team. */
 export const askedThrough = (reviewers: ReadonlyArray<PullRequestActor>, me: string) =>
-  includesLogin(reviewers, me) ? me : reviewers.find(isTeam)?.login;
+  includesLogin(reviewers, me) ? me : reviewers.find(({ login }) => isTeam(login))?.login;
 
 /** What an approval leads to: a merge by somebody, one by GitHub itself, or nothing at all. */
 export type ApprovalEffect = "merge" | "auto-merge" | "advisory";
 
 export type ApprovalOutcome =
-  /** `headSha` is the version the person decided about. */
-  | { readonly kind: "approved"; readonly headSha: string; readonly effect: ApprovalEffect }
-  | { readonly kind: "returned"; readonly headSha: string; readonly note: string }
+  /** `version` is what the person decided about, see `versionOf`. */
+  | { readonly kind: "approved"; readonly version: string; readonly effect: ApprovalEffect }
+  | { readonly kind: "returned"; readonly version: string; readonly note: string }
   | {
       readonly kind: "passed";
       readonly to: PullRequestActor;
+      /** The login of who had the item before: the person, or the team they were asked through. */
+      readonly from: string;
       readonly message: string | null;
       /**
        * GitHub confirmed that `to` got the item from here, in the very attempt that finished the
        * hand-over. Only then do they lose it when it is taken back.
        */
       readonly added: boolean;
-      /** The person had the item themselves, not only through a team of theirs. */
-      readonly named: boolean;
       /** A request for the person's team stays on GitHub, so the item may stay listed. */
       readonly teamAsked: boolean;
     };
 
 export type ApprovalFormKind = "approve" | "changes" | "hand" | "author";
 
+/** What an attempt that did not finish was sending. GitHub may have it or not. */
+export interface ApprovalSending {
+  /** Names this one sending in the text itself, see `sentBody`. */
+  readonly id: string;
+  /** Empty when the item was to go without a word. */
+  readonly text: string;
+  /** The login of who was to get the item. Null for a verdict. */
+  readonly to: string | null;
+}
+
 /** What the person has started on one item. Only they give it up, by sending or closing it. */
 export interface ApprovalDraft {
   readonly form: ApprovalFormKind | null;
-  /** The version on screen when the form was opened, which the decision is about. */
-  readonly headSha: string | null;
+  /** What was on screen when the form was opened, which the decision is about. */
+  readonly version: string | null;
   readonly note: string;
   readonly to: PullRequestActor | null;
-  /**
-   * Names the last attempt that did not finish, whose text GitHub may have, see `sentBody`. It is
-   * all that is kept of an attempt. The rest is read from GitHub every time.
-   */
-  readonly sent: string | null;
+  /** All that is kept of an attempt that did not finish. The rest is read from GitHub every time. */
+  readonly sent: ApprovalSending | null;
   readonly sending: boolean;
   /** Why the last attempt did not finish. */
   readonly problem: string | null;
 }
 export const EMPTY_DRAFT: ApprovalDraft = {
   form: null,
-  headSha: null,
+  version: null,
   note: "",
   to: null,
   sent: null,
@@ -170,9 +177,12 @@ export const approvalEffect = (work: PullRequestDetail): ApprovalEffect =>
 /** Its author offers finished work for a decision. */
 export const isReady = ({ isDraft, state }: PullRequestDetail) => state === "open" && !isDraft;
 
+/** What a decision about finished work is about: its code, and the branch that code goes to. */
+export const versionOf = ({ baseBranch, headSha }: PullRequestDetail) => `${headSha} ${baseBranch}`;
+
 /**
- * Finished work is still what the person decided about. GitHub itself refuses only a verdict on an
- * older version, so the rest is compared right before the write.
+ * Finished work is still what the person decides about. GitHub itself refuses only a verdict on
+ * other code, so everything they read is compared right before the write.
  */
 export const isSameWork = (
   form: "approve" | "changes",
@@ -180,7 +190,9 @@ export const isSameWork = (
   now: PullRequestDetail,
 ) =>
   isReady(now) &&
-  now.headSha === seen.headSha &&
+  versionOf(now) === versionOf(seen) &&
+  now.title === seen.title &&
+  now.body === seen.body &&
   (form !== "approve" || approvalEffect(now) === approvalEffect(seen));
 
 export const personName = (actor: PullRequestActor | null) =>

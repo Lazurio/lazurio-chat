@@ -96,7 +96,7 @@ export const ApprovalReassignInput = Schema.Struct({
   account: Login,
   assign: Login,
   unassign: Login,
-  /** Who had the issue on the person's screen. Anybody else who has it by now stops the move. */
+  /** Who else had the issue on the person's screen. Anybody new who has it stops the move. */
   seen: Schema.Array(Login),
   /** `unassign` has the issue afterwards too. */
   keep: Schema.optional(Schema.Boolean),

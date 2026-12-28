@@ -92,11 +92,7 @@ const approvalRecordsAtom = Atom.make<ApprovalRecords>(new Map()).pipe(
 
 export const useApprovalRecords = () => useAtomValue(approvalRecordsAtom);
 
-/** GitHub keeps what was decided, so the list is read again. Its search trails the write a little. */
-export function recordApproval(
-  environmentId: EnvironmentId,
-  record: Omit<ApprovalRecord, "at" | "left">,
-) {
+export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
   const next = new Map(appAtomRegistry.get(approvalRecordsAtom));
   next.set(ownKey(record.account, approvalKey(record.kind, record.item)), {
     ...record,
@@ -104,8 +100,11 @@ export function recordApproval(
     left: false,
   });
   appAtomRegistry.set(approvalRecordsAtom, next);
-  appAtomRegistry.refresh(approvalsQuery({ environmentId, input: {} }));
 }
+
+/** After every attempt to write, since GitHub alone knows what became of it. */
+export const readApprovalsAgain = (environmentId: EnvironmentId) =>
+  appAtomRegistry.refresh(approvalsQuery({ environmentId, input: {} }));
 
 /**
  * Decided rows stay only while the person can see them. What they wrote stays, but not why the last

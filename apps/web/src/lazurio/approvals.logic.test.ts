@@ -31,13 +31,13 @@ const result = (issues: ReadonlyArray<ApprovalItem>, reviews: ReadonlyArray<Appr
     pullRequests: { items: reviews, hasMore: false, url: "https://github.com/pulls" },
   }) satisfies ApprovalsResult;
 
-const approved: ApprovalOutcome = { kind: "approved", headSha: "sha-1", effect: "merge" };
+const approved: ApprovalOutcome = { kind: "approved", version: "sha-1 main", effect: "merge" };
 const passed: ApprovalOutcome = {
   kind: "passed",
   to: { login: "jan", name: "Jan", avatarUrl: null },
+  from: "me",
   message: null,
   added: true,
-  named: true,
   teamAsked: false,
 };
 const KEY = "review/acme/web/2";
@@ -153,6 +153,9 @@ it.each<[string, Partial<PullRequestDetail>, { approve: boolean; changes: boolea
   // Whether GitHub still asks the person is another matter.
   ["nobody is asked", { reviewers: [] }, { approve: true, changes: true }],
   ["another version came", { headSha: "sha-2" }, { approve: false, changes: false }],
+  ["it goes elsewhere", { baseBranch: "release" }, { approve: false, changes: false }],
+  ["it has another title", { title: "Something else" }, { approve: false, changes: false }],
+  ["it says something else", { body: "Something else" }, { approve: false, changes: false }],
   // An approval would lead to something else than the person was told.
   ["it merges by itself now", { autoMergeEnabled: true }, { approve: false, changes: true }],
   ["the author took it back", { isDraft: true }, { approve: false, changes: false }],
@@ -163,6 +166,9 @@ it.each<[string, Partial<PullRequestDetail>, { approve: boolean; changes: boolea
     state: "open",
     isDraft: false,
     headSha: "sha-1",
+    baseBranch: "main",
+    title: "Item 2",
+    body: "Please check.",
     autoMergeEnabled: false,
     reviewers: [{ login: "me", name: null, avatarUrl: null }],
   } as unknown as PullRequestDetail;
