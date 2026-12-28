@@ -50,7 +50,7 @@ export function AppRouteModal({
       (document.activeElement instanceof HTMLElement ? document.activeElement : null),
   );
   // Clear the native window controls (macOS traffic lights, the Windows and Linux caption
-  // buttons). Below sm the modal fills the window and leaves that strip empty; above it the
+  // buttons). On phones the modal fills the window and leaves that strip empty; elsewhere the
   // 1.5rem and 2.5rem insets are shorter than the strip.
   const nativeTitlebarHeight = useNativeTitlebarHeight();
   const router = useRouter();
@@ -124,7 +124,7 @@ export function AppRouteModal({
           }
           // Electron hit-tests drag regions under the backdrop regardless of z-index; without
           // this, presses above the modal move the window instead of dismissing it.
-          className="fixed inset-0 z-50 flex items-center justify-center [-webkit-app-region:no-drag] sm:p-6 sm:pt-(--app-modal-sm-top) lg:p-10 lg:pt-(--app-modal-lg-top)"
+          className="fixed inset-0 z-50 flex items-center justify-center [-webkit-app-region:no-drag] not-phone:p-6 not-phone:pt-(--app-modal-sm-top) lg:p-10 lg:pt-(--app-modal-lg-top)"
           onPointerDown={(event) => {
             backdropPressRef.current = event.target === event.currentTarget;
           }}
@@ -160,12 +160,12 @@ export function AppRouteModal({
             aria-label={label}
             data-slot="dialog-popup"
             data-app-modal=""
-            className="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background max-sm:pt-(--app-modal-top-inset) max-sm:pb-safe text-foreground outline-none transition-[opacity,scale] duration-150 ease-out [-webkit-app-region:no-drag] data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 sm:max-h-[60rem] sm:max-w-[80rem] sm:rounded-2xl sm:border sm:shadow-2xl/40"
+            className="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden bg-background phone:pt-(--app-modal-top-inset) phone:pb-safe text-foreground outline-none transition-[opacity,scale] duration-150 ease-out [-webkit-app-region:no-drag] data-ending-style:scale-[0.985] data-ending-style:opacity-0 data-starting-style:scale-[0.985] data-starting-style:opacity-0 not-phone:max-h-[60rem] not-phone:max-w-[80rem] not-phone:rounded-2xl not-phone:border not-phone:shadow-2xl/40"
           >
             {/* The emptied strip still moves the window, as the titlebar it replaces does. */}
             <div
               aria-hidden
-              className="absolute inset-x-0 top-0 hidden h-(--app-modal-titlebar-height) [-webkit-app-region:drag] max-sm:block"
+              className="absolute inset-x-0 top-0 hidden h-(--app-modal-titlebar-height) [-webkit-app-region:drag] phone:block"
             />
             {children}
             <GlobalVoiceInputIndicator />
