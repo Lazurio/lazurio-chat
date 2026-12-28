@@ -1,3 +1,4 @@
+import { countSteps } from "../../lazurio/steps";
 import * as DateTime from "effect/DateTime";
 import { type M, mSource, msg, plural, part } from "gt-react";
 import {
@@ -573,6 +574,8 @@ const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
 
 export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly continuesWorkLog?: boolean;
+  /** The first row of a reply, which names who answers. */
+  readonly opensReply?: boolean;
   readonly historyEndOrdinal?: number | undefined;
 };
 
@@ -674,6 +677,8 @@ type MessagesTimelineRowContent =
       createdAt: string;
       runId: RunId;
       label: string;
+      steps: number;
+      stopped: boolean;
       expanded: boolean;
     }
   | {
@@ -864,6 +869,7 @@ interface TurnFold {
   /** Every entry in the segment, including the cards a fold never hides. */
   entryIds: ReadonlySet<string>;
   label: string;
+  stopped: boolean;
 }
 
 interface SupersededAttemptFold {
@@ -1594,6 +1600,7 @@ function deriveTurnFolds(input: {
       hiddenEntryIds: segmentHiddenIds(firstSegment),
       entryIds: new Set(firstSegment.map((entry) => entry.id)),
       label,
+      stopped: isStoppedTurn,
     });
     for (const [index, { startIndex, steer }] of group.steerSegments.entries()) {
       const entries = group.entries.slice(startIndex, group.steerSegments[index + 1]?.startIndex);
@@ -1615,6 +1622,7 @@ function deriveTurnFolds(input: {
         createdAt: steer.createdAt,
         hiddenEntryIds: segmentHiddenIds(entries),
         entryIds: new Set(entries.map((entry) => entry.id)),
+        stopped: false,
         label:
           segmentMs !== null
             ? resolve(
@@ -2441,6 +2449,8 @@ export function deriveMessagesTimelineRows(
             ),
         runId: turnFold.runId,
         label: turnFold.label,
+        steps: countSteps([...turnFold.hiddenEntryIds].map((id) => timelineEntryById.get(id))),
+        stopped: turnFold.stopped,
         agents: agentsByRun.get(turnFold.runId),
         expanded,
       });
@@ -3363,6 +3373,7 @@ function sameWorkEntries(a: ReadonlyArray<WorkLogEntry>, b: ReadonlyArray<WorkLo
 
 function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
   if (a.kind !== b.kind || a.id !== b.id || a.continuesWorkLog !== b.continuesWorkLog) return false;
+  if (a.opensReply !== b.opensReply) return false;
 
   switch (a.kind) {
     case "working":
@@ -3405,7 +3416,11 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.createdAt === bf.createdAt &&
         a.label === bf.label &&
         a.expanded === bf.expanded &&
-        (a.kind !== "turn-fold" || (bf.kind === "turn-fold" && shallow(a.agents, bf.agents))) &&
+        (a.kind !== "turn-fold" ||
+          (bf.kind === "turn-fold" &&
+            a.steps === bf.steps &&
+            a.stopped === bf.stopped &&
+            shallow(a.agents, bf.agents))) &&
         anchors.length === nextAnchors.length &&
         anchors.every((id, index) => id === nextAnchors[index])
       );

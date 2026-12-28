@@ -489,7 +489,11 @@ describe("sidebar render isolation", () => {
 
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarProjectSortOrder: "manual" });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: false,
+      sidebarProjectSortOrder: "manual",
+    });
 
     const previousScopeKeys = useUiStateStore.getState().sidebarProjectScopeKeys;
     useUiStateStore.getState().setSidebarProjectScopeKeys([]);
@@ -927,6 +931,57 @@ describe("sidebar thread click", () => {
   });
 });
 
+describe("sidebar thread groups", () => {
+  it("lists active group members under their group with Boring sidebar folders", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: true,
+      sidebarWorkingShelfEnabled: false,
+    });
+    const workspace = project("inbox");
+    const group = { id: "release-checks", name: "Release checks" };
+    const fixture = { environmentId: workspace.environmentId, projectId: workspace.id };
+    const first = makeThreadFixture({ ...fixture, id: ThreadId.make("first"), group });
+    const second = makeThreadFixture({ ...fixture, id: ThreadId.make("second"), group });
+    const ungrouped = makeThreadFixture({
+      ...fixture,
+      id: ThreadId.make("ungrouped"),
+      title: "Separate task",
+    });
+    vi.mocked(useProjects).mockReturnValue([workspace]);
+    vi.mocked(useQuietThreadShells).mockReturnValue([first, second, ungrouped]);
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([workspace.environmentId]));
+    stack.defer(() => {
+      vi.mocked(useProjects).mockReset();
+      vi.mocked(useQuietThreadShells).mockReset();
+      vi.mocked(useServerConfigEnvironmentIds).mockReset();
+    });
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+    );
+
+    await expect.element(screen.getByText("Separate task", { exact: true })).toBeVisible();
+    const parentOf = (thread: EnvironmentThreadShell) => {
+      const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+      const rows = screen.container.querySelectorAll(`[data-sidebar-row="${key}"]`);
+      expect(rows).toHaveLength(1);
+      return rows[0]?.getAttribute("data-sidebar-parent");
+    };
+    const activeGroup = `group:active:${group.id}`;
+    expect(screen.container.querySelector(`[data-sidebar-row="${activeGroup}"]`)?.textContent).toBe(
+      `${group.name}2`,
+    );
+    expect(parentOf(first)).toBe(activeGroup);
+    expect(parentOf(second)).toBe(activeGroup);
+    expect(parentOf(ungrouped)).toBe(`folder:local:/projects/${workspace.id}`);
+  });
+});
+
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
@@ -1345,7 +1400,11 @@ describe("sidebar thread card layout", () => {
     stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: layout });
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      boringSidebarEnabled: false,
+      sidebarRowLayout: layout,
+    });
     const shortProject = project("web");
     const longName = "a-project-name-long-enough-to-crowd-any-line-it-is-placed-on";
     const remoteId = EnvironmentId.make("remote");
@@ -1535,7 +1594,7 @@ describe("sidebar thread card layout", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: false });
     const proj = project("t3code");
     const workingWithSubagents = makeThreadFixture({
       environmentId: proj.environmentId,

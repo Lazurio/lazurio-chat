@@ -222,7 +222,7 @@ describe("GuestPage", () => {
         .map((heading) => heading.textContent),
     ).toEqual(["Owner", "T3 Code", "T3 Code"]);
     // A finished turn folds its work, as it does for the owner; the command is inside.
-    await userEvent.click(screen.getByRole("button", { name: /Worked for/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Steps/ }));
     await expect.element(screen.getByText("vp run check:changed")).toBeVisible();
     // Expanding the command shows its output, read through the guest route.
     await userEvent.click(screen.getByText("vp run check:changed"));

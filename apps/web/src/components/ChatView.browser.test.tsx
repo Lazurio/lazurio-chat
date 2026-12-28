@@ -587,7 +587,12 @@ it("a file picked after the phone composer collapses still attaches", async () =
 
   // Opening the native picker blurs the editor, which collapses the phone composer.
   (editor.element() as HTMLElement).blur();
-  await expect.element(page.getByRole("button", { name: "Attach files" })).not.toBeInTheDocument();
+  await vi.waitFor(() =>
+    expect(document.querySelector("[data-chat-composer-mobile-collapsed=true]")).not.toBeNull(),
+  );
+  // Expanding here would unmount the attach menu before anyone could choose from it.
+  page.getByRole("button", { name: "Attach files" }).element().focus();
+  expect(document.querySelector("[data-chat-composer-mobile-collapsed=true]")).not.toBeNull();
   const files = new DataTransfer();
   files.items.add(new File([PNG], "picked.png", { type: "image/png" }));
   input!.files = files.files;

@@ -31,10 +31,37 @@ vi.mock(
   },
 );
 
+it.each([
+  { others: 0, asks: false },
+  { others: 1, asks: true },
+])("greets, and asks for a project only with another to choose ($others)", async (example) => {
+  using _environment = installFakeEnvironment([], {
+    extraProjects: [{ id: ProjectId.make("project-other"), title: "other" }].slice(
+      0,
+      example.others,
+    ),
+    scratchWorkspaceRoot: "/workspace/scratch",
+  });
+  const draft = DraftId.make(`draft-new-chat-${example.others}`);
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draft);
+  await using _app = await openApp(`/draft/${draft}`);
+
+  await expect.element(page.getByRole("heading", { name: "Hello" })).toBeVisible();
+  await expect.element(page.getByText("How can I help you today?")).toBeVisible();
+  await expect
+    .poll(() => page.getByRole("combobox", { name: "render" }).elements().length)
+    .toBe(example.asks ? 1 : 0);
+});
+
 it("starting without a project moves focus to the newly mounted No project trigger", async () => {
   const scratchProjectId = ProjectId.make("project-scratch");
   using _environment = installFakeEnvironment([], {
-    extraProjects: [{ id: scratchProjectId, title: "scratch" }],
+    extraProjects: [
+      { id: scratchProjectId, title: "scratch" },
+      { id: ProjectId.make("project-other"), title: "other" },
+    ],
     scratchWorkspaceRoot: "/workspace/scratch",
   });
   using _scratchRpc = answerRpc(WS_METHODS.projectsEnsureScratch, () =>
@@ -53,9 +80,6 @@ it("starting without a project moves focus to the newly mounted No project trigg
   startScratchButton.element().focus();
   await userEvent.keyboard("{Enter}");
 
-  await expect
-    .element(page.getByRole("heading", { name: "What should we work on?" }))
-    .toBeVisible();
   await vi.waitFor(() => {
     const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
     expect(trigger?.textContent).toBe("No project");

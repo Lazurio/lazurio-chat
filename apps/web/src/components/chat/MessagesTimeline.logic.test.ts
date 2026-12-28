@@ -2183,6 +2183,8 @@ it.each([
     runId: RunId.make("run"),
     createdAt: "2026-01-01T00:00:00Z",
     label: "Worked for 1m",
+    steps: 1,
+    stopped: false,
     expanded: true,
     ...(before === undefined ? {} : { deferredWorkItemIds: before }),
   };

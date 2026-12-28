@@ -1,3 +1,4 @@
+import { withReplyHeadings } from "../../lazurio/replyHeading";
 import { useLocale, useMessages } from "gt-react";
 import { useState } from "react";
 import type { MessageResolver } from "../../i18n/messages";
@@ -116,7 +117,7 @@ function createStableRowsProjector() {
       }
     }
     const stable = computeStableMessagesTimelineRows(
-      rows,
+      withReplyHeadings(rows),
       currentIdentity === identity ? currentStable : { byId: new Map(), result: [] },
     );
     currentIdentity = identity;

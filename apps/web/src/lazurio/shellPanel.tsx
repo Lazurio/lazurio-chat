@@ -28,11 +28,12 @@ import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
-import { ApprovalsTile } from "./ApprovalsSidebarItem";
+import { ApprovalsRow, ApprovalsTile } from "./ApprovalsSidebarItem";
 import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
 import { ENVIRONMENT_SETTINGS } from "./settings";
 import { closeShellMore } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
+import { UsageRing } from "./UsageRing";
 
 interface ShellProfileElement extends HTMLElement {
   show?: () => void;
@@ -184,7 +185,13 @@ function useDestinations() {
 export function ShellNavigation() {
   const { isMobile } = useSidebarMobile();
   if (use(ShellPanel) === null) return null;
-  return isMobile ? <DrawerDestinations /> : <ShellTools layout="rows" className="mb-2" />;
+  if (isMobile) return <DrawerDestinations />;
+  return (
+    <div className="mb-3 flex flex-col">
+      <ShellTools layout="rows" />
+      <ApprovalsRow />
+    </div>
+  );
 }
 
 function DrawerDestinations() {
@@ -236,16 +243,29 @@ function ShellAccount({
   );
 }
 
+/**
+ * Whether the wide sidebar's footer is the panel's: the account, whose menu leads to Chat's Settings,
+ * and Usage. An older shell keeps its Settings elsewhere, so Chat's own row of icons stays with it.
+ */
+export function useShellFooter() {
+  const { isMobile } = useSidebarMobile();
+  return use(ShellPanel) !== null && !isMobile && shellDrawsScreens();
+}
+
 /** The account in the sidebar's footer. */
 export function ShellProfile() {
   const { isMobile, setOpenMobile } = useSidebarMobile();
+  const shellFooter = useShellFooter();
   if (use(ShellPanel) === null) return null;
+  if (isMobile)
+    return (
+      <ShellAccount layout="icon" className="block shrink-0" onLeave={() => setOpenMobile(false)} />
+    );
   return (
-    <ShellAccount
-      layout={isMobile ? "icon" : "row"}
-      className={isMobile ? "block shrink-0" : "block w-full"}
-      onLeave={() => setOpenMobile(false)}
-    />
+    <div className="flex items-center gap-0.5 border-t border-sidebar-border pt-1">
+      <ShellAccount layout="row" className="block min-w-0 flex-1" />
+      {shellFooter ? <UsageRing /> : null}
+    </div>
   );
 }
 
