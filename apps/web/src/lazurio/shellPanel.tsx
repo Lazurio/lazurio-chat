@@ -45,7 +45,8 @@ const SHELL_COLORS = {
   "--lazurio-ink": "var(--foreground)",
   "--lazurio-ink-muted": "var(--muted-foreground)",
   "--lazurio-line": "var(--border)",
-  "--lazurio-hover": "var(--accent)",
+  "--lazurio-hover": "var(--sidebar-row-hover)",
+  "--lazurio-selected": "var(--sidebar-row-active)",
   "--lazurio-raised": "var(--popover)",
   "--lazurio-focus": "var(--ring)",
 } as CSSProperties;
