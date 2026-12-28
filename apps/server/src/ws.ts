@@ -2484,6 +2484,9 @@ export const layerServerConfigWsRpc = (options: {
           }),
           newProjectsRoot: managedFolders.namedProjectsRoot,
           ...(lazurioFolders ? { lazurioManagedFolder: lazurioFolders.root } : {}),
+          ...(lazurioFolders?.mainChat === undefined
+            ? {}
+            : { lazurioMainChat: lazurioFolders.mainChat }),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -3942,7 +3945,12 @@ const layerWsRpc = (
                         new OrchestrationV2ThreadLaunchError({
                           commandId: input.commandId,
                           projectId: input.projectId,
-                          message: "Failed to launch thread",
+                          // With a Coordinator, say why the server refused; its own reasons are plain text.
+                          message:
+                            lazurioFolders?.coordinator !== undefined &&
+                            typeof cause.cause === "string"
+                              ? cause.cause
+                              : "Failed to launch thread",
                           cause,
                           ...(isOrchestratorThreadAlreadyExistsError(cause.cause)
                             ? { threadIdTaken: true as const }

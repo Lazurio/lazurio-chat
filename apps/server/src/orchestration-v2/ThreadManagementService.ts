@@ -1,3 +1,4 @@
+import { folders, isPermanentThread, PERMANENT_THREAD } from "../lazurio/folder.ts";
 import {
   CommandId,
   MessageId,
@@ -1963,6 +1964,14 @@ const make = Effect.gen(function* () {
   const closeThread: ThreadManagementServiceShape["closeThread"] = Effect.fn(
     "orchestrationV2.threadManagement.closeThread",
   )(function* (input) {
+    // Refused at once, while the thread's own agent can still hear why.
+    if (isPermanentThread(folders, input.threadId)) {
+      return yield* new Orchestrator.OrchestratorDispatchError({
+        commandId: input.commandId,
+        commandType: `thread.${input.action}`,
+        cause: PERMANENT_THREAD,
+      });
+    }
     const shell = input.byOwnAgent ? yield* orchestrator.getThreadShell(input.threadId) : null;
     if (shell != null && shell.activeRunId !== null) {
       // Whatever cancels this request also cancels an older one, so only the newest waits.
