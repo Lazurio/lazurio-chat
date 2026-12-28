@@ -49,8 +49,8 @@ test(
     await t3.open(ancient);
     await screen.getByText("Ancient work", { exact: true }).waitFor();
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByRole("button", "Files F", { exact: true }).tap();
-    const closeFiles = screen.getByRole("button", "Close Files", { exact: true });
+    await screen.getByRole("button", "Project files", { exact: true }).tap();
+    const closeFiles = screen.getByRole("button", "Close Project files", { exact: true });
     await closeFiles.tap();
     await closeFiles.waitFor({ state: "hidden" });
 
