@@ -28,6 +28,7 @@ import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
+import { ApprovalsTile } from "./ApprovalsSidebarItem";
 import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
 import { ENVIRONMENT_SETTINGS } from "./settings";
 import { closeShellMore } from "./shellMore";
@@ -303,7 +304,10 @@ function PhoneNavigation({ more }: { readonly more: boolean }) {
             />
             <ShellAccount layout="icon" className="block" ref={profile} />
           </div>
-          <ShellTools layout="tiles" className="min-h-0 flex-1 overflow-y-auto p-4" />
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <ApprovalsTile />
+            <ShellTools layout="tiles" />
+          </div>
         </section>
       ) : null}
       {keyboardOpen ? null : (

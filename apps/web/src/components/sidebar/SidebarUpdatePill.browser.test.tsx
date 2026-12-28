@@ -221,6 +221,11 @@ describe("SidebarChromeFooter at the narrowest sidebar", () => {
     ["the manual update notice and Update everything", "manual", 8],
   ] as const)("keeps every button inside with %s", async (_, status, count) => {
     await page.viewport(1280, 800);
+    // Lazurio hides two entries until the person chooses; the widest footer shows them all.
+    localStorage.setItem("t3code.hiddenNavigationEntries", "[]");
+    using _entries = {
+      [Symbol.dispose]: () => localStorage.removeItem("t3code.hiddenNavigationEntries"),
+    };
     setup({ ...nightlyUpdate([]), status }, { hasUpdates: true });
     await using screen = await render(
       <SidebarProvider style={{ "--sidebar-width": "13rem" } as CSSProperties}>

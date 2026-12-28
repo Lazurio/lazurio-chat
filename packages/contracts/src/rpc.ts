@@ -248,7 +248,16 @@ import {
   IssueUpdateInput,
   ThreadIssueKey,
 } from "./issue.ts";
-import { ApprovalsError, ApprovalsResult } from "./lazurioApprovals.ts";
+import {
+  ApprovalColleagues,
+  ApprovalColleaguesInput,
+  ApprovalReassignInput,
+  ApprovalReassignResult,
+  ApprovalRequest,
+  ApprovalRequestRef,
+  ApprovalsError,
+  ApprovalsResult,
+} from "./lazurioApprovals.ts";
 import {
   GuestShareCreateError,
   GuestShareCreateInput,
@@ -781,6 +790,9 @@ export const WS_METHODS = {
 
   // What waits on GitHub for the signed-in account
   approvalsList: "approvals.list",
+  approvalsRequest: "approvals.request",
+  approvalsColleagues: "approvals.colleagues",
+  approvalsReassign: "approvals.reassign",
 
   // Issue tracking methods
   issuesList: "issues.list",
@@ -1647,10 +1659,30 @@ const IssueRpcError = Schema.Union([
   EnvironmentAuthorizationError,
 ]);
 
+const ApprovalsRpcError = Schema.Union([ApprovalsError, EnvironmentAuthorizationError]);
+
 const WsApprovalsListRpc = Rpc.make(WS_METHODS.approvalsList, {
   payload: Schema.Struct({}),
   success: ApprovalsResult,
-  error: Schema.Union([ApprovalsError, EnvironmentAuthorizationError]),
+  error: ApprovalsRpcError,
+});
+
+const WsApprovalsRequestRpc = Rpc.make(WS_METHODS.approvalsRequest, {
+  payload: ApprovalRequestRef,
+  success: ApprovalRequest,
+  error: ApprovalsRpcError,
+});
+
+const WsApprovalsColleaguesRpc = Rpc.make(WS_METHODS.approvalsColleagues, {
+  payload: ApprovalColleaguesInput,
+  success: ApprovalColleagues,
+  error: ApprovalsRpcError,
+});
+
+const WsApprovalsReassignRpc = Rpc.make(WS_METHODS.approvalsReassign, {
+  payload: ApprovalReassignInput,
+  success: ApprovalReassignResult,
+  error: ApprovalsRpcError,
 });
 
 const WsIssuesListRpc = Rpc.make(WS_METHODS.issuesList, {
@@ -2815,6 +2847,9 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
 
 export const WsRpcGroup = RpcGroup.make(
   WsApprovalsListRpc,
+  WsApprovalsRequestRpc,
+  WsApprovalsColleaguesRpc,
+  WsApprovalsReassignRpc,
   WsIssuesListRpc,
   WsIssuesSummariesRpc,
   WsIssuesDetailRpc,

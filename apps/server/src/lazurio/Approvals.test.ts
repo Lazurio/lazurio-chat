@@ -12,4 +12,14 @@ describe("Approvals", () => {
       requiredScopeForRpcMethod(WS_METHODS.pullRequestsList),
     );
   });
+
+  it("asks for the same rights as the matching issue calls", () => {
+    for (const [method, issueMethod] of [
+      [WS_METHODS.approvalsRequest, WS_METHODS.issuesDetail],
+      [WS_METHODS.approvalsColleagues, WS_METHODS.issuesCandidates],
+      [WS_METHODS.approvalsReassign, WS_METHODS.issuesUpdate],
+    ] as const) {
+      expect(requiredScopeForRpcMethod(method)).toBe(requiredScopeForRpcMethod(issueMethod));
+    }
+  });
 });
