@@ -8,6 +8,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
 
 import { useClientSettings } from "../../hooks/useSettings";
+import { showsPermissions } from "../../lazurio/fullAccess";
 import {
   defaultModelSelectionsAreMixed,
   getCustomModelOptionsByInstance,
@@ -378,6 +379,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           {modelRow}
           {fallbackRow}
           <SettingsRow
+            hidden={!mixedPermissions && !showsPermissions(settings.defaultRuntimeMode)}
             serverScoped
             settingKeys={["defaultRuntimeMode"]}
             mixed={mixedPermissions}

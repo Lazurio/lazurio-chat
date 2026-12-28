@@ -6,6 +6,7 @@ import { use } from "react";
 import { T, useGT, useMessages } from "gt-react";
 
 import { shortcutLabelForCommand } from "../keybindings";
+import { showsPermissions } from "../lazurio/fullAccess";
 import { useManagedPolicy } from "../state/managedPolicy";
 import {
   RuntimeModeLimitsTargetContext,
@@ -55,6 +56,7 @@ export function ComposerContextPermissions(props: {
   );
   const composerMenuProps = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState(use(HiddenThreadContext));
+  if (!showsPermissions(mode)) return null;
   const { icon: Icon } = runtimeModeConfig[mode];
   const label = messages(runtimeModeConfig[mode].label);
   return (
