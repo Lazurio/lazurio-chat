@@ -195,6 +195,8 @@ describe("the main Chat in the app", () => {
   it("does not move itself", async () => {
     await using _app = await open({ folders: false });
     await drag(main, second);
+    // Out of Pinned, which would unpin it.
+    await drag(main, plain);
     expect(listed()).toEqual([main, first, second, plain].map(keyOf));
     expect(writes()).toEqual([]);
   });
@@ -219,8 +221,8 @@ describe("the main Chat in the app", () => {
 
   it("joins no group, so a new Chat in one never opens in its project", async () => {
     await using _app = await open({ group: { id: "desk", name: "Desk" } });
-    // The submenu with its group entries.
-    expect(await menuOf(main)).not.toContain("Organize");
+    // The submenu with its group entries, or the one entry left of it.
+    expect((await menuOf(main)).join()).not.toMatch(/Organize|group/);
     expect(await menuOf(first)).toContain("Organize");
     // Another client put it in this group. Here it still stands alone at the top.
     expect(rowOf(main).dataset.testid).toBe("sidebar-row-card");
