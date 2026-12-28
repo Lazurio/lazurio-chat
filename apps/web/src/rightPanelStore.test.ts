@@ -46,6 +46,31 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("puts what is opened from the New tab in its place and keeps the tab otherwise", () => {
+    const panels = useRightPanelStore.getState();
+    const ids = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.map(
+        ({ id }) => id,
+      );
+    panels.openScreen(refA, "new");
+    panels.open(refA, "diff");
+    expect(ids()).toEqual(["diff"]);
+    panels.openScreen(refA, "new");
+    panels.openTerminal(refA, "terminal-1");
+    panels.openScreen(refA, "new");
+    panels.moveSurface(refA, "lazurio:new", 0);
+    panels.openScreen(refA, "new");
+    expect(ids()).toEqual(["lazurio:new", "diff", "terminal:terminal-1"]);
+    // A tab that is open already is only shown.
+    panels.open(refA, "diff");
+    expect(ids()).toEqual(["diff", "terminal:terminal-1"]);
+    // Behind another tab the New tab stays.
+    panels.openScreen(refA, "new");
+    panels.activateSurface(refA, "diff");
+    panels.open(refA, "files");
+    expect(ids()).toEqual(["diff", "terminal:terminal-1", "lazurio:new", "files"]);
+  });
+
   it("keeps one tab per screen of the Platform, at its place in each thread, across a reload", async () => {
     const store = useRightPanelStore.getState();
     const screens = (ref: typeof refA) =>

@@ -75,7 +75,7 @@ test(
 
     await t3.open(thread);
     await screen.getByRole("button", "Toggle right panel").tap();
-    await screen.getByText("Diff", { exact: true }).tap();
+    await screen.getByRole("button", "Changes", { exact: true }).tap();
     await expect
       .poll(() => screen.getByRole("button", "Refresh diff", { exact: true }).count())
       .toBe(1);

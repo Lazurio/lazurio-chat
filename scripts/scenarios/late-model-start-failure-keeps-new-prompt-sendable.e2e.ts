@@ -71,7 +71,8 @@ test(
     });
 
     await t3.open(thread);
-    await screen.getByRole("button", "New thread in demo", { exact: true }).tap();
+    // The project's folder in the sidebar and the header both have it.
+    await screen.getByRole("button", "New thread in demo", { exact: true }).first().tap();
     const picker = browser.locator("[data-chat-provider-model-picker]");
     await picker.tap();
     await screen.getByPlaceholder("Search models...").fill("Multi turn");
