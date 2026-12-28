@@ -502,11 +502,14 @@ function AutomationMessageRow({
   const bodyMounted = expanded || ctx.findActive;
 
   return (
-    <div className="group flex flex-col items-end gap-1" data-user-message-attribution="automation">
+    <div
+      className="group flex flex-col items-end gap-1 pe-1"
+      data-user-message-attribution="automation"
+    >
       <UserMessageDeliveryMarker row={row} />
       <div
         className={cn(
-          "min-w-0 max-w-[85%] rounded-2xl bg-message text-message-foreground",
+          "min-w-0 max-w-[85%] rounded-bubble rounded-br-bubble-tail bg-message text-message-foreground",
           BUBBLE_CHIP_CLASS_NAME,
           expanded && "w-full",
         )}
@@ -1137,7 +1140,10 @@ function UserTimelineRow({
       <div
         className={cn(
           "flex justify-end",
-          note ? "max-w-full shrink-0" : "w-full max-w-[85%] pe-1",
+          // Actions that wait for the pointer fill the space between messages instead of adding to it.
+          note
+            ? "max-w-full shrink-0"
+            : "not-pointer-coarse:-mt-1 not-pointer-coarse:-mb-4 w-full max-w-[85%] pe-1",
           floatActions && "@min-[37rem]:hidden",
           ACTIONS_REVEAL_CLASS_NAME,
         )}
@@ -1147,7 +1153,7 @@ function UserTimelineRow({
     ) : null;
   return (
     <div
-      className="group @container flex flex-col items-end gap-1"
+      className="group @container flex flex-col items-end gap-1 pe-1"
       data-user-message-attribution={folded ? "agent" : undefined}
     >
       {userMessage.attribution === "t3code" ? (

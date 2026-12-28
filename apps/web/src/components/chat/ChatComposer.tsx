@@ -5250,7 +5250,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 {collapsedComposerImagePreviews}
                 {/* The controls get the second line, as in the open composer. */}
                 <span aria-hidden="true" className="h-0 basis-full" />
-                {composerAttachButton ?? <span />}
+                {/* Opening the menu must not expand the composer, which would unmount it. */}
+                <div data-chat-composer-collapsed-controls="true">{composerAttachButton}</div>
                 <CollapsedComposerStopAction
                   key={`${environmentId}:${activeThreadId ?? "new"}`}
                   canOperateThread={canOperateThread}
@@ -5447,7 +5448,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             ? gt`Choose a project above to start a thread`
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
-                              : (offeredPromptSuggestion ?? m(DEFAULT_COMPOSER_PLACEHOLDER))
+                              : (offeredPromptSuggestion ??
+                                (isMobileViewport
+                                  ? gt`Ask anything...`
+                                  : m(DEFAULT_COMPOSER_PLACEHOLDER)))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (
