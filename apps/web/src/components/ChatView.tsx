@@ -56,6 +56,7 @@ import {
   resolveThreadErrorBanner,
 } from "./ChatView.logic";
 import { useQueuedRunEdit } from "./chat/useQueuedRunEdit";
+import ThreadGitActionsControl from "./GitActionsControl";
 import { recallCheckoutIsRepo, rememberCheckoutIsRepo } from "./ChatView.logic";
 import { useLogicalProjectEnvironments } from "../hooks/useLogicalProjectEnvironments";
 import { useStableCallback } from "../hooks/useStableCallback";
@@ -4839,6 +4840,16 @@ export default function ChatView(props: ChatViewProps) {
                   onConfirm={handleSwitchCheckoutToThreadStable}
                 />
 
+                {/* Open thread details keep a draft on its folder's branch. They start closed. */}
+                {draftId && isGitRepo && !activeProjectIsScratch && !threadPanelOpen ? (
+                  <ThreadGitActionsControl
+                    recordsBranchOnly
+                    gitCwd={gitCwd}
+                    name=""
+                    activeThreadRef={activeThreadRef}
+                    draftId={draftId}
+                  />
+                ) : null}
                 <ThreadDetailsPanelHost
                   anchor={threadPanelPopoverAnchorRef}
                   handle={threadPanelPopoverHandle}
