@@ -29,6 +29,7 @@ import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
 import { ApprovalsRow, ApprovalsTile } from "./ApprovalsSidebarItem";
+import { closeBuddyWindow } from "./buddyWindow";
 import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
 import { ENVIRONMENT_SETTINGS } from "./settings";
 import { closeShellMore } from "./shellMore";
@@ -41,7 +42,7 @@ interface ShellProfileElement extends HTMLElement {
 }
 
 // The shell draws in Chat's colors through the roles its version 1 already offers.
-const SHELL_COLORS = {
+export const SHELL_COLORS = {
   "--lazurio-surface": "transparent",
   "--lazurio-ink": "var(--foreground)",
   "--lazurio-ink-muted": "var(--muted-foreground)",
@@ -143,6 +144,7 @@ export function useShellPhoneLayout() {
   };
 }
 
+/** Where the phone's navigation leads. Buddy's window would cover it, so it closes first. */
 function useDestinations() {
   const gt = useGT();
   const router = useRouter();
@@ -158,6 +160,7 @@ function useDestinations() {
       Icon: HouseIcon,
       current: !more && !utilityPage,
       open: () => {
+        closeBuddyWindow();
         if (utilityPage) void navigateToMainApp();
         else closeShellMore(router);
       },
@@ -167,6 +170,7 @@ function useDestinations() {
       Icon: LayoutGridIcon,
       current: more || screenPage,
       open: () => {
+        closeBuddyWindow();
         if (more || panel === null) return;
         // An entry of its own, so Back closes it and returning from an app finds it again.
         void router.navigate({
