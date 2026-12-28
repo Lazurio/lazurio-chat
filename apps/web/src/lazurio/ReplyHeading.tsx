@@ -4,7 +4,7 @@ import { use } from "react";
 import { TimelineRowCtx } from "~/components/chat/timelineRowContext";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { formatChatTimestampTooltip, formatDayAwareTimestamp } from "~/timestampFormat";
-import { LazurioMark } from "./LazurioMark";
+import { LazurioStone } from "./LazurioStone";
 
 const AGENT_NAME = "Lazurio";
 
@@ -13,9 +13,9 @@ export function ReplyHeading({ createdAt }: { readonly createdAt: string | null 
   const { timestampFormat } = use(TimelineRowCtx);
   const m = useMessages();
   return (
-    <div className="flex min-h-6 select-none items-center gap-2 px-1 pb-3 text-note">
-      <LazurioMark className="size-5.5" />
-      <span aria-hidden="true" className="font-name text-foreground">
+    <div className="flex min-h-6 select-none items-center gap-2 px-1 pb-3 text-row">
+      <LazurioStone className="size-5.5" />
+      <span aria-hidden="true" className="font-lead text-foreground">
         {AGENT_NAME}
       </span>
       {createdAt === null ? null : (

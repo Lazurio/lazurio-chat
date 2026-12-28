@@ -11,7 +11,7 @@ interface WorkspaceBreadcrumbProps {
 export function WorkspaceBreadcrumb({ ariaLabel, children, className }: WorkspaceBreadcrumbProps) {
   return (
     <nav aria-label={ariaLabel} className={cn("min-w-0", className)}>
-      <ol className="m-0 flex min-w-0 list-none items-center gap-2 p-0 text-note">{children}</ol>
+      <ol className="m-0 flex min-w-0 list-none items-center gap-2 p-0 text-row">{children}</ol>
     </nav>
   );
 }
@@ -47,7 +47,7 @@ export function WorkspaceBreadcrumbItem({
       aria-current={current ? "page" : undefined}
       className={cn(
         "flex min-w-0 items-center",
-        current ? "font-name text-foreground" : "shrink-0 text-muted-foreground",
+        current ? "font-lead text-foreground" : "shrink-0 text-muted-foreground",
         className,
       )}
     >

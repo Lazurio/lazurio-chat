@@ -1,3 +1,4 @@
+import { ProjectId } from "@t3tools/contracts/baseSchemas";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
@@ -32,12 +33,16 @@ const storageKey = "t3code:thread-search-history:v1";
 
 // Mounts the whole app on the second thread with `history` as the saved recent searches.
 // Each test mounts its own app: one long flow overran the per-test timeout on slow CI runners.
-async function openSearchApp(history: ReadonlyArray<string> = [], threads = [first, second]) {
+async function openSearchApp(
+  history: ReadonlyArray<string> = [],
+  threads = [first, second],
+  options?: Parameters<typeof installFakeEnvironment>[1],
+) {
   await using stack = new AsyncDisposableStack();
   const searchHistory = useSearchQueryHistoryStore.getState();
   searchHistory.clear();
   for (const query of history) searchHistory.remember(query);
-  stack.use(installFakeEnvironment(threads));
+  stack.use(installFakeEnvironment(threads, options));
   stack.use(
     vi
       .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
@@ -150,7 +155,10 @@ it("shares recent searches across tabs and keeps them for the session when stora
 });
 
 it("keeps New chat and search above the scrolling project scope during search", async () => {
-  const { app, search, results } = await openSearchApp();
+  // With one project there is nothing to choose, so its row stays away.
+  const { app, search, results } = await openSearchApp([], undefined, {
+    extraProjects: [{ id: ProjectId.make("project-other"), title: "Other" }],
+  });
   await using _app = app;
   const newChat = page.getByRole("button", { name: "New chat", exact: true });
   const projects = page.getByRole("combobox", { name: "Projects" });

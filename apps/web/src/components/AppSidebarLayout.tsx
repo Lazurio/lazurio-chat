@@ -400,6 +400,11 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       className={cn(
         "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
         (mobileSidebarSheetMounted || wrappedOpen) && "hidden",
+        // At the end of the open sidebar's header. A drag moves only the sidebar, so it hides meanwhile.
+        showSidebar &&
+          isSidebarVisible &&
+          "md:left-[calc(var(--sidebar-width)-2.625rem)] md:[--workspace-titlebar-control-size:2rem] [[data-sidebar-drag-state]_&]:invisible",
+        "[[data-panel-animations=true]_&]:transition-[left] [[data-panel-animations=true]_&]:duration-(--panel-animation-duration) [[data-panel-animations=true]_&]:ease-out",
       )}
       data-sidebar-control=""
     >

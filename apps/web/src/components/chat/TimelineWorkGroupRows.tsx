@@ -382,7 +382,7 @@ export function WorkDisclosure({
       data-scroll-anchor-ignore
       onClick={onToggle}
       aria-busy={loading}
-      className="flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-note leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+      className="flex min-w-0 cursor-pointer select-none items-center gap-1 rounded-md px-1 text-row leading-relaxed text-muted-foreground tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
     >
       <span>
         {label}
@@ -421,7 +421,7 @@ export function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     <div className="select-none">
       <div
         className={cn(
-          "flex min-w-0 gap-2 text-note leading-relaxed text-muted-foreground tabular-nums",
+          "flex min-w-0 gap-2 text-row leading-relaxed text-muted-foreground tabular-nums",
           agents ? "min-h-6 items-center" : "h-6 items-baseline px-1",
         )}
       >

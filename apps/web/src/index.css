@@ -221,15 +221,21 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-/* Lazurio's own steps between Tailwind's: the conversation's small print, the composer's controls,
-   and the greeting of a new Chat. The font sizes are registered in lib/utils.ts too. */
+/* Lazurio's own steps between Tailwind's: rows and small print (13px), the name in the sidebar's
+   header (15px), the composer's controls and the greeting of a new Chat. The font sizes and weights
+   are registered in lib/utils.ts too. */
 @theme inline {
-  --text-note: 0.8125rem;
+  --text-row: 0.8125rem;
+  --text-row--line-height: calc(1.25 / 0.8125);
+  --text-brand: 0.9375rem;
+  --text-brand--line-height: calc(1.25 / 0.9375);
   --text-control: 0.78125rem;
   --text-greeting: 1.3125rem;
-  --font-weight-name: 560;
+  --font-weight-brand: 450;
+  --font-weight-lead: 560;
   --font-weight-greeting: 550;
   --font-weight-greeting-phone: 480;
+  --tracking-brand: -0.03em;
   --tracking-greeting: -0.04em;
   --tracking-greeting-phone: -0.015em;
   --radius-composer: var(--composer-radius);

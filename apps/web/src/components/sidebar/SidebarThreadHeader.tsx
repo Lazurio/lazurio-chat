@@ -85,23 +85,35 @@ export function SidebarThreadHeader({
       disabled={newThreadDisabled}
       onClick={onNewThread}
     >
-      <SquarePenIcon />
+      <SquarePenIcon className={isMobile ? undefined : "size-[1.0625rem]"} />
     </SidebarHeaderButton>
   );
 
   return (
-    <div className={cn("isolate flex gap-1", isMobile ? "items-center justify-end" : "flex-col")}>
+    <div
+      className={cn(
+        "isolate flex",
+        isMobile
+          ? "items-center justify-end gap-1"
+          : "flex-col [--control-radius:0.4375rem] [--sidebar-control-gap:0.625rem]",
+      )}
+    >
       {!isMobile && newThreadButton}
       <div
         className={cn(
-          "flex h-8 min-w-0 items-center gap-2 rounded-md py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70",
+          "flex min-w-0 items-center rounded-md font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70",
           isMobile
-            ? "h-12 flex-1 bg-sidebar-control-surface px-2"
-            : "px-(--sidebar-row-content-inset) not-pointer-fine:h-11",
+            ? "h-12 flex-1 gap-2 bg-sidebar-control-surface px-2 text-sm"
+            : "h-[1.625rem] gap-2.5 ps-(--sidebar-row-content-inset) pe-1 text-row not-pointer-fine:h-11",
           !showSearch && "hidden",
         )}
       >
-        <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
+        <SearchIcon
+          className={cn(
+            "shrink-0 text-(--sidebar-icon-color)",
+            isMobile ? "size-4" : "size-[1.0625rem]",
+          )}
+        />
         <SidebarSearchInput
           inputRef={searchInputRef}
           query={searchQuery}
@@ -202,7 +214,7 @@ export function SidebarHeaderButton({
           {...rest}
           className={cn(
             "relative shrink-0",
-            isMobile ? "size-11" : "not-pointer-fine:h-11",
+            isMobile ? "size-11" : "h-[2.0625rem] not-pointer-fine:h-11",
             className,
           )}
         />
@@ -210,7 +222,9 @@ export function SidebarHeaderButton({
       label={tooltip}
     >
       {children}
-      {!isMobile && <span>{label}</span>}
+      {!isMobile && (
+        <span className={cn("text-row", rest.variant === "primary" && "font-lead")}>{label}</span>
+      )}
     </SharedTooltipTrigger>
   );
 }

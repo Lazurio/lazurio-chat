@@ -95,5 +95,5 @@ it("names who answers once per reply and folds its steps under one row", async (
 
   await steps.click();
   await expect.element(page.getByText("I am comparing both versions.")).toBeVisible();
-  expect(screen.container.querySelectorAll("[data-lazurio-mark]")).toHaveLength(1);
+  expect(page.getByText("Lazurio", { exact: true }).elements()).toHaveLength(1);
 });
