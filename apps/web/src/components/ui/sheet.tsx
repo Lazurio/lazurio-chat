@@ -62,6 +62,7 @@ function SheetPopup({
   className,
   children,
   showCloseButton = true,
+  withBackdrop = true,
   keepMounted = false,
   transitionDurationMs,
   side = "right",
@@ -70,6 +71,7 @@ function SheetPopup({
   ...props
 }: SheetPrimitive.Popup.Props & {
   showCloseButton?: boolean;
+  withBackdrop?: boolean;
   keepMounted?: boolean;
   transitionDurationMs?: number;
   side?: "right" | "left" | "top" | "bottom";
@@ -84,18 +86,25 @@ function SheetPopup({
 
   return (
     <SheetPortal keepMounted={keepMounted}>
-      <SheetBackdrop
-        className={
-          instant
-            ? "transition-none! data-ending-style:opacity-100! data-starting-style:opacity-100!"
-            : undefined
-        }
-        style={transitionStyle}
-      />
-      <SheetViewport side={side} variant={variant}>
+      {withBackdrop && (
+        <SheetBackdrop
+          className={
+            instant
+              ? "transition-none! data-ending-style:opacity-100! data-starting-style:opacity-100!"
+              : undefined
+          }
+          style={transitionStyle}
+        />
+      )}
+      <SheetViewport
+        side={side}
+        variant={variant}
+        className={withBackdrop ? undefined : "pointer-events-none"}
+      >
         <SheetPrimitive.Popup
           className={cn(
             "relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover not-dark:bg-clip-padding text-popover-foreground shadow-lg/5 transition-[opacity,translate] duration-200 ease-in-out will-change-transform before:pointer-events-none before:absolute before:inset-0 before:shadow-[0_1px_--theme(--color-black/4%)] data-ending-style:opacity-0 data-starting-style:opacity-0 max-sm:before:hidden dark:before:shadow-[0_-1px_--theme(--color-white/6%)]",
+            !withBackdrop && "pointer-events-auto",
             side === "bottom" &&
               "row-start-2 border-t data-ending-style:translate-y-8 data-starting-style:translate-y-8",
             side === "top" &&

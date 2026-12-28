@@ -1,4 +1,5 @@
 import { flushSync } from "react-dom";
+import { PHONE_MEDIA_QUERY } from "../../hooks/useMediaQuery";
 
 export const DRAFT_HERO_TRANSITION_ANIMATION_ID = "t3-draft-hero-transition";
 export const DRAFT_HERO_TRANSITION_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
@@ -49,7 +50,7 @@ export function runMobileComposerTransition(
   }
 
   const transitionDocument = document as ComposerViewTransitionDocument;
-  const mobileViewport = window.matchMedia?.("(max-width: 639px)").matches ?? false;
+  const mobileViewport = window.matchMedia?.(PHONE_MEDIA_QUERY).matches ?? false;
   const prefersReducedMotion =
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   const startViewTransition = transitionDocument.startViewTransition?.bind(transitionDocument);
