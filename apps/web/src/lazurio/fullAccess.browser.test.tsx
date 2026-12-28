@@ -4,6 +4,8 @@ import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
+// The composer measures which of its controls fit, so it needs the real styles.
+import "~/index.css";
 // The routes load these lazily; importing them here keeps the first transform out of the timeout.
 import "~/components/ChatView";
 import "~/components/settings/SettingsPanels";
