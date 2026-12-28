@@ -36,9 +36,27 @@
   stroke-width: 3;
 }
 /* Fixed over the header, so it lines up with it by itself. */
+.modalHeader {
+  position: relative;
+  flex: none;
+  height: 4.25rem;
+}
 .sidebarButton {
   margin-top: 0.625rem;
   pointer-events: auto;
+}
+/* The sheets that open from it belong over the page, which is a dialog. */
+:global(body):has(.modalHeader) {
+  --z-sheet: 50;
+  /* A dialog over a dialog has no backdrop of its own. */
+  --phone-sheet-shadow: 0 0 0 100vmax light-dark(#10234020, #0008);
+}
+.modalHeader > .sidebarButton {
+  position: absolute;
+  z-index: 1;
+  top: 1.0625rem;
+  left: calc(env(safe-area-inset-left) + 1.0625rem);
+  margin: 0;
 }
 .environment {
   display: flex;

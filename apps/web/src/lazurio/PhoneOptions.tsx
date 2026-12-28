@@ -56,7 +56,7 @@ export function PhoneOptions({
           showCloseButton={false}
           finalFocus={() => (chosen.current === null ? buttonRef.current : false)}
           {...(reducedMotion ? { transitionDurationMs: 0 } : {})}
-          style={{ borderRadius: "1.375rem 1.375rem 0 0" }}
+          style={{ borderRadius: "1.375rem 1.375rem 0 0", boxShadow: "var(--phone-sheet-shadow)" }}
         >
           <div className={styles.sheet}>
             <div aria-hidden className={styles.sheetHandle} />

@@ -300,7 +300,7 @@ export function useShellPhoneHeader() {
 }
 
 /** Opens the phone's sidebar. It is fixed over the header, so every page has the same one. */
-export function ShellSidebarButton() {
+export function ShellSidebarButton({ onOpen }: { readonly onOpen?: () => void }) {
   const gt = useGT();
   const { setOpenMobile } = useSidebarMobile();
   return (
@@ -312,6 +312,7 @@ export function ShellSidebarButton() {
       className={cn(styles.round, styles.sidebarButton)}
       onClick={(event) => {
         event.currentTarget.focus({ preventScroll: true });
+        onOpen?.();
         setOpenMobile(true);
       }}
     >
@@ -414,5 +415,19 @@ export function ShellPageHeader({ children }: { readonly children?: ReactNode })
       </PhoneOption>
       {children}
     </ShellPhoneHeader>
+  );
+}
+
+/**
+ * The same header for a page that opens over the others and covers the sidebar button: it brings
+ * its own, which closes the page first. Draws nothing in a wide window.
+ */
+export function ShellModalHeader({ onOpenSidebar }: { readonly onOpenSidebar: () => void }) {
+  if (!useShellPhoneHeader()) return null;
+  return (
+    <div className={styles.modalHeader}>
+      <ShellSidebarButton onOpen={onOpenSidebar} />
+      <ShellPageHeader />
+    </div>
   );
 }

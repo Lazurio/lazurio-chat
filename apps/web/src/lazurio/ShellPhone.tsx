@@ -82,8 +82,10 @@ function More() {
     let frame = 0;
     const attempt = (left: number) => {
       const tile = findTile(section, name);
-      if (tile) tile.focus();
-      else if (left > 0) frame = requestAnimationFrame(() => attempt(left - 1));
+      if (tile) {
+        // Usage can close into the open sidebar, which holds the focus then.
+        if (!document.querySelector("[data-mobile=true][data-open]")) tile.focus();
+      } else if (left > 0) frame = requestAnimationFrame(() => attempt(left - 1));
     };
     frame = requestAnimationFrame(() => attempt(30));
     return () => cancelAnimationFrame(frame);

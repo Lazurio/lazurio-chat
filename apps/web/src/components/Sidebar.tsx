@@ -4100,8 +4100,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   role="presentation"
                   className={cn(
                     "relative flex flex-col",
-                    // The phone's rows are tall enough to touch; its last row clears the buttons below.
-                    shellPhone ? "pb-4" : "gap-px",
+                    // The phone's rows touch, so its empty markers make up for no gap. The last row
+                    // clears the buttons below.
+                    shellPhone ? "pb-4 *:mb-0" : "gap-px",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that

@@ -20,14 +20,19 @@ import styles from "./phone.module.css";
 import { useDestinations } from "./shellPanel";
 
 /** The phone's sidebar as a sheet of its own: narrower than the page and rounded. */
-export const PHONE_DRAWER_STYLE = {
-  "--sidebar-width": "min(20.625rem, 84vw)",
-  "--sidebar-content-inset": "0.625rem",
-  overflow: "hidden",
-  borderRadius: "0 1.625rem 1.625rem 0",
-  backgroundColor: "light-dark(var(--sidebar), var(--popover))",
-  boxShadow: "var(--phone-drawer-shadow)",
-} as CSSProperties;
+export const PHONE_DRAWER = {
+  // Every page has the same button, but the one that opened it can have left with Usage.
+  finalFocus: () =>
+    document.querySelector<HTMLElement>("[data-sidebar-control] [data-sidebar=trigger]") ?? true,
+  style: {
+    "--sidebar-width": "min(20.625rem, 84vw)",
+    "--sidebar-content-inset": "0.625rem",
+    overflow: "hidden",
+    borderRadius: "0 1.625rem 1.625rem 0",
+    backgroundColor: "light-dark(var(--sidebar), var(--popover))",
+    boxShadow: "var(--phone-drawer-shadow)",
+  } as CSSProperties,
+};
 
 /** Home and More at the top of the phone's sidebar, and the heading of the chats below. */
 export function PhoneDrawerTop({ showsChats }: { readonly showsChats: boolean }) {
