@@ -1594,6 +1594,50 @@ html[data-theme-id]:not([data-theme-id=""]) {
   --terminal-selection-background: var(--app-theme-terminal-selection-background);
 }
 
+/* Lazurio's neutral look (lazurio/palette.ts): what no role of a theme covers. The color of the
+   Environment stays on buttons and accents. */
+html[data-lazurio-neutral][data-theme-id] {
+  --surface-grain: none;
+  --lazurio-button: color-mix(in oklab, var(--app-theme-accent) 24%, #fff);
+  --lazurio-button-hover: color-mix(in oklab, var(--app-theme-accent) 42%, #fff);
+  --lazurio-send-empty: color-mix(in oklab, var(--app-theme-accent) 12%, #eee);
+  --lazurio-send-empty-ink: #5f6068;
+
+  &[data-theme-id="lazurio-lazurit"] {
+    --lazurio-button: #dce7ff;
+    --lazurio-button-hover: #b6cdfd;
+    --lazurio-send-empty: #dfe6f5;
+    --lazurio-send-empty-ink: #566888;
+  }
+
+  @variant dark {
+    --message-action: #edeef3;
+    --message-action-foreground: #15151a;
+    --message-action-hover: #fff;
+    --lazurio-send-empty: #444449;
+    --lazurio-send-empty-ink: #bbb;
+  }
+
+  & [data-slot="button"].bg-primary {
+    --primary: var(--lazurio-button);
+    --primary-foreground: #152239;
+
+    &:is(:hover, [data-pressed]) {
+      background-color: var(--lazurio-button-hover);
+    }
+  }
+
+  & .bg-message-action[class*="disabled:bg-foreground/12"]:disabled {
+    background-color: var(--lazurio-send-empty);
+    color: var(--lazurio-send-empty-ink);
+  }
+
+  & [data-slot="composer-shell"] {
+    --chat-composer-outline: var(--input);
+    --chat-composer-highlight: transparent;
+  }
+}
+
 /* Theme-token dependency probes are restored synchronously, before paint. Keep
    transitions from observing the temporary sentinel color in between. */
 html[data-theme-token-probe],
