@@ -256,19 +256,11 @@ it("opens the Environment's section from the person's menu and gives the focus b
   await vi.waitFor(() => expect(document.activeElement?.localName).toBe("lazurio-profile"));
 });
 
-it("opens the same section from the phone's drawer and from More", async () => {
+it("opens the Environment's section from the header of More and comes back", async () => {
   fakeShell.defineScreen();
   await using app = await openApp(THREAD, { width: 390, height: 844 });
-  await page.getByRole("button", { name: "Toggle main sidebar" }).click();
-  await profile.click();
-  await environmentSettings.click();
-  await expect.element(shown("environment")).toBeVisible();
-  await act(() => app.router.history.back());
-  await expect.element(dialog).not.toBeInTheDocument();
-  // The drawer closed for good, as with T3's own Settings.
-  await expect.element(profile).not.toBeInTheDocument();
-
   await page.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("button", { name: "Page options" }).click();
   await profile.click();
   await environmentSettings.click();
   await expect.element(shown("environment")).toBeVisible();

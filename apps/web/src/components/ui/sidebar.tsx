@@ -303,10 +303,15 @@ function Sidebar({
   variant = "sidebar",
   collapsible = "offcanvas",
   resizable = false,
+  mobileSheet,
   className,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
+  /** The sheet that holds the sidebar on a phone. */
+  mobileSheet?:
+    | (Pick<React.ComponentProps<typeof SheetPopup>, "finalFocus"> & { style: React.CSSProperties })
+    | undefined;
   side?: "left" | "right";
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
@@ -365,9 +370,11 @@ function Sidebar({
             data-slot="sidebar"
             showCloseButton={false}
             side={side}
+            finalFocus={mobileSheet?.finalFocus}
             style={
               {
                 "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+                ...mobileSheet?.style,
               } as React.CSSProperties
             }
           >

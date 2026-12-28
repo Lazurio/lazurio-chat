@@ -267,7 +267,8 @@ import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcu
 import { Button } from "./ui/button";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
-import { ShellNavigation } from "../lazurio/shellPanel";
+import { PhoneDrawerActions, PhoneDrawerTop } from "../lazurio/PhoneDrawer";
+import { ShellNavigation, useShellPhoneHeader } from "../lazurio/shellPanel";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -555,6 +556,8 @@ function useSidebarThreads(input: {
   readonly departingThreadKey: string | null;
   // Set in boring mode: the project groups to fold active threads into, in order.
   readonly folderGroups: readonly SidebarProjectSnapshot[] | null;
+  /** One list by the last message sent, with no Working shelf, as inside the folders. */
+  readonly sortBySend: boolean;
   // Keeps folders with no active threads, so a project the user filtered to or pinned can start one.
   readonly keepEmptyFolders: (group: SidebarProjectSnapshot) => boolean;
 }) {
@@ -569,12 +572,13 @@ function useSidebarThreads(input: {
     routeRowThreadKey,
     departingThreadKey,
     folderGroups,
+    sortBySend,
     keepEmptyFolders: keepEmpty,
   } = input;
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null && !sortBySend;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -620,7 +624,7 @@ function useSidebarThreads(input: {
     connectedEnvironmentIds,
     optimisticDrop,
     workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
+    sortActiveBySend: folderGroups !== null || sortBySend,
     clockKey: `${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
@@ -1119,7 +1123,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  // The phone's sidebar beside the Lazurio panel lists names only, without folders and groups.
+  const shellPhone = useShellPhoneHeader();
+  const boringSidebarEnabled =
+    useClientSettings((settings) => settings.boringSidebarEnabled) && !shellPhone;
   const manualProjectOrder = useClientSettings(
     (settings) => settings.sidebarProjectSortOrder === "manual",
   );
@@ -1550,6 +1557,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
         : scopedProjectGroups
       : null,
+    sortBySend: shellPhone,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -1557,13 +1565,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const setThreadGroups = useSetThreadGroups();
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
-      sections: [
-        ["pinned", pinnedThreads],
-        ["active", activeListThreads],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
-        ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
-        ["settled", settledShelfExpanded ? renderedSettledThreads : []],
-      ],
+      sections: shellPhone
+        ? []
+        : [
+            ["pinned", pinnedThreads],
+            ["active", activeListThreads],
+            ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+            ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
+            ["settled", settledShelfExpanded ? renderedSettledThreads : []],
+          ],
       routeKey: routeRowThreadKey,
       threadKeys: allOrderedThreadKeys,
       settledThreads,
@@ -2132,6 +2142,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // order, so nothing sorts in the list.
   const isContextDrag =
     projectFolders !== null ||
+    shellPhone ||
     dragState?.contextDrag === true ||
     dragState?.activeSection === "working";
   const dragTargetSection = isContextDrag ? null : (dragState?.targetSection ?? null);
@@ -3854,7 +3865,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )}
         fixedHeader={
           <SidebarGroup
-            className="z-[1]"
+            className={cn(
+              "z-[1]",
+              shellPhone && !drawerSearchVisible && scopedProjectGroups.length === 0 && "hidden",
+            )}
             onBlur={(event) => {
               const next = event.relatedTarget;
               if (
@@ -3868,7 +3882,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }}
           >
             <SidebarThreadHeader
-              projectScope={isMobile ? projectScope : null}
+              projectScope={isMobile && (!shellPhone || drawerSearchVisible) ? projectScope : null}
               showSearch={!isMobile || drawerSearchVisible}
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
@@ -3918,6 +3932,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       >
         <SidebarGroup className="flex-1" role="presentation">
           <ShellNavigation />
+          {shellPhone ? (
+            <PhoneDrawerTop showsChats={!isSearchingThreads && !showRecentSearches} />
+          ) : null}
           {/* A lone project has nothing to pick from. Its folder and the command palette hold the rest. */}
           {!isMobile &&
             (scopeGroups.length > 1 ||
@@ -4082,7 +4099,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   // controls.
                   role="presentation"
                   className={cn(
-                    "relative flex flex-col gap-px",
+                    "relative flex flex-col",
+                    // The phone's rows touch, so its empty markers make up for no gap. The last row
+                    // clears the buttons below.
+                    shellPhone ? "pb-4 *:mb-0" : "gap-px",
                     sidebarListItems.length > 0 && "flex-1",
                     actionSweep !== null && "**:pointer-events-none",
                     // Projected rows (two boundary labels, two hints) extend the scroll range; a range that
@@ -4116,17 +4136,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const outline = outlines.get(threadKey);
-                      const rowVariant = outline
-                        ? projectFolders !== null && !folderRowsMultiline
-                          ? "folder-outline"
-                          : "outline"
-                        : folderRow
-                          ? folderRowsMultiline
-                            ? "folder-multiline"
-                            : "folder"
-                          : isCard
-                            ? "card"
-                            : "slim";
+                      const rowVariant = shellPhone
+                        ? "phone"
+                        : outline
+                          ? projectFolders !== null && !folderRowsMultiline
+                            ? "folder-outline"
+                            : "outline"
+                          : folderRow
+                            ? folderRowsMultiline
+                              ? "folder-multiline"
+                              : "folder"
+                            : isCard
+                              ? "card"
+                              : "slim";
                       return (
                         <MemoSortableThreadRow
                           key={threadKey}
@@ -4565,7 +4587,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         </SidebarGroup>
       </SidebarContent>
       <SidebarChromeFooter isElectron={isElectron}>
-        {isMobile && (
+        {shellPhone ? (
+          <PhoneDrawerActions
+            newChatDisabled={projects.length === 0}
+            onNewChat={handleNewThreadClick}
+            searchRef={drawerSearchButtonRef}
+            searching={drawerSearchVisible}
+            onToggleSearch={toggleDrawerSearch}
+          />
+        ) : isMobile ? (
           <>
             <Button
               size="xl-pill"
@@ -4592,7 +4622,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               <SearchIcon />
             </Button>
           </>
-        )}
+        ) : null}
       </SidebarChromeFooter>
     </SidebarFolderDrop>
   );

@@ -31,6 +31,7 @@ import {
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
 
+import { ShellModalHeader } from "../../lazurio/shellPanel";
 import { cn } from "../../lib/utils";
 import {
   handleHighlightedPinKeyDown,
@@ -541,6 +542,7 @@ export function UsagePage() {
   return (
     <AppRouteModal label={gt`Usage`} actionsRef={modalActionsRef}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <ShellModalHeader onClose={() => modalActionsRef.current?.close()} />
         <header className="@container/usage-header flex min-h-12 shrink-0 items-center gap-1 border-b ps-5 pe-2">
           {topbarContent}
           <AppRouteModalClose />

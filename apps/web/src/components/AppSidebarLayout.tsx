@@ -46,7 +46,13 @@ import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
 import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
-import { ShellPhone, useShellPhoneLayout } from "../lazurio/shellPanel";
+import { PHONE_DRAWER } from "../lazurio/PhoneDrawer";
+import { ShellPhone } from "../lazurio/ShellPhone";
+import {
+  ShellSidebarButton,
+  useShellPhoneHeader,
+  useShellPhoneLayout,
+} from "../lazurio/shellPanel";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
 import { useSidebarStageBackdropVariant } from "./SidebarStageBackdrop";
 import {
@@ -387,6 +393,7 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
     };
   }, [keybindings, router, showSidebar, toggleSidebar, usagePageOpen]);
 
+  const shellPhone = useShellPhoneHeader();
   // The control lives as long as the shell, so it carries the shell's commands. Created
   // once so re-renders never re-register them.
   const [appShellCommandsRef] = useState(
@@ -399,6 +406,8 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       ref={appShellCommandsRef}
       className={cn(
         "pointer-events-none fixed left-[var(--workspace-controls-left)] top-[var(--workspace-controls-top)] z-50 flex h-[var(--workspace-topbar-height)] items-center",
+        // The phone's sheets cover it, the right panel too.
+        shellPhone && "z-40",
         (mobileSidebarSheetMounted || wrappedOpen) && "hidden",
         // At the end of the open sidebar's header. A drag moves only the sidebar, so it hides meanwhile.
         showSidebar &&
@@ -408,7 +417,9 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
       )}
       data-sidebar-control=""
     >
-      {showSidebar ? (
+      {showSidebar && shellPhone ? (
+        <ShellSidebarButton />
+      ) : showSidebar ? (
         <SharedTooltipTrigger
           render={
             <SidebarTrigger
@@ -441,6 +452,7 @@ export function AppSidebarLayout({
 }) {
   const gt = useGT();
   const shellPhoneLayout = useShellPhoneLayout();
+  const shellPhone = useShellPhoneHeader();
   const sidebarArea = workspaceAreaProps("sidebar", 0, gt`Threads`);
   const [sidebarRouteReveal] = useState<SidebarRouteReveal>(() => ({
     observedKey: null,
@@ -490,7 +502,7 @@ export function AppSidebarLayout({
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
       <SidebarProvider
-        className="h-dvh! min-h-0! phone:data-shell-navigation:[--shell-navigation-height:calc(3.5rem+env(safe-area-inset-bottom))] phone:data-shell-navigation:[&>[data-slot=sidebar-inset]]:h-[calc(100dvh-var(--shell-navigation-height))] phone:data-shell-more:[&>[data-slot=sidebar-inset]]:invisible"
+        className="h-dvh! min-h-0! phone:data-shell-phone:[--workspace-controls-left:calc(env(safe-area-inset-left)+1.0625rem)] phone:data-shell-phone:[--workspace-controls-top:env(safe-area-inset-top)] phone:data-shell-phone:[--workspace-titlebar-control-size:2.75rem] phone:data-shell-phone:[--workspace-topbar-height:4.25rem] phone:data-shell-navigation:[--shell-navigation-height:calc(4.125rem+env(safe-area-inset-bottom))] phone:data-shell-navigation:[&>[data-slot=sidebar-inset]]:h-[calc(100dvh-var(--shell-navigation-height))] phone:data-shell-more:[&>[data-slot=sidebar-inset]]:invisible"
         {...(showSidebar ? shellPhoneLayout : {})}
         data-panel-animations={routePanelAnimationsActive ? "true" : "false"}
         data-window-fullscreen={isWindowFullscreen ? "" : undefined}
@@ -518,6 +530,7 @@ export function AppSidebarLayout({
                 onResize: setSidebarWidth,
               }}
               style={windowControlsInsetStyle}
+              mobileSheet={shellPhone ? PHONE_DRAWER : undefined}
             >
               <ThreadSidebar routeReveal={sidebarRouteReveal} />
               <SidebarRail onDoubleClick={resetSidebarWidth} />

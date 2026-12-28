@@ -3,7 +3,8 @@
 The web client uses the drawings from [Lazurio Platform](https://github.com/Lazurio/LazurioPlatform/blob/2bec96248a7cf43d16a729a7bc1f89056911f3d0/apps/web/src/icons/paths.ts).
 The 85 SVG path strings in `paths.ts` are unchanged. They come from the Chat prototype.
 They are free for anyone to use under the [MIT License](./LICENSE.txt). One of them, `key`, is
-Lucide's own drawing and keeps Lucide's notice in the same file. The file travels with the source
+Lucide's own drawing and keeps Lucide's notice in the same file. So do the shapes of the phone's
+tiles in [TileIcon.tsx](../TileIcon.tsx), which come from Iconoir. The file travels with the source
 and as a separate asset in the web build. The generated third-party notices still cover the
 installed Lucide package.
 

@@ -7,6 +7,8 @@ interface ShellState {
   readonly ready: boolean;
   /** The gateway's sign-out address, undefined where the shell has none. */
   readonly signOut: string | undefined;
+  /** Whether its tiles take Chat's into the same grid. An older shell has no such place. */
+  readonly tileSlot: boolean;
   /** Whether the signed-in account names the person's Buddy. */
   readonly buddy: boolean;
   readonly tools: ReadonlyArray<readonly [label: string, href: string]>;
@@ -15,6 +17,7 @@ interface ShellState {
 const initial: ShellState = {
   ready: true,
   signOut: "/fake-gateway/sign-out",
+  tileSlot: false,
   buddy: true,
   tools: [
     ["Apps", "/fake-shell/apps"],
@@ -107,6 +110,9 @@ abstract class ShellElement extends HTMLElement {
 }
 
 class Tools extends ShellElement {
+  static get supportsTileSlot() {
+    return state.tileSlot;
+  }
   static readonly observedAttributes = ["screens", "current"];
   attributeChangedCallback() {
     if (this.isConnected) this.draw();
@@ -124,7 +130,8 @@ class Tools extends ShellElement {
       });
       return link;
     });
-    return [make("nav", { className, ariaLabel: "Tools" }, ...links)];
+    const slot = className === "tiles" && state.tileSlot ? [make("slot")] : [];
+    return [make("nav", { className, ariaLabel: "Tools" }, ...links, ...slot)];
   }
 }
 

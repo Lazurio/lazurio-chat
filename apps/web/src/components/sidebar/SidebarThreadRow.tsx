@@ -93,6 +93,7 @@ import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time
 import { parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { PHONE_CHAT_ROW_CLASS, PhoneChatRow } from "~/lazurio/PhoneDrawer";
 import { SIDEBAR_ROW_CLASS, SIDEBAR_ROW_HINT_CLASS } from "~/lazurio/sidebarRow";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
@@ -882,7 +883,7 @@ type SidebarThreadRowProps = {
   // "folder-multiline" adds the card's top and bottom line items under it.
   // "outline" is a row under a thread group.
   /** `folder-outline` is a group's row on one line, next to project folders. */
-  variant: "card" | "slim" | "folder" | "folder-multiline" | "folder-outline" | "outline";
+  variant: "card" | "slim" | "phone" | "folder" | "folder-multiline" | "folder-outline" | "outline";
   /** Names the project on a `folder-outline` row, whose group holds threads of several. */
   showsProject?: boolean;
   /** Outline rows: the last row ends the group's connector line. */
@@ -1884,6 +1885,51 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     reservesWrappedTitle: titleWraps && !titleGrows,
   })}rem`;
   const shows = (id: SidebarRowItemId) => !props.layout.hidden.some((token) => token.id === id);
+
+  if (variant === "phone") {
+    return (
+      <li
+        data-thread-item={threadKey}
+        data-sidebar-section={props.section}
+        {...sortableRootProps}
+        className="list-none [content-visibility:auto] [contain-intrinsic-size:auto_2.875rem]"
+      >
+        <div
+          ref={rowRef}
+          role="button"
+          tabIndex={0}
+          data-sidebar-row={threadKey}
+          data-sidebar-parent={props.navigationParent}
+          data-testid="sidebar-row-phone"
+          data-selected={isSelected || props.sweepAction !== null ? "" : undefined}
+          data-dimmed={variantAction === "settle" ? undefined : ""}
+          aria-label={showPin ? `${accessibility.label}, ${gt`Pinned`}` : accessibility.label}
+          aria-current={accessibility.current}
+          aria-busy={isRegeneratingTitle || undefined}
+          className={PHONE_CHAT_ROW_CLASS}
+          onClick={handleClick}
+          onPointerDown={intentPrefetch.onPointerDown}
+          onDoubleClick={handleDoubleClick}
+          onKeyDown={handleKeyDown}
+          onContextMenu={handleContextMenu}
+        >
+          <PhoneChatRow
+            title={isRenaming ? title : thread.title}
+            status={
+              pendingSync ? (
+                <PendingSyncLabel />
+              ) : topStatus ? (
+                <TopStatusIcon icon={topStatus.icon} className={topStatus.className} />
+              ) : hasUnsentDraft ? (
+                <SquarePenIcon aria-hidden className={draftPenClassName} />
+              ) : null
+            }
+            pinned={showPin}
+          />
+        </div>
+      </li>
+    );
+  }
 
   if (variant !== "card") {
     const outline = variant === "outline";

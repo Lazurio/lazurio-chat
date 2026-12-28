@@ -1,10 +1,14 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
-import { useGT, useLocale } from "gt-react";
+import { T, useGT, useLocale } from "gt-react";
 import {
+  ArrowLeftIcon,
   ChevronDownIcon,
-  EllipsisIcon,
   HouseIcon,
   LayoutGridIcon,
+  PanelBottomIcon,
+  PanelRightIcon,
+  SquareMenuIcon,
+  SquarePenIcon,
   UserRoundIcon,
 } from "lucide-react";
 import {
@@ -17,26 +21,27 @@ import {
   type RefObject,
 } from "react";
 
+import type { PanelLayoutControlsProps } from "~/components/chat/PanelLayoutControls";
 import {
   isAppModalPage,
   isSidebarUtilityPage,
   useNavigateToMainApp,
 } from "~/components/sidebar/mainAppLocation";
-import { Button } from "~/components/ui/button";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
-import { SidebarMenuButton, useSidebarMobile } from "~/components/ui/sidebar";
+import { useSidebarMobile } from "~/components/ui/sidebar";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
-import { ApprovalsRow, ApprovalsTile } from "./ApprovalsSidebarItem";
+import { ApprovalsRow } from "./ApprovalsSidebarItem";
 import { closeBuddyWindow } from "./buddyWindow";
+import styles from "./phone.module.css";
+import { PhoneOption, PhoneOptions } from "./PhoneOptions";
 import { hostedScreens, screenAt, shellDrawsScreens } from "./screens";
 import { ENVIRONMENT_SETTINGS } from "./settings";
-import { closeShellMore } from "./shellMore";
+import { closeShellMore, forgetMoreTile } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
 import { UsageRing } from "./UsageRing";
 
-interface ShellProfileElement extends HTMLElement {
+export interface ShellProfileElement extends HTMLElement {
   show?: () => void;
   showEnvironments?: () => boolean;
 }
@@ -80,6 +85,7 @@ export function ShellElement(props: {
   readonly "onlazurio-navigate"?: (event: ShellNavigateEvent) => void;
   readonly "onlazurio-screen"?: (event: ShellScreenEvent) => void;
   readonly className?: string;
+  readonly style?: CSSProperties;
   readonly children?: ReactNode;
   readonly ref?: Ref<ShellProfileElement> | undefined;
 }) {
@@ -90,17 +96,26 @@ export function ShellElement(props: {
     ...attributes,
     key: use(ShellPanel),
     lang,
-    style: name === "lazurio-screen" ? SCREEN_COLORS : SHELL_COLORS,
+    style: props.style ?? (name === "lazurio-screen" ? SCREEN_COLORS : SHELL_COLORS),
   });
 }
+
+// Tiles stand on a color of their own, which Chat's tiles beside them share.
+const TILE_COLORS = {
+  ...SHELL_COLORS,
+  "--lazurio-raised": "var(--phone-tile)",
+} as CSSProperties;
 
 /** The shell's tools. Those that Chat can show itself lead to Chat's own addresses. */
 export function ShellTools({
   layout,
   className,
+  children,
 }: {
   readonly layout: "rows" | "tiles";
   readonly className?: string;
+  /** Chat's own tiles, for a shell that takes them. */
+  readonly children?: ReactNode;
 }) {
   const router = useRouter();
   const current = useLocation({ select: ({ pathname }) => screenAt(pathname) });
@@ -110,6 +125,7 @@ export function ShellTools({
       name="lazurio-tools"
       layout={layout}
       className={cn("block", className)}
+      {...(layout === "tiles" ? { style: TILE_COLORS } : {})}
       screens={screens}
       current={screens && current}
       onlazurio-navigate={(event) => {
@@ -118,11 +134,14 @@ export function ShellTools({
         event.preventDefault();
         void router.navigate({ to: "/lazurio/$screen", params: { screen } });
       }}
-    />
+    >
+      {children}
+    </ShellElement>
   );
 }
 
-function useShellPhone() {
+/** Whether the phone has its bottom navigation here, and More open over the page. */
+export function useShellPhone() {
   const panel = use(ShellPanel);
   const { shown, more } = useLocation({
     select: ({ pathname, state }) => ({
@@ -139,39 +158,56 @@ export function useShellPhoneLayout() {
   const { shown, more } = useShellPhone();
   const keyboardOpen = useSoftwareKeyboardOpen();
   return {
+    "data-shell-phone": use(ShellPanel) !== null ? "" : undefined,
     "data-shell-navigation": shown && !keyboardOpen ? "" : undefined,
     "data-shell-more": more ? "" : undefined,
   };
 }
 
-/** Where the phone's navigation leads. Buddy's window would cover it, so it closes first. */
-function useDestinations() {
+/**
+ * Leads to the chat, from More that lies over it as well as from another page. Buddy's window would
+ * cover it, so it closes first.
+ */
+function useOpenHome() {
+  const router = useRouter();
+  const navigateToMainApp = useNavigateToMainApp();
+  const utilityPage = useLocation({ select: ({ pathname }) => isSidebarUtilityPage(pathname) });
+  return () => {
+    closeBuddyWindow();
+    if (utilityPage) void navigateToMainApp();
+    else closeShellMore(router);
+  };
+}
+
+/** Where the phone's navigation leads. */
+export function useDestinations() {
   const gt = useGT();
   const router = useRouter();
   const panel = use(ShellPanel);
   const { more } = useShellPhone();
-  const navigateToMainApp = useNavigateToMainApp();
+  const openHome = useOpenHome();
   const utilityPage = useLocation({ select: ({ pathname }) => isSidebarUtilityPage(pathname) });
-  // The tools under More lead to the screens.
-  const screenPage = useLocation({ select: ({ pathname }) => screenAt(pathname) !== undefined });
+  // The tiles under More lead to the screens and to Approvals.
+  const underMore = useLocation({
+    select: ({ pathname }) => screenAt(pathname) !== undefined || pathname === "/approvals",
+  });
   return [
     {
+      key: "home",
       label: gt`Home`,
       Icon: HouseIcon,
       current: !more && !utilityPage,
-      open: () => {
-        closeBuddyWindow();
-        if (utilityPage) void navigateToMainApp();
-        else closeShellMore(router);
-      },
+      open: openHome,
     },
     {
+      key: "more",
       label: gt`More`,
       Icon: LayoutGridIcon,
-      current: more || screenPage,
+      current: more || underMore,
       open: () => {
         closeBuddyWindow();
         if (more || panel === null) return;
+        forgetMoreTile();
         // An entry of its own, so Back closes it and returning from an app finds it again.
         void router.navigate({
           to: ".",
@@ -185,11 +221,10 @@ function useDestinations() {
   ];
 }
 
-/** Tools in the wide sidebar, Home and More in the phone's drawer. */
+/** Tools in the wide sidebar. The phone's has its own top (PhoneDrawer.tsx). */
 export function ShellNavigation() {
   const { isMobile } = useSidebarMobile();
-  if (use(ShellPanel) === null) return null;
-  if (isMobile) return <DrawerDestinations />;
+  if (use(ShellPanel) === null || isMobile) return null;
   return (
     <div className="mb-3 flex flex-col">
       <ShellTools layout="rows" />
@@ -198,38 +233,11 @@ export function ShellNavigation() {
   );
 }
 
-function DrawerDestinations() {
-  const { setOpenMobile } = useSidebarMobile();
-  return (
-    <div className="mb-2 flex flex-col border-b border-sidebar-border pb-2">
-      {useDestinations().map(({ label, Icon, current, open }) => (
-        <SidebarMenuButton
-          key={label}
-          size="lg"
-          type="button"
-          aria-current={current ? "page" : undefined}
-          onClick={() => {
-            setOpenMobile(false);
-            open();
-          }}
-        >
-          <Icon />
-          <span>{label}</span>
-        </SidebarMenuButton>
-      ))}
-    </div>
-  );
-}
-
 /** The person's menu. The Settings of the Environment in it are a section of Chat's own. */
-function ShellAccount({
-  onLeave,
-  ...props
-}: {
-  readonly layout: "row" | "icon" | "none";
+export function ShellAccount(props: {
+  readonly layout: "row" | "none";
   readonly className?: string;
   readonly ref?: Ref<ShellProfileElement>;
-  readonly onLeave?: () => void;
 }) {
   const router = useRouter();
   return (
@@ -240,7 +248,6 @@ function ShellAccount({
       onlazurio-navigate={(event) => {
         if (event.detail.href !== ENVIRONMENT_SETTINGS) return;
         event.preventDefault();
-        onLeave?.();
         void router.navigate({ to: ENVIRONMENT_SETTINGS });
       }}
     />
@@ -258,13 +265,8 @@ export function useShellFooter() {
 
 /** The account in the sidebar's footer. */
 export function ShellProfile() {
-  const { isMobile, setOpenMobile } = useSidebarMobile();
   const shellFooter = useShellFooter();
   if (use(ShellPanel) === null) return null;
-  if (isMobile)
-    return (
-      <ShellAccount layout="icon" className="block shrink-0" onLeave={() => setOpenMobile(false)} />
-    );
   return (
     <div className="flex items-center gap-0.5 border-t border-sidebar-border pt-1">
       <ShellAccount layout="row" className="block min-w-0 flex-1" />
@@ -276,18 +278,15 @@ export function ShellProfile() {
 /** Names the page's Environment and opens the picker that the given profile offers too. */
 function ShellEnvironment({
   profile,
-  className,
 }: {
   readonly profile: RefObject<ShellProfileElement | null>;
-  readonly className?: string;
 }) {
   const gt = useGT();
   return (
-    <Button
-      variant="ghost"
-      size="sm"
+    <button
+      type="button"
       aria-haspopup="dialog"
-      className={cn("min-w-0 shrink", className)}
+      className={styles.environment}
       onClick={(event) => {
         // Safari focuses no button on a tap, and the picker gives the focus back to what had it.
         event.currentTarget.focus({ preventScroll: true });
@@ -295,67 +294,9 @@ function ShellEnvironment({
       }}
     >
       {/* The shell draws the name. Until it knows one, the button says what it is for. */}
-      <ShellElement name="lazurio-environment" className="text-sm">
-        {gt`Environment`}
-      </ShellElement>
+      <ShellElement name="lazurio-environment">{gt`Environment`}</ShellElement>
       <ChevronDownIcon />
-    </Button>
-  );
-}
-
-/** The phone's bottom navigation and the tools it opens over the chat. */
-export function ShellPhone() {
-  const { isMobile } = useSidebarMobile();
-  const { shown, more } = useShellPhone();
-  return isMobile && shown ? <PhoneNavigation more={more} /> : null;
-}
-
-function PhoneNavigation({ more }: { readonly more: boolean }) {
-  const gt = useGT();
-  const keyboardOpen = useSoftwareKeyboardOpen();
-  const destinations = useDestinations();
-  const profile = useRef<ShellProfileElement>(null);
-  return (
-    <>
-      {more ? (
-        <section
-          aria-label={gt`More`}
-          className="fixed inset-x-0 top-0 bottom-(--shell-navigation-height,0px) z-20 flex flex-col bg-background pt-safe"
-        >
-          <div className="grid h-(--workspace-topbar-height) shrink-0 grid-cols-[2.75rem_1fr_2.75rem] items-center px-2">
-            <ShellEnvironment
-              profile={profile}
-              className="col-start-2 max-w-full justify-self-center"
-            />
-            <ShellAccount layout="icon" className="block" ref={profile} />
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4">
-            <ApprovalsTile />
-            <ShellTools layout="tiles" />
-          </div>
-        </section>
-      ) : null}
-      {keyboardOpen ? null : (
-        <nav
-          aria-label={gt`Bottom navigation`}
-          className="fixed inset-x-0 bottom-0 z-20 flex h-(--shell-navigation-height) justify-center gap-4 bg-background pt-1 pb-safe"
-        >
-          {destinations.map(({ label, Icon, current, open }) => (
-            <Button
-              key={label}
-              size="xl-pill"
-              variant={current ? "secondary" : "ghost"}
-              className="w-16"
-              aria-label={label}
-              aria-current={current ? "page" : undefined}
-              onClick={open}
-            >
-              <Icon />
-            </Button>
-          ))}
-        </nav>
-      )}
-    </>
+    </button>
   );
 }
 
@@ -365,45 +306,146 @@ export function useShellPhoneHeader() {
   return use(ShellPanel) !== null && isMobile;
 }
 
+/** Opens the phone's sidebar. It is fixed over the header, so every page has the same one. */
+export function ShellSidebarButton({ onOpen }: { readonly onOpen?: () => void }) {
+  const gt = useGT();
+  const { setOpenMobile } = useSidebarMobile();
+  const open = onOpen ?? (() => setOpenMobile(true));
+  return (
+    <button
+      type="button"
+      data-sidebar="trigger"
+      aria-label={gt`Toggle main sidebar`}
+      aria-haspopup="dialog"
+      className={cn(styles.round, styles.sidebarButton)}
+      onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        open();
+      }}
+    >
+      <TwoLinesIcon />
+    </button>
+  );
+}
+
+function TwoLinesIcon() {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinecap="round"
+    >
+      <path d="M4 9h16M4 15h10" />
+    </svg>
+  );
+}
+
 /**
- * The Environment in the phone's chat header and the menu beside it, with the chat's own items
- * first. With the drawer closed, both reach the shell through one profile that draws no button.
+ * The phone's header: the Environment and the options beside it, the page's own first. It covers
+ * the header it is placed in. Both reach the shell through one profile that draws no button.
  */
 export function ShellPhoneHeader({
+  title,
   optionsRef,
   children,
 }: {
+  readonly title: string;
   readonly optionsRef: RefObject<HTMLButtonElement | null>;
   readonly children?: ReactNode;
 }) {
   const gt = useGT();
   const profile = useRef<ShellProfileElement>(null);
   return (
-    <>
-      <div className="-ml-1.5 flex min-w-0 flex-1 justify-center">
-        <ShellEnvironment profile={profile} />
-      </div>
-      <Menu>
-        <MenuTrigger
-          ref={optionsRef}
-          render={<Button variant="ghost" size="icon-sm" aria-label={gt`Chat options`} />}
-        >
-          <EllipsisIcon />
-        </MenuTrigger>
-        <MenuPopup
-          align="end"
-          className="max-w-72"
-          // The chosen item goes away with the menu, so what it opens gives the focus back here.
-          onClickCapture={() => optionsRef.current?.focus({ preventScroll: true })}
-        >
-          {children}
-          <MenuItem onClick={() => profile.current?.show?.()}>
-            <UserRoundIcon />
-            {gt`Profile`}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
+    <div className={styles.header}>
+      <span />
+      <ShellEnvironment profile={profile} />
+      <PhoneOptions title={title} buttonRef={optionsRef}>
+        {children}
+        <PhoneOption Icon={UserRoundIcon} onSelect={() => profile.current?.show?.()}>
+          {gt`Profile`}
+        </PhoneOption>
+      </PhoneOptions>
       <ShellAccount layout="none" ref={profile} />
+    </div>
+  );
+}
+
+/** What the header of a wide window has buttons for: a new chat and the panels around it. */
+export function ShellChatOptions({
+  onNewThread,
+  panels,
+}: {
+  readonly onNewThread: (() => void) | undefined;
+  readonly panels: PanelLayoutControlsProps;
+}) {
+  const gt = useGT();
+  return (
+    <>
+      {onNewThread ? (
+        <PhoneOption Icon={SquarePenIcon} onSelect={onNewThread}>
+          {gt`New chat`}
+        </PhoneOption>
+      ) : null}
+      <PhoneOption Icon={SquareMenuIcon} onSelect={panels.onToggleThreadPanel}>
+        {gt`Thread details`}
+      </PhoneOption>
+      {panels.terminalAvailable ? (
+        <PhoneOption
+          Icon={PanelBottomIcon}
+          pressed={panels.terminalOpen}
+          onSelect={panels.onToggleTerminal}
+        >
+          {gt`Terminal`}
+        </PhoneOption>
+      ) : null}
+      {panels.rightPanelAvailable ? (
+        <PhoneOption Icon={PanelRightIcon} onSelect={panels.onToggleRightPanel}>
+          {gt`Right panel`}
+        </PhoneOption>
+      ) : null}
     </>
+  );
+}
+
+/** The phone's header of a page outside Chat. */
+export function ShellPageHeader({ children }: { readonly children?: ReactNode }) {
+  const gt = useGT();
+  const optionsRef = useRef<HTMLButtonElement>(null);
+  const openHome = useOpenHome();
+  return (
+    <ShellPhoneHeader title={gt`Page options`} optionsRef={optionsRef}>
+      <PhoneOption Icon={ArrowLeftIcon} onSelect={openHome}>
+        <T>Back to chat</T>
+      </PhoneOption>
+      {children}
+    </ShellPhoneHeader>
+  );
+}
+
+/**
+ * The same header for a page that opens over the others and covers the sidebar button: it brings
+ * its own, which closes the page first. Draws nothing in a wide window.
+ */
+export function ShellModalHeader({ onClose }: { readonly onClose: () => void }) {
+  const { setOpenMobile } = useSidebarMobile();
+  const toSidebar = useRef(false);
+  // The page gives the focus back while it closes, so the sidebar takes it only after that.
+  const openSidebarAfter = () => () => {
+    if (toSidebar.current) setOpenMobile(true);
+  };
+  if (!useShellPhoneHeader()) return null;
+  return (
+    <div ref={openSidebarAfter} className={styles.modalHeader}>
+      <ShellSidebarButton
+        onOpen={() => {
+          toSidebar.current = true;
+          onClose();
+        }}
+      />
+      <ShellPageHeader />
+    </div>
   );
 }

@@ -381,19 +381,15 @@ describe("the entries of T3 Code it stands in for", () => {
 });
 
 describe("on a phone with the Lazurio panel", () => {
-  it("is a tile with the count under More, which the drawer does not repeat", async () => {
+  it("is a tile with the count under More", async () => {
     await using _github = await start();
     await page.viewport(390, 844);
     fakeShell.resetShell();
     shell.load = async () => ({ subscribePanel: fakeShell.subscribePanel });
     await using screen = await openApp("/");
     await click("More");
-    const tile = button("Approvals, 4 waiting");
+    const tile = page.getByRole("link", { name: "Approvals, 4 waiting" });
     await expect.element(tile).toBeVisible();
-    const tools = document.querySelector("lazurio-tools")!.getBoundingClientRect();
-    const box = tile.element().getBoundingClientRect();
-    expect(box.left).toBe(tools.left);
-    expect(box.bottom).toBeLessThanOrEqual(tools.top);
     await userEvent.click(tile);
     await expect.element(row(/Doprava v nabídce/)).toBeVisible();
     expect(screen.router.state.location.pathname).toBe("/approvals");

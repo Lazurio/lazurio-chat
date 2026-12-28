@@ -36,7 +36,7 @@ import { showContextMenuFallback } from "~/contextMenuFallback";
 import { ShellPanel } from "~/lazurio/shellPanelState";
 import { act, render } from "../../../test/render";
 import { ChatHeader } from "./ChatHeader";
-import { PanelLayoutControls, WorkspaceTitlebarControls } from "./PanelLayoutControls";
+import type { PanelLayoutControlsProps } from "./PanelLayoutControls";
 
 function header(title: string) {
   return (
@@ -51,12 +51,28 @@ function header(title: string) {
         originDescription={null}
         onOpenOrigin={() => {}}
         rightPanelOpen={false}
+        panelControls={panelControls}
         onNewThreadInProject={() => {}}
       />
       <div tabIndex={0}>Outside rename</div>
     </>
   );
 }
+
+const panelControls: PanelLayoutControlsProps = {
+  terminalAvailable: true,
+  terminalOpen: true,
+  terminalShortcutLabel: null,
+  threadPanelOpen: false,
+  threadPanelPresentation: "inline",
+  threadPanelShortcutLabel: null,
+  rightPanelAvailable: false,
+  rightPanelOpen: false,
+  rightPanelShortcutLabel: null,
+  onToggleTerminal: () => {},
+  onToggleThreadPanel: () => {},
+  onToggleRightPanel: () => {},
+};
 
 it.each(["blur", "Enter"] as const)(
   "preserves a concurrent title update when an untouched rename ends with %s",
@@ -104,6 +120,7 @@ it.each(["blur", "Enter"] as const)(
 it("moves the thread into the phone's menu while the shell names the Environment", async () => {
   openMenu.mockClear();
   const onOpenThread = vi.fn();
+  const onToggleTerminal = vi.fn();
   const parent = { threadId: ThreadId.make("parent"), title: "Plan the release" };
   const phone = (panel: string | null) => (
     <ShellPanel value={panel}>
@@ -121,31 +138,9 @@ it("moves the thread into the phone's menu while the shell names the Environment
           onOpenOrigin={() => onOpenThread(parent.threadId)}
           rightPanelOpen={false}
           onNewThreadInProject={() => {}}
+          panelControls={{ ...panelControls, onToggleTerminal }}
         />
       </header>
-      <WorkspaceTitlebarControls
-        showMaximizeControl={false}
-        rightPanelOpen={false}
-        animationsActive={false}
-        maximized={false}
-        onToggleMaximized={() => {}}
-        maximizeShortcutLabel={null}
-      >
-        <PanelLayoutControls
-          terminalAvailable
-          terminalOpen={false}
-          terminalShortcutLabel={null}
-          threadPanelOpen={false}
-          threadPanelPresentation="inline"
-          threadPanelShortcutLabel={null}
-          rightPanelAvailable
-          rightPanelOpen={false}
-          rightPanelShortcutLabel={null}
-          onToggleTerminal={() => {}}
-          onToggleThreadPanel={() => {}}
-          onToggleRightPanel={() => {}}
-        />
-      </WorkspaceTitlebarControls>
     </ShellPanel>
   );
   await page.viewport(390, 844);
@@ -155,25 +150,27 @@ it("moves the thread into the phone's menu while the shell names the Environment
   await expect.element(title).not.toBeInTheDocument();
 
   const options = screen.getByRole("button", { name: "Chat options" });
-  // Each touch area reaches 44px, so half of the difference extends past both icons.
-  const [menu, next] = [
-    options,
-    screen.getByRole("button", { name: "Toggle thread details panel" }),
-  ].map((control) => control.element().getBoundingClientRect());
-  expect(menu!.right + (44 - menu!.width) / 2).toBeLessThanOrEqual(
-    next!.left - (44 - next!.width) / 2,
-  );
+  const sheet = page.getByRole("dialog", { name: "Chat options" });
+  const box = options.element().getBoundingClientRect();
+  expect([box.width, box.height]).toEqual([44, 44]);
 
   await options.click();
-  await page.getByRole("menuitem", { name: "Open parent thread: Plan the release" }).click();
-  expect(onOpenThread).toHaveBeenCalledWith(parent.threadId);
+  await sheet.getByRole("button", { name: "Open parent thread: Plan the release" }).click();
+  // Runs once the sheet is gone and the focus is back on its button.
+  await vi.waitFor(() => expect(onOpenThread).toHaveBeenCalledWith(parent.threadId));
+  await options.click();
+  await expect.element(sheet.getByRole("button", { name: "Right panel" })).not.toBeInTheDocument();
+  const terminal = sheet.getByRole("button", { name: "Terminal" });
+  await expect.element(terminal).toHaveAttribute("aria-pressed", "true");
+  await terminal.click();
+  await vi.waitFor(() => expect(onToggleTerminal).toHaveBeenCalledOnce());
   await options.click();
   // Opens the real menu a moment after the click, like the app.
   openMenu.mockImplementationOnce(async (_id, position) => {
     await Promise.resolve();
     await showContextMenuFallback([{ id: "rename", label: "Rename thread" }], position);
   });
-  await page.getByRole("menuitem", { name: "Thread actions for Fix login redirect" }).click();
+  await sheet.getByRole("button", { name: "Thread actions for Fix login redirect" }).click();
   await expect.element(page.getByText("Rename thread")).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByText("Rename thread")).not.toBeInTheDocument();
@@ -204,6 +201,7 @@ it("does not open the current thread's menu when the parent is right-clicked", a
       originThreadEnvironmentId={EnvironmentId.make("environment")}
       originThreadId={ThreadId.make("parent")}
       rightPanelOpen={false}
+      panelControls={panelControls}
     />,
   );
   await screen

@@ -3,13 +3,12 @@ import { useGT } from "gt-react";
 import { CircleDotIcon, ListChecksIcon } from "lucide-react";
 import { use } from "react";
 
-import { Badge } from "~/components/ui/badge";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem, useSidebarMobile } from "~/components/ui/sidebar";
 import { useApprovalsCount } from "./approvalsState";
 import { ShellPanel } from "./shellPanelState";
 
-function useApprovalsEntry() {
+export function useApprovalsEntry() {
   const gt = useGT();
   const navigate = useNavigate();
   const count = useApprovalsCount();
@@ -75,26 +74,5 @@ function SidebarEntry() {
         label={label}
       />
     </SidebarMenuItem>
-  );
-}
-
-/** The entry under More on a phone, drawn like the tiles of the Lazurio panel below it. */
-export function ApprovalsTile() {
-  const { count, name, label, open } = useApprovalsEntry();
-  return (
-    <div className="mb-3 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
-      <button
-        type="button"
-        aria-label={label}
-        className="flex min-h-26 cursor-pointer flex-col items-start justify-between rounded-xl bg-popover p-3.5 text-left text-sm outline-none inset-ring inset-ring-border hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-        onClick={open}
-      >
-        <span className="flex w-full items-start justify-between">
-          <ListChecksIcon className="size-6" />
-          {count === null ? null : <Badge>{count}</Badge>}
-        </span>
-        {name}
-      </button>
-    </div>
   );
 }

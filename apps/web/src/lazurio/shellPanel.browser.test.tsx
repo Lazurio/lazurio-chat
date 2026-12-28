@@ -20,7 +20,7 @@ function StandInHeader() {
   return (
     <header className="flex h-(--workspace-topbar-height) items-center pr-24 pl-12">
       {useShellPhoneHeader() ? (
-        <ShellPhoneHeader optionsRef={optionsRef} />
+        <ShellPhoneHeader title="Chat options" optionsRef={optionsRef} />
       ) : (
         <h2>Sample thread</h2>
       )}
@@ -61,6 +61,7 @@ const profile = page.getByRole("dialog", { name: "Profile" });
 const environment = page.getByRole("button", { name: /Sample · Development/ });
 const environments = page.getByRole("dialog", { name: "Environments" });
 const tools = page.getByRole("region", { name: "More" });
+const sheet = page.getByRole("dialog", { name: "Chat options" });
 const bottom = page.getByRole("navigation", { name: "Bottom navigation" });
 const shellElements = () =>
   [...document.querySelectorAll("*")]
@@ -219,7 +220,7 @@ it("keeps More open while the shell checks a page restored from the browser's ca
 it("reaches the profile and More from the phone's header and drawer", async () => {
   await using _screen = await openLayout("phone");
   await button("Chat options").click();
-  await page.getByRole("menuitem", { name: "Profile" }).click();
+  await sheet.getByRole("button", { name: "Profile" }).click();
   await expect.element(profile.getByRole("link", { name: "Sign out" })).toBeVisible();
   await userEvent.keyboard("{Escape}");
   await expect.element(profile).not.toBeInTheDocument();
@@ -228,25 +229,19 @@ it("reaches the profile and More from the phone's header and drawer", async () =
   const drawer = page.getByRole("dialog", { name: "Threads" });
   await button("Toggle main sidebar").click();
   await expect.element(drawer.getByRole("button", { name: "Settings" })).toBeVisible();
-  const controls = ["New chat", "Search threads", "Profile"].map((name) =>
+  const controls = ["New chat", "Search threads", "Settings"].map((name) =>
     drawer.getByRole("button", { name, exact: true }),
   );
   await vi.waitFor(() => {
     const boxes = controls.map((control) => control.element().getBoundingClientRect());
     for (const [index, box] of boxes.entries()) {
-      expect(box.height).toBeGreaterThanOrEqual(40);
+      expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.left).toBeGreaterThanOrEqual(index === 0 ? 0 : boxes[index - 1]!.right);
-      expect(box.right).toBeLessThanOrEqual(390);
+      expect(box.right).toBeLessThanOrEqual(328);
     }
   });
-  await controls[2]!.click();
-  await expect.element(profile.getByRole("link", { name: "Sign out" })).toBeVisible();
-  // Escape closes the profile and leaves the drawer under it open.
-  await userEvent.keyboard("{Escape}");
-  await expect.element(profile).not.toBeInTheDocument();
-  await expect.element(controls[0]!).toBeVisible();
 
-  await drawer.getByRole("button", { name: "More" }).click();
+  await drawer.getByRole("button", { name: /^More/ }).click();
   await expect.element(tools.getByRole("link", { name: "Apps" })).toBeVisible();
   await expect.element(drawer).not.toBeInTheDocument();
 });

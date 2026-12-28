@@ -17,6 +17,8 @@ import {
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useShallow } from "zustand/react/shallow";
 import { terminalContextDisplayLabels } from "~/lib/terminalContext";
+import { PHONE_CHAT_ROW_CLASS, PhoneChatRow } from "~/lazurio/PhoneDrawer";
+import { useShellPhoneHeader } from "~/lazurio/shellPanel";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useTerminalLabelsByThreadKey } from "~/state/terminalSessions";
@@ -144,6 +146,7 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
   onFileDrop: (draftId: DraftId, files: File[]) => void;
 }) {
   const { draftId, onContextMenu, onDiscard, onFileDrop, onNavigate } = props;
+  const shellPhone = useShellPhoneHeader();
   const composer = props.composer ?? EMPTY_COMPOSER_PARTS;
   const gt = useGT();
   const resolve = useMessages();
@@ -218,6 +221,30 @@ const SidebarDraftRow = memo(function SidebarDraftRow(props: {
     event.stopPropagation();
     onDiscard(draftId);
   };
+  if (shellPhone) {
+    return (
+      <li className="list-none">
+        <div
+          role="button"
+          tabIndex={0}
+          data-sidebar-row={`draft:${draftId}`}
+          aria-label={accessibility.label}
+          aria-current={accessibility.current}
+          data-testid="sidebar-draft-row"
+          className={PHONE_CHAT_ROW_CLASS}
+          onClick={handleActivate}
+          onContextMenu={handleContextMenu}
+          onKeyDown={handleKeyDown}
+        >
+          <PhoneChatRow
+            title={preview}
+            status={<SquarePenIcon aria-hidden className={draftPenClassName} />}
+            pinned={false}
+          />
+        </div>
+      </li>
+    );
+  }
   return (
     <li className="list-none py-0.5">
       <div

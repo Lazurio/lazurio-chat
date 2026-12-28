@@ -866,6 +866,17 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   initial-value: 0;
 }
 
+/* iOS zooms the page into any field under 16px on focus, on a phone on its side too. */
+@variant phone {
+  @media (pointer: coarse) {
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+    textarea,
+    select {
+      font-size: max(16px, 1em);
+    }
+  }
+}
+
 @layer base {
   /* The cited reply carries the marker and the animated opacity. */
   [data-citation-highlighted]::highlight(t3-assistant-citation),
