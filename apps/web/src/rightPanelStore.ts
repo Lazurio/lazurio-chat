@@ -17,7 +17,12 @@ import {
   linkedThreadSurface,
   type LinkedThreadSurface,
 } from "./linkedThreadSurface";
-import { decodeScreenSurface, type ScreenSurface, screenSurface } from "./lazurio/screenSurface";
+import {
+  decodeScreenSurface,
+  type ScreenSurface,
+  screenSurface,
+  surfacesWith,
+} from "./lazurio/screenSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
 
@@ -557,9 +562,7 @@ const upsertSurface = (
 ): ThreadRightPanelState => ({
   ...current,
   isOpen: true,
-  surfaces: current.surfaces.some((entry) => entry.id === surface.id)
-    ? current.surfaces
-    : [...current.surfaces, surface],
+  surfaces: surfacesWith(current, surface),
   activeSurfaceId: activate ? surface.id : current.activeSurfaceId,
 });
 
