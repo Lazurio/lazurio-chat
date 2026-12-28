@@ -24,8 +24,7 @@ export function Buddy() {
   const buddy = createElement("lazurio-buddy", {
     ...layout,
     lang: useLocale(),
-    // A chat gets low under a phone's keyboard, also when the person writes in his window. Hiding him
-    // would take that away, so he goes to the corner, where the window has the most room.
+    // Writing in his window opens the keyboard, which makes the chat low too. Then the window stays.
     hidden: place === null || (place === "low" && windowOpen === false),
     // The figure's own keys. Chat then leaves the focus on it when his window closes.
     "aria-keyshortcuts": "ArrowUp ArrowDown ArrowLeft ArrowRight Home",
@@ -34,11 +33,13 @@ export function Buddy() {
     style: {
       ...SHELL_COLORS,
       // The shell adds the device's safe area, which the measured place already includes.
-      ...(place &&
-        place !== "low" && {
-          "--lazurio-buddy-right": `calc(${place.right}px - env(safe-area-inset-right, 0px))`,
-          "--lazurio-buddy-bottom": `calc(${place.bottom}px - env(safe-area-inset-bottom, 0px))`,
-        }),
+      ...(place === "low"
+        ? // The lowest corner, also over the phone's navigation, leaves his window the most room.
+          { "--lazurio-buddy-bottom": "22px" }
+        : place && {
+            "--lazurio-buddy-right": `calc(${place.right}px - env(safe-area-inset-right, 0px))`,
+            "--lazurio-buddy-bottom": `calc(${place.bottom}px - env(safe-area-inset-bottom, 0px))`,
+          }),
     } as CSSProperties,
   });
   return (

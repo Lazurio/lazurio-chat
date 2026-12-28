@@ -307,11 +307,13 @@ it("stands in the corner of More, not over the chat that More hides", async () =
   await settles(() => expect(overNavigation()).toBeGreaterThan(100));
 
   // A maximized panel leaves him no room in the chat, which says nothing about More.
-  await page.viewport(1280, 800);
-  act(() => useRightPanelStore.getState().open(thread.ref, "diff"));
-  await page.getByRole("button", { name: "Maximize panel" }).click();
+  act(() => {
+    useRightPanelStore.getState().open(thread.ref, "diff");
+    useRightPanelStore.getState().setMaximized(thread.ref, true);
+  });
   await expect.element(figure).not.toBeInTheDocument();
-  await page.viewport(390, 844);
+  await page.getByRole("button", { name: "More", exact: true }).click();
+  await settles(() => expect(overNavigation()).toBe(22));
 });
 
 it("closes his window when Home or More in the phone's drawer leads elsewhere", async () => {
@@ -346,7 +348,8 @@ it("leaves a chat too low for him, but not with his window open", async () => {
   const field = frame.contentDocument!.querySelector("input")!;
   field.focus();
   await page.viewport(390, 300);
-  await settles(() => expect(overNavigation()).toBe(22));
+  // The lowest corner gives the window the most room.
+  await settles(() => expect(figure.element().getBoundingClientRect().bottom).toBe(300 - 22));
   await expect.element(buddyDialog).toBeVisible();
   await cdp().send("Input.insertText", { text: "still here" });
   expect(field.value).toBe("still here");
