@@ -26,6 +26,10 @@ function resolveMax(value: Breakpoint | number): string {
   return `(max-width: ${px - 1}px)`;
 }
 
+// Keep the phone variant in index.css in sync, including short touch screens in landscape.
+export const PANEL_SHEET_MEDIA_QUERY = resolveMax("lg");
+export const PHONE_MEDIA_QUERY = `${resolveMax("md")}, (pointer: coarse) and ${PANEL_SHEET_MEDIA_QUERY} and (max-height: 500px)`;
+
 function parseQuery(query: BreakpointQuery | MediaQueryInput | (string & {})): string {
   if (typeof query !== "string") {
     const parts: string[] = [];
