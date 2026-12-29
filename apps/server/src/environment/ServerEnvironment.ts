@@ -26,6 +26,7 @@ import { readAgentActivityPublishingActive } from "../cloud/config.ts";
 import { resolveServerSelfUpdateCapability } from "../cloud/selfUpdate.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
+import { LinkDirection } from "../lazurio/linkDirection.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -220,11 +221,13 @@ export const make = Effect.gen(function* () {
 
   const databaseMigration = databaseMigrationHead(serverConfig.dbPath);
   const windowsDrivePaths = yield* opensWindowsDrivePaths();
+  const linkDirection = yield* LinkDirection;
   const baseDescriptor: Omit<ExecutionEnvironmentDescriptor, "label" | "platform"> = {
     environmentId,
     serverVersion: packageJson.version,
     orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION,
     ...(databaseMigration === undefined ? {} : { databaseMigration }),
+    ...linkDirection.descriptor,
     capabilities: {
       repositoryIdentity: true,
       connectionProbe: true,
@@ -341,6 +344,7 @@ export const make = Effect.gen(function* () {
       cloudMintKeyManifests: true,
       telemetryTiers: true,
       wsAckWindow: MAX_SOCKET_ACK_WINDOW,
+      ...linkDirection.capabilities,
     },
   };
 

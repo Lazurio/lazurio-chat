@@ -1208,6 +1208,55 @@ it.effect("refuses a press aimed at a picture of another page size until a new o
   ).pipe(Effect.provide(layer)),
 );
 
+it.effect("sends a still of the new page size when Chromium draws none after a resize", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { browser, tabId } = yield* ready;
+      const viewer = yield* browser.attachViewer(viewerInput(tabId, true));
+      const session = contexts[0]!.sessions.at(-1)!;
+      yield* viewer.input({ type: "takeControl" });
+      const receiveFrame = Stream.fromQueue(viewer.output).pipe(
+        Stream.filter((item) => item._tag === "frame"),
+        Stream.runHead,
+        Effect.map((frame) => Option.getOrThrow(frame).onReceived?.()),
+      );
+      const resize = (width: number, height: number) =>
+        viewer.input({ type: "viewport", setting: { _tag: "freeform", width, height } });
+      const sent = (name: string) =>
+        session.send.mock.calls.filter(([method]) => method === name).length;
+      yield* receiveFrame;
+      session.send.mockClear();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.useRealTimers()));
+
+      yield* resize(768, 1024);
+      session.emit("Page.screencastFrame", {
+        data: makeJpeg(512, 683),
+        sessionId: 1,
+        metadata: { deviceWidth: 768, deviceHeight: 1024 },
+      });
+      yield* receiveFrame;
+      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
+      expect(sent("Page.captureScreenshot")).toBe(0);
+
+      // An idle page and a panel a few pixels lower: no frame comes.
+      yield* resize(768, 1016);
+      yield* Effect.promise(() => vi.advanceTimersByTimeAsync(205));
+      expect(sent("Page.captureScreenshot")).toBe(1);
+      yield* receiveFrame;
+      yield* viewer.input({
+        type: "mouse",
+        action: "down",
+        button: "left",
+        x: 5,
+        y: 5,
+        buttons: 1,
+      });
+      expect(sent("Input.dispatchMouseEvent")).toBe(1);
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+
 it.effect("caps oversized viewer stills to the viewer's negotiated bounds without clip scale", () =>
   Effect.scoped(
     Effect.gen(function* () {

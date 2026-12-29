@@ -9,10 +9,12 @@ import {
   fleetEnvironmentNodeId,
   FLEET_STACK_SHOWN_MAX,
   fleetLinkAction,
+  fleetLinkBackOffered,
   fleetLinkOffer,
   fleetNameMatches,
   fleetSearch,
   fleetStacks,
+  isLinkEdge,
   isRouteEdge,
   layoutFleetGraph,
   type FleetConnectMachineInput,
@@ -328,9 +330,13 @@ describe("fleetLinkOffer", () => {
       ["an expired link", environment("nucbox", [{ ...full, status: "expired" }])],
       ["a link that does not answer", environment("nucbox", [{ ...full, status: "unreachable" }])],
       ["no access management", environment("nucbox", [full], { canWriteAccess: false })],
+      ["links that go one way", environment("nucbox", [full], { linksOneWay: true })],
     ] as const) {
       expect(through([environment("mbp"), nucbox]), why).toMatchObject(["pairing-code", {}]);
     }
+    expect(
+      through([environment("mbp", [], { linksOneWay: true }), environment("nucbox", [full])]),
+    ).toMatchObject(["pairing-code", {}]);
     // Its own link is not a way to a new one.
     expect(through([environment("mbp", [full])])).toMatchObject(["pairing-code", {}]);
     // A link it has gets its code through the other machine, and stays at its own address.
@@ -341,6 +347,24 @@ describe("fleetLinkOffer", () => {
         environment("mbp", [own]),
       ]),
     ).toMatchObject(["through-link", { addresses: ["https://vm.lan"], saved: true }]);
+  });
+});
+
+describe("fleetLinkBackOffered", () => {
+  it("offers the link back only between environments whose links go both ways", () => {
+    const offered = (
+      source: Partial<FleetEnvironmentInput>,
+      target: Partial<FleetEnvironmentInput>,
+    ) => {
+      const graph = build([
+        environment("nucbox", [link("cups")], source),
+        environment("cups", [], target),
+      ]);
+      return fleetLinkBackOffered(graph, graph.edges.find(isLinkEdge)!);
+    };
+    expect(offered({}, {})).toBe(true);
+    expect(offered({ linksOneWay: true }, {})).toBe(false);
+    expect(offered({}, { linksOneWay: true })).toBe(false);
   });
 });
 

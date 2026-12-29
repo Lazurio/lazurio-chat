@@ -1,6 +1,6 @@
 # Release Runbook
 
-For Lazurio Chat Linux releases, use [the distribution workflow](../../.github/workflows/lazurio-release.yml). The following approval checks apply to both preview and stable. The upstream instructions below do not authorize a release.
+For Lazurio Chat Linux releases, use [the distribution workflow](../../.github/workflows/lazurio-release.yml). The following approval checks apply to both of its channels, preview and stable. The upstream instructions below do not authorize a release.
 
 ## Delegated release approval
 

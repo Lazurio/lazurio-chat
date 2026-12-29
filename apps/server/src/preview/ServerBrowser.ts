@@ -114,6 +114,10 @@ interface ServerBrowserContextsFactory {
   ) => ServerBrowserContextsLike;
   readonly grantPreviewPermissions: typeof grantPreviewPermissions;
   readonly presentAsChrome: typeof presentAsChrome;
+  /** Clears the cookies of a tab whose browser others use too. Without it, every cookie goes. */
+  readonly clearCookies?: (cdp: CDPSession) => Promise<void>;
+  /** Draws a page at its size again when its window, one on a real screen, drew it at its own. */
+  readonly keepPageSize?: (cdp: CDPSession, size: PageSize) => Promise<void>;
 }
 
 export const ServerBrowserContextsProvider = Context.Reference<ServerBrowserContextsFactory>(
@@ -1035,6 +1039,11 @@ const make = Effect.gen(function* () {
         height: Math.max(1, Math.round(size.height / tab.zoomFactor)),
       }
     );
+  };
+
+  const keepPageSize = (tab: ServerTab) => {
+    const size = tab.desktop ? null : currentPageSize(tab);
+    if (size) void contextsProvider.keepPageSize?.(tab.cdp, size);
   };
 
   const layoutSize = async (tab: ServerTab) => {
@@ -2173,6 +2182,7 @@ const make = Effect.gen(function* () {
     tab.working += 1;
     if (agent) tab.usedAt = Date.now();
     syncPainting(tab);
+    if (agent) keepPageSize(tab);
     try {
       // `run` then checks that the request has time left and the tab still the same owner.
       if (agent && !tab.dialog) await tab.caughtUp;
@@ -3487,7 +3497,9 @@ const make = Effect.gen(function* () {
             if (!viewportSettingsEqual(setting, applied)) await applySetting(tab, setting);
             await applyRendering(tab, event.snapshot);
             const request = event.request;
-            if (request?.clear === "cookies") await tab.cdp.send("Network.clearBrowserCookies");
+            if (request?.clear === "cookies")
+              await (contextsProvider.clearCookies?.(tab.cdp) ??
+                tab.cdp.send("Network.clearBrowserCookies"));
             if (request?.clear === "cache") await tab.cdp.send("Network.clearBrowserCache");
             if (request?.hardReload) {
               tab.pendingInitialRequestUrl = null;
@@ -3889,7 +3901,8 @@ const make = Effect.gen(function* () {
       if (settleTimer !== null) clearTimeout(settleTimer);
       settleTimer = setTimeout(() => {
         settleTimer = null;
-        if (viewerClosed || streamPaused || (!motion && !mayHaveDropped)) return;
+        const outdated = sizesDiffer(lastFrame?.size, currentPageSize(tab));
+        if (viewerClosed || streamPaused || (!motion && !mayHaveDropped && !outdated)) return;
         mayHaveDropped = false;
         if (motion) {
           motion = false;
@@ -3959,7 +3972,7 @@ const make = Effect.gen(function* () {
         return false;
       }
       refusedButtons.add(message.button);
-      // Chromium can draw no frame after a resize, and an idle page never sends another.
+      // The still that follows a resize may not have come yet, or may have failed.
       if (sizesDiffer(lastFrame?.size, current) && !recovering) {
         recovering = true;
         void pushStill(true).finally(() => {
@@ -3976,6 +3989,8 @@ const make = Effect.gen(function* () {
       selectPress: null,
       selectMenu: null,
       push: (next) => {
+        // Chromium can draw no frame after a resize, and an idle page never sends another.
+        if (next._tag === "viewport") scheduleSettle();
         // Dropped frames must still release Chromium.
         if (Queue.offerUnsafe(output, next)) return;
         if (next._tag === "frame") {
@@ -4068,6 +4083,9 @@ const make = Effect.gen(function* () {
         settleTimer = null;
       }),
     );
+    session.on("Page.screencastVisibilityChanged", ({ visible }) => {
+      if (visible) keepPageSize(tab);
+    });
     session.on("Page.screencastFrame", (frame) => {
       if (viewerClosed || streamPaused) {
         void session
@@ -4085,6 +4103,7 @@ const make = Effect.gen(function* () {
         : deviceWidth && deviceHeight
           ? { width: deviceWidth, height: deviceHeight }
           : null;
+      if (sizesDiffer(size, currentPageSize(tab))) keepPageSize(tab);
       const ack = Effect.promise(() =>
         ackTurn().then(() => {
           framesInFlight -= 1;

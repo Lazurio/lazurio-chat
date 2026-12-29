@@ -46,6 +46,8 @@ export interface FleetEnvironmentInput {
   readonly canWriteAccess: boolean;
   /** An address another machine can reach it at, so a link to it needs no typed address. */
   readonly hasLinkAddress: boolean;
+  /** Its links go one way: none with it is offered back, or through another environment. */
+  readonly linksOneWay?: boolean;
 }
 
 /** A machine on the user's T3 Connect account that this client has not saved. */
@@ -93,6 +95,7 @@ export type FleetNode =
       readonly mintable: boolean;
       readonly canWriteAccess: boolean;
       readonly hasLinkAddress: boolean;
+      readonly linksOneWay?: boolean;
     }
   | {
       readonly id: string;
@@ -208,6 +211,7 @@ export function buildFleetGraph(input: {
         environment.hasLinkAddress,
       canWriteAccess: environment.canWriteAccess,
       hasLinkAddress: environment.hasLinkAddress,
+      ...(environment.linksOneWay === true ? { linksOneWay: true } : {}),
     });
     for (const route of environment.routes) {
       const edgeId = `route:${id}:${route.id}`;
@@ -331,6 +335,7 @@ export function fleetLinkBackOffered(graph: FleetGraph, edge: FleetLinkEdge): bo
   const source = graph.nodes.find((node) => node.id === edge.from);
   const target = graph.nodes.find((node) => node.id === edge.to);
   if (source?.kind !== "environment" || target?.kind !== "environment") return false;
+  if (source.linksOneWay || target.linksOneWay) return false;
   const offer = linkBackOffer({
     source: {
       environmentId: source.environmentId,
@@ -668,6 +673,7 @@ export function fleetLinkOffer(
     const via = graph.edges.find(
       (edge): edge is FleetLinkEdge =>
         known &&
+        !source.linksOneWay &&
         edge.kind === "link" &&
         edge.to === target.id &&
         edge.from !== source.id &&
@@ -678,6 +684,7 @@ export function fleetLinkOffer(
             node.id === edge.from &&
             node.kind === "environment" &&
             node.phase === "connected" &&
+            !node.linksOneWay &&
             node.canWriteAccess,
         ),
     );
