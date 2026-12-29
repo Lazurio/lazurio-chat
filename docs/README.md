@@ -14,6 +14,8 @@ An Environment that ran the earlier distribution, Lazurio Chat (Alpha) from [`La
 
 Links between Environments go one way: Personal to Work to Team. The server refuses every other link itself; see [link direction between environments](./internals/lazurio-link-direction.md).
 
+The Browser panel and the agents' browser tools use the browser that the whole Environment shares, with its sign-ins; see [the Environment's browser in the panel](./internals/lazurio-environment-browser.md).
+
 Report a fault in [this repository's issues](https://github.com/Lazurio/lazurio-chat/issues), without names, conversations, addresses or tokens. Vulnerabilities go through the [security policy](../SECURITY.md).
 
 ## License and trademarks
