@@ -14,6 +14,7 @@ import type { BrowserContext, CDPSession, Download, Page } from "playwright-core
 import { ServerBrowserContextsProvider } from "../preview/ServerBrowser.ts";
 import { ServerBrowserContexts } from "../preview/ServerBrowserContexts.ts";
 import { folders } from "./folder.ts";
+import { connectToOwnPages } from "./ownPages.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
@@ -64,17 +65,17 @@ const openWindow = async (context: BrowserContext, session: CDPSession) => {
  * may change what the others see.
  */
 const connect = async (endpoint: string) => {
-  const browser = await loadPlaywright()
-    .chromium.connectOverCDP(endpoint, {
-      // Leaves the browser's own downloads, focus and media settings alone.
-      noDefaults: true,
-      isLocal: true,
-      timeout: OPEN_TIMEOUT_MS,
-    })
+  const browser = await connectToOwnPages(endpoint, OPEN_TIMEOUT_MS)
+    .then((transport) =>
+      loadPlaywright().chromium.connectOverCDP(transport, {
+        // Leaves the browser's own downloads, focus and media settings alone.
+        noDefaults: true,
+        timeout: OPEN_TIMEOUT_MS,
+      }),
+    )
     .catch((cause: unknown) => {
-      // Playwright waits for every open page, and a page with an open dialog does not answer it.
       throw new Error(
-        "The Environment's browser did not answer. It may be starting, or one of its pages may be waiting for an answer to a dialog. Try again in a minute.",
+        "The Environment's browser did not answer. It may be starting. Try again in a minute.",
         { cause },
       );
     });
@@ -83,8 +84,6 @@ const connect = async (endpoint: string) => {
     await browser.close().catch(Function.constVoid);
     throw new Error("The Environment's browser has no window to share.");
   }
-  // Playwright answers a dialog that nobody listens to, in every page it is attached to.
-  shared.on("dialog", Function.constVoid);
   const session = await browser.newBrowserCDPSession();
   shared.newPage = () => openWindow(shared, session);
   // T3 closes an agent's context with its tab. This one stays for everyone else.

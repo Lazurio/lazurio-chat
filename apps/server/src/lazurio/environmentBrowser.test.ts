@@ -64,6 +64,7 @@ const site = Effect.acquireRelease(
       response.setHeader("content-type", "text/html");
       return response.end(
         `<title>${request.headers.cookie ?? "nobody"}</title>
+        <a href="/" target="_blank">Next</a>
         <a href="/report.txt">Report</a>
         <a href="/a/report.txt" download>A</a>
         <a href="/b/report.txt" download>B</a>`,
@@ -265,29 +266,30 @@ const targetId = async (page: Page) => {
   return (await session.send("Target.getTargetInfo")).targetInfo.targetId;
 };
 
-it.live("an agent's tab is a window of the shared browser, and nothing else ends with it", () =>
+/** What Lazurio reads while `pages` are open in Chat. */
+const holding = async (...pages: ReadonlyArray<Page>) => ({
+  schema: "lazurio.browser-holder.v1",
+  strip: "t3-chat",
+  label: "Lazurio Chat",
+  tabs: await Promise.all(pages.map(targetId)),
+});
+
+/** A question on someone else's page. It stays open until the test answers it. */
+const ask = (page: Page) =>
+  Effect.promise(async () => {
+    const asked = new Promise<Dialog>((resolve) => page.once("dialog", resolve));
+    const answer = page.evaluate<boolean>(`confirm("Delete it?")`);
+    return { dialog: await asked, answer };
+  });
+
+it.live("an agent's tab is a window of the shared browser and ends alone", () =>
   inEnvironment((given) =>
     Effect.gen(function* () {
       const { person, url, other, held } = given;
       const manager = yield* Manager.PreviewManager;
-      const listed = (page: Page) =>
-        Effect.promise(async () =>
-          expect(await held()).toEqual({
-            schema: "lazurio.browser-holder.v1",
-            strip: "t3-chat",
-            label: "Lazurio Chat",
-            tabs: [await targetId(page)],
-          }),
-        );
-
       const [first, page] = yield* withPage(given, asAgent(url));
       expect(first.title).toBe("user=shared");
-      yield* listed(page);
-
-      // Playwright answers a dialog that nobody listens to, in every page it is attached to.
-      const asked = new Promise<Dialog>((resolve) => person.once("dialog", resolve));
-      const answer = person.evaluate<boolean>(`confirm("Delete it?")`);
-      const dialog = yield* Effect.promise(() => asked);
+      yield* Effect.promise(async () => expect(await held()).toEqual(await holding(page)));
       yield* Effect.all(
         [
           manager.close({ threadId, tabId: first.tabId! }),
@@ -295,12 +297,44 @@ it.live("an agent's tab is a window of the shared browser, and nothing else ends
         ],
         { concurrency: 2 },
       );
+      expect(person.isClosed()).toBe(false);
 
       const [second, next] = yield* withPage(given, asAgent(other));
       expect(second.title).toBe("user=shared");
-      yield* listed(next);
-      yield* Effect.promise(() => dialog.accept());
-      expect(yield* Effect.promise(() => answer)).toBe(true);
+      yield* Effect.promise(async () => expect(await held()).toEqual(await holding(next)));
+    }),
+  ),
+);
+
+it.live("someone else's open dialog holds nothing up, and Chat does not answer it", () =>
+  inEnvironment((given) =>
+    Effect.gen(function* () {
+      const { person, shared, url, other } = given;
+      // Chat connects with its first tab, so this one is open before.
+      const before = yield* ask(person);
+      expect((yield* asAgent(url)).title).toBe("user=shared");
+      const after = yield* ask(yield* Effect.promise(() => shared.newPage()));
+      expect((yield* asAgent(other)).title).toBe("user=shared");
+      // Playwright would have answered both by now, in every page that it is attached to.
+      for (const { dialog, answer } of [before, after]) {
+        yield* Effect.promise(() => dialog.accept());
+        expect(yield* Effect.promise(() => answer)).toBe(true);
+      }
+    }),
+  ),
+);
+
+it.live("a page that a tab opens is Chat's too", () =>
+  inEnvironment((given) =>
+    Effect.gen(function* () {
+      const [, page] = yield* withPage(given, asAgent(given.url));
+      const [, opened] = yield* withPage(
+        given,
+        Effect.promise(() => page.click("a[target=_blank]")),
+      );
+      yield* Effect.promise(async () =>
+        expect.poll(given.held, { timeout: 10_000 }).toEqual(await holding(page, opened)),
+      );
     }),
   ),
 );

@@ -12,13 +12,15 @@ So in a Lazurio Environment the panel, its tabs and the agents' browser tools st
 | Clear cache             | Clears the cache of the whole browser. Sign-ins stay.                                                                                                              |
 | A download              | Stays in the person's Downloads folder. The panel offers it as upstream does, and the agent sees it.                                                               |
 | Permissions, user agent | The browser keeps its own. Sites see the browser that people signed in with.                                                                                       |
-| Dialogs of other tabs   | Stay open for whoever they belong to.                                                                                                                              |
+| Tabs of others          | Chat does not stay attached to them. Their dialogs stay open for whoever they belong to.                                                                           |
 | The server stops        | Its tabs end within seconds, and after a crash once the server runs again. The browser and everyone else's tabs stay.                                              |
 | The browser restarts    | The panel's tabs end, as with upstream. The next one opens in the new browser.                                                                                     |
 
 ## Where it is
 
 [`environmentBrowser.ts`](../../apps/server/src/lazurio/environmentBrowser.ts) takes the place of upstream's `ServerBrowserContexts` through upstream's own seam, `ServerBrowserContextsProvider`, and `server.ts` provides it. It is active only where Lazurio names its folder in `T3CODE_LAZURIO_FOLDER`. It connects to the browser's DevTools on `127.0.0.1:9222` when the first tab opens, and again after the browser restarts.
+
+Playwright attaches to every page of a browser that it connects to and waits for each. A page that waits at a dialog would hold up the panel for everyone, and any page could tell that it is attached, because its console gets slower. [`ownPages.ts`](../../apps/server/src/lazurio/ownPages.ts) is therefore the connection that Playwright gets. It passes on only the pages that the server opens and the ones that those open, and lets go of any other as soon as the browser names it.
 
 Lazurio closes a tab of the shared browser that nobody holds. The server therefore lists its open tabs in `$XDG_RUNTIME_DIR/lazurio-browser/holders/t3-chat.json`, and removes the file when it has none. The format is Lazurio's, described in [LazurioPlatform's `docs/environment-browser.md`](https://github.com/Lazurio/LazurioPlatform/blob/main/docs/environment-browser.md).
 
@@ -33,7 +35,7 @@ One correction in the same file helps every browser. Chromium can draw no frame 
 
 ## Limits
 
-- The first connection waits for every open page. A page that waits for an answer to a dialog holds it up, and after 15 seconds the panel says that the connection was refused. Answer the dialog or close that tab in Lazurio, then reconnect.
+- A window that someone else's page opens, such as a link's, stays empty until the server has let go of it. That takes milliseconds, but a server that does not respond holds it up. Every Playwright client of the browser does this.
 - A link that opens a new tab only to download leaves the file in Downloads, but the panel says nothing.
 - Upstream minimizes the window of a page that nobody has watched for two minutes. The Environment's screen has no window manager, so nothing happens, and others who watch the tab keep their picture.
 - Someone who works in the same tab in Lazurio's own view gives its window the size of theirs. If the page is still at that moment, the panel's picture can keep that size, and clicks miss, until the page changes or the person returns to the tab.
@@ -41,7 +43,7 @@ One correction in the same file helps every browser. Chromium can draw no frame 
 
 ## Tests
 
-`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
+`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
 
 ## Removal
 
