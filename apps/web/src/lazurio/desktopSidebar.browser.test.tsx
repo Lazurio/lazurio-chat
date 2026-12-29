@@ -104,6 +104,23 @@ it("keeps the ring empty without a reading", async () => {
   await vi.waitFor(() => expect(app.path()).toBe("/usage"));
 });
 
+it("keeps the ring in the account's row under a card that takes the whole width", async () => {
+  await using _app = await open();
+  const ring = button("Usage");
+  await expect.element(ring).toBeVisible();
+  const before = ring.element().getBoundingClientRect();
+  fakeShell.setShell({ newer: "1.2.3" });
+  const card = page.getByText("Newer: 1.2.3");
+  await expect.element(card).toBeVisible();
+  const over = card.element().getBoundingClientRect();
+  const after = ring.element().getBoundingClientRect();
+  const account = button("Profile").element().getBoundingClientRect();
+  expect(after.toJSON()).toEqual(before.toJSON());
+  expect(account.top).toBeGreaterThanOrEqual(over.bottom);
+  expect(over.left).toBe(account.left);
+  expect(over.right).toBe(after.right);
+});
+
 it("counts the approvals in a row under the tools of Lazurio", async () => {
   await using app = await open();
   const row = link("Approvals, 4 waiting");

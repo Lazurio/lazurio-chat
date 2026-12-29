@@ -16,6 +16,8 @@ interface ShellState {
   readonly tools: ReadonlyArray<readonly [label: string, href: string]>;
   /** The address of the Bots, null in an Environment without them. */
   readonly bots: string | null;
+  /** The newer version that a card above the account announces, null while there is none. */
+  readonly newer: string | null;
 }
 
 const initial: ShellState = {
@@ -30,6 +32,7 @@ const initial: ShellState = {
     ["Integrations", "/fake-shell/integrations"],
   ],
   bots: null,
+  newer: null,
 };
 
 let state = initial;
@@ -79,6 +82,8 @@ const css = `
   :focus-visible { outline: 2px solid var(--lazurio-focus); outline-offset: -2px; }
   .rows a, .row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px;
     padding: 6px 10px; text-align: start; }
+  button.row { min-height: 55px; }
+  .card { min-height: 48px; margin: 5px calc(-1 * var(--lazurio-profile-aside, 0px)) 8px 0; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .tiles a { min-height: 128px; padding: 16px; border: 1px solid var(--lazurio-line);
     border-radius: 22px; font-size: 18px; }
@@ -249,7 +254,11 @@ class Profile extends ShellElement {
     trigger.ariaHasPopup = "dialog";
     if (layout === "row") trigger.append("Sample Person");
     trigger.addEventListener("click", () => this.show());
-    return [trigger, this.#dialog, this.#picker];
+    const card =
+      layout === "row" && state.newer !== null
+        ? [make("div", { className: "card", textContent: `Newer: ${state.newer}` })]
+        : [];
+    return [...card, trigger, this.#dialog, this.#picker];
   }
   show() {
     this.#dialog?.showModal();
