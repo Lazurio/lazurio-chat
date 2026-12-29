@@ -7,7 +7,7 @@ So in a Lazurio Environment the panel, its tabs and the agents' browser tools st
 | What                    | In a Lazurio Environment                                                                                                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A tab                   | A window of the Environment's browser. Lazurio lists it as open in Lazurio Chat, and people and other agents can use it there. Closing it closes only that window. |
-| Profiles                | Every profile is the shared browser, because the Environment shares its sign-ins. Only incognito stays apart. Clearing a profile is refused.                       |
+| Profiles                | Only the shared browser and incognito are on offer, as the Environment shares its sign-ins. A profile saved elsewhere opens the shared one. Clearing is refused.   |
 | Clear cookies           | Signs out of the open site only.                                                                                                                                   |
 | Clear cache             | Clears the cache of the whole browser. Sign-ins stay.                                                                                                              |
 | A download              | Stays in the person's Downloads folder. The panel offers it as upstream does, and the agent sees it.                                                               |

@@ -52,6 +52,8 @@ interface Props {
   onToggleDeviceToolbar: () => void;
   nativePictureInPicture: boolean;
   profileLabel: ReactNode;
+  /** The label names the browser itself, not a profile in it. */
+  sharedBrowser: boolean;
   findShortcutLabel?: string | null;
   move?: { readonly label: string; readonly onMove: () => void };
 }
@@ -87,6 +89,7 @@ export function PreviewMoreMenu({
   onToggleDeviceToolbar,
   nativePictureInPicture,
   profileLabel,
+  sharedBrowser,
   findShortcutLabel,
   move,
 }: Props) {
@@ -191,9 +194,13 @@ export function PreviewMoreMenu({
           {profileLabel ? (
             <MenuGroupLabel className="max-w-64">
               <span className="block wrap-anywhere">
-                <T>
-                  Profile: <Var>{profileLabel}</Var>
-                </T>
+                {sharedBrowser ? (
+                  profileLabel
+                ) : (
+                  <T>
+                    Profile: <Var>{profileLabel}</Var>
+                  </T>
+                )}
               </span>
             </MenuGroupLabel>
           ) : null}

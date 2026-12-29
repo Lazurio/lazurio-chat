@@ -48,6 +48,7 @@ import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 import { ensureLocalApi } from "~/localApi";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { getClientSettings } from "~/hooks/useSettings";
+import { useSharedBrowserProfile } from "~/lazurio/sharedBrowser";
 import { textDirection } from "~/textDirection";
 import {
   previewNavStatus,
@@ -302,7 +303,12 @@ export function PreviewView({
   const browserDefaults = useBrowserDefaults();
   // IPC interprets undefined profile ids as all profiles.
   const activeProfileId = snapshot?.profileId ?? DEFAULT_BROWSER_PROFILE_ID;
-  const activeProfileName = previewProfileName(browserDefaults.profiles, activeProfileId, messages);
+  const sharedProfile = useSharedBrowserProfile(threadRef.environmentId, activeProfileId);
+  const activeProfileName =
+    sharedProfile?.name ?? previewProfileName(browserDefaults.profiles, activeProfileId, messages);
+  const hasOtherProfile = sharedProfile
+    ? sharedProfile.id !== DEFAULT_BROWSER_PROFILE_ID
+    : activeProfileId !== browserDefaults.profileId;
   // Desktop and server browsers keep separate cookies under the same profile name.
   // Only the desktop app can show both.
   const hasTabInOtherBrowser =
@@ -1092,7 +1098,7 @@ export function PreviewView({
             : undefined
         }
         leadingActions={
-          activeProfileId !== browserDefaults.profileId || hasTabInOtherBrowser ? (
+          hasOtherProfile || hasTabInOtherBrowser ? (
             <SharedTooltipTrigger
               render={<Badge variant="outline" className="max-w-28 shrink-0" />}
               label={profileLabel}
@@ -1121,6 +1127,7 @@ export function PreviewView({
                 ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
                 : {})}
               profileLabel={profileLabel}
+              sharedBrowser={sharedProfile !== null}
               findShortcutLabel={shortcutLabelForCommand(keybindings, "preview.find", {
                 context: { previewFocus: true },
               })}
