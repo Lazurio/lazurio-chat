@@ -1,4 +1,8 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection is fake, as in the other tests of the whole app.
+import type {
+  PreviewStreamControl,
+  PreviewStreamInput,
+} from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { PreviewOpenInput, PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -34,6 +38,33 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
+// A tab has a connection of its own. An agent controls every tab here.
+const tab = vi.hoisted(() => ({
+  access: { url: "ws://tab.test", token: "test" },
+  sent: [] as PreviewStreamInput[],
+}));
+vi.mock(import("@t3tools/client-runtime/preview/server-browser-stream"), async (original) => ({
+  ...(await original()),
+  createPreviewStreamClient: (_target, handlers) => {
+    const control = (controller: PreviewStreamControl["controller"]) =>
+      handlers.onControl?.({ canOperate: true, controller, generation: 1, dialog: null });
+    queueMicrotask(() => control("agent"));
+    return {
+      send: (input) => {
+        if (input.type === "takeControl") control("you");
+        return tab.sent.push(input) > 0;
+      },
+      setPaused: () => {},
+      setFrameCap: () => true,
+      stop: () => {},
+    };
+  },
+}));
+vi.mock(import("~/state/previewStream"), async (original) => ({
+  ...(await original()),
+  usePreviewStreamAccess: () => tab.access as never,
+}));
+
 const LAZURIO = { managed: { lazurioManagedFolder: "/workspace/render" } };
 /** What the person saved before, with a default of their own. */
 const SAVED = {
@@ -42,7 +73,11 @@ const SAVED = {
 };
 
 /** The whole app over a server with a browser, in Lazurio or outside it. */
-async function open(path: string, environment: Partial<typeof LAZURIO>) {
+async function open(
+  path: string,
+  environment: Partial<typeof LAZURIO>,
+  navStatus: PreviewSessionSnapshot["navStatus"] = { _tag: "Idle" },
+) {
   await page.viewport(1600, 1000);
   await using stack = new AsyncDisposableStack();
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
@@ -59,7 +94,7 @@ async function open(path: string, environment: Partial<typeof LAZURIO>) {
       return Effect.succeed<PreviewSessionSnapshot>({
         ...input,
         tabId: `tab-${opened.length}`,
-        navStatus: { _tag: "Idle" },
+        navStatus,
         canGoBack: false,
         canGoForward: false,
         updatedAt: "2026-07-13T00:00:00.000Z",
@@ -122,6 +157,32 @@ it.each([
   await expect.element(page.getByText(given.offered[1]!, { exact: true })).toBeVisible();
   expect(app.opened.map(({ profileId }) => profileId)).toEqual(["work", "incognito"]);
   expect(getClientSettings()).toMatchObject(SAVED);
+});
+
+it("says that a page closed while Chat was not running, and loads it only when asked", async () => {
+  await using _app = await open(`/${ENVIRONMENT_ID}/one`, LAZURIO, {
+    _tag: "LoadFailed",
+    url: "https://shop.example/order",
+    title: "Order",
+    code: -2,
+    description: "ERR_BROWSER_CLOSED",
+  });
+  await expect.element(page.getByText("Answer 0 for one.")).toBeVisible();
+  await button("Toggle right panel").click();
+  await newTab.getByRole("button", { name: "Browser", exact: true }).click();
+  await expect.element(page.getByRole("heading", { name: "This page was closed" })).toBeVisible();
+  await expect
+    .element(page.getByText(/^shop\.example: The page closed while Chat was not running/))
+    .toBeVisible();
+  // Nothing is wrong with the connection, so there is no advice about it.
+  await expect.element(button("Details")).not.toBeInTheDocument();
+  // A tab listens only to whoever controls it, and so far that is the agent.
+  await expect.element(button("Reload")).toBeDisabled();
+  await button("Take control").click();
+  await expect.element(button("Reload")).toBeEnabled();
+  expect(tab.sent).not.toContainEqual({ type: "reload" });
+  await button("Reload").click();
+  expect(tab.sent).toContainEqual({ type: "reload" });
 });
 
 it("says in Settings that the Environment shares its sign-ins, and offers no profiles", async () => {

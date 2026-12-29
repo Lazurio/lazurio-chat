@@ -1120,7 +1120,7 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(
     ServerBrowser.layer.pipe(
       Layer.provide(Layer.merge(DesktopBrowserChannel.layer, PreviewAgentActivity.layer)),
-      Layer.provide(EnvironmentBrowser.layer),
+      Layer.provide(EnvironmentBrowser.layer.pipe(Layer.provide(ProjectionStoreV2.layer))),
     ),
   ),
   Layer.provide(PreviewBrowser.layer),

@@ -80,7 +80,14 @@ import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
-import type { CDPSession, Download, FileChooser, Frame, Page } from "playwright-core";
+import type {
+  BrowserContext,
+  CDPSession,
+  Download,
+  FileChooser,
+  Frame,
+  Page,
+} from "playwright-core";
 
 import { PENDING_ATTACHMENT_THREAD_SEGMENT } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -103,16 +110,32 @@ import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 import { installPdfDocumentNavigation, isPdfAssetUrl } from "./PdfDocumentNavigation.ts";
 import { rawAsset } from "../rawAsset.ts";
 
-type ServerBrowserContextsLike = Pick<
+/** A page that is already there when its tab is set up. */
+interface AdoptedPage {
+  readonly page: Page;
+  readonly openerTabId: string | undefined;
+  readonly desktopMissed: boolean;
+}
+
+interface ServerBrowserContextsLike extends Pick<
   ServerBrowserContexts,
   "contextFor" | "scratchPage" | "connectDesktopPage" | "clearProfile" | "close"
->;
+> {
+  /** The page that an earlier server left open for a tab, if there is one. */
+  readonly keptPage?: (tab: PreviewSessionSnapshot) => Promise<AdoptedPage | undefined>;
+}
 
 interface ServerBrowserContextsFactory {
   readonly create: (
     options: ConstructorParameters<typeof ServerBrowserContexts>[0],
   ) => ServerBrowserContextsLike;
-  readonly grantPreviewPermissions: typeof grantPreviewPermissions;
+  /** Tabs whose pages an earlier server left open. They are set up at the start. */
+  readonly kept?: ReadonlyArray<PreviewSessionSnapshot>;
+  readonly grantPreviewPermissions: (
+    context: BrowserContext,
+    page: Page,
+    tab: PreviewSessionSnapshot,
+  ) => Promise<void>;
   readonly presentAsChrome: typeof presentAsChrome;
   /** Clears the cookies of a tab whose browser others use too. Without it, every cookie goes. */
   readonly clearCookies?: (cdp: CDPSession) => Promise<void>;
@@ -657,10 +680,7 @@ const make = Effect.gen(function* () {
   >();
 
   const closedPendingTabs = new Set<string>();
-  const adoptedPages = new Map<
-    string,
-    { readonly page: Page; readonly openerTabId: string; readonly desktopMissed: boolean }
-  >();
+  const adoptedPages = new Map<string, AdoptedPage>();
   const closedSessions = new Set<string>();
   let hostConnectionId: string | null = null;
   let viewerResizeOrder = 0;
@@ -1288,7 +1308,9 @@ const make = Effect.gen(function* () {
     opened: Array<() => Promise<void>>,
     crashedUrl: string | undefined,
   ): Promise<ServerTab> => {
-    const adopted = adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId));
+    const adopted =
+      adoptedPages.get(tabKey(snapshot.threadId, snapshot.tabId)) ??
+      (await contexts.keptPage?.(snapshot));
     adoptedPages.delete(tabKey(snapshot.threadId, snapshot.tabId));
     const desktop =
       adopted === undefined && (await desktopRenders(snapshot))
@@ -1321,7 +1343,7 @@ const make = Effect.gen(function* () {
     if (adopted?.page.isClosed()) throw new Error("The popup closed before it opened.");
     const page = adopted?.page ?? desktop?.page ?? (await context.newPage());
     if (!desktop) opened.push(() => page.close());
-    if (!desktop) await contextsProvider.grantPreviewPermissions(context, page);
+    if (!desktop) await contextsProvider.grantPreviewPermissions(context, page, snapshot);
     const cdp = await context.newCDPSession(page);
     // Tried on Linux only. A page that does not draw again after a stop is lost to everyone.
     const setPainting = desktop || host.platform !== "linux" ? undefined : await pagePainting(page);
@@ -4389,6 +4411,7 @@ const make = Effect.gen(function* () {
       await contexts.close();
     }),
   );
+  for (const tab of contextsProvider.kept ?? []) void ensureTab(tab).catch(Function.constVoid);
 
   const clearProfile = (profileId: string) =>
     Effect.tryPromise({
