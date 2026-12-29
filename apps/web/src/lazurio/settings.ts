@@ -6,6 +6,7 @@ import {
   MessagesSquareIcon,
   MonitorIcon,
   PaletteIcon,
+  RouteIcon,
   ServerIcon,
   UserRoundIcon,
 } from "lucide-react";
@@ -28,6 +29,8 @@ export const ENVIRONMENT_SETTINGS = sectionPath("environment");
 /** Where the phone's tile for a phone and a computer leads. */
 export const DEVICE_SETTINGS = sectionPath("devices");
 
+const SKILLS = sectionPath("skills");
+
 const SECTIONS: ReadonlyArray<{
   /** The place the Platform's `settings` screen knows the section by. */
   readonly at: string;
@@ -46,6 +49,12 @@ const SECTIONS: ReadonlyArray<{
     label: msg("Agent communication"),
     Icon: MessagesSquareIcon,
     searchTerms: msg("language tone detail coordination own instructions"),
+  },
+  {
+    at: "skills",
+    label: msg("Skills"),
+    Icon: RouteIcon,
+    searchTerms: msg("procedures rules organization agents"),
   },
   {
     at: "environment",
@@ -116,13 +125,29 @@ const SEARCH_ITEMS: ReadonlyArray<SettingsSearchItem> = [
     to: "/settings/connections",
   },
 ];
+const SEARCH_ITEMS_WITHOUT_SKILLS = SEARCH_ITEMS.filter(({ to }) => to !== SKILLS);
 const NO_SEARCH_ITEMS: typeof SEARCH_ITEMS = [];
 
 /** Whether Settings has the Platform's sections: only with its panel, and a shell that draws them. */
 export const useLazurioSettings = () => use(ShellPanel) !== null && shellDrawsScreens();
 
+/**
+ * Whether the shell has skills to show here. Its screen says which sections it has; an older one
+ * says nothing and has no skills in Settings.
+ */
+const shellHasSkills = () => {
+  const screen = customElements.get("lazurio-screen");
+  return (
+    screen !== undefined &&
+    "settingsSections" in screen &&
+    Array.isArray(screen.settingsSections) &&
+    screen.settingsSections.includes("skills")
+  );
+};
+
 export function useLazurioSettingsSearchItems() {
-  return useLazurioSettings() ? SEARCH_ITEMS : NO_SEARCH_ITEMS;
+  if (!useLazurioSettings()) return NO_SEARCH_ITEMS;
+  return shellHasSkills() ? SEARCH_ITEMS : SEARCH_ITEMS_WITHOUT_SKILLS;
 }
 
 /** T3's names of the sections, as the person reads them now. */
@@ -149,7 +174,7 @@ const MAIN_GROUPS: NavGroups = [
   },
   {
     heading: msg("Agents"),
-    paths: ["/settings/providers", sectionPath("agents"), "/settings/scheduled-tasks"],
+    paths: ["/settings/providers", sectionPath("agents"), SKILLS, "/settings/scheduled-tasks"],
   },
   { heading: msg("Code"), paths: ["/settings/projects"] },
   {
@@ -175,9 +200,15 @@ export interface SettingsSectionList {
  * gets lost. Without the Platform the list is the same but for its sections, and T3's environments
  * stand where its Environment would.
  */
-export function listSettingsSections(t3Groups: NavGroups, withPlatform: boolean) {
+export function listSettingsSections(
+  t3Groups: NavGroups,
+  withPlatform: boolean,
+  withSkills: boolean,
+) {
   const t3Paths = t3Groups.flatMap(({ paths }) => paths);
-  const platformPaths = withPlatform ? SECTIONS.map(({ at }) => sectionPath(at)) : [];
+  const platformPaths = withPlatform
+    ? SECTIONS.map(({ at }) => sectionPath(at)).filter((path) => withSkills || path !== SKILLS)
+    : [];
   const main = new Set(
     [...t3Paths, ...platformPaths].filter(
       (path) => !(withPlatform && path === "/settings/connections"),
@@ -195,7 +226,7 @@ export function listSettingsSections(t3Groups: NavGroups, withPlatform: boolean)
 }
 
 export const useSettingsSections = (t3Groups: NavGroups): SettingsSectionList =>
-  listSettingsSections(t3Groups, useLazurioSettings());
+  listSettingsSections(t3Groups, useLazurioSettings(), shellHasSkills());
 
 const ACCOUNT = sectionPath("account");
 /** The person's own section, which a phone shows first. */

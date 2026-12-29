@@ -11,6 +11,8 @@ interface ShellState {
   readonly tileSlot: boolean;
   /** Whether the signed-in account names the person's Buddy. */
   readonly buddy: boolean;
+  /** The sections of Settings that its screen names. An older shell names none. */
+  readonly settingsSections: ReadonlyArray<string> | undefined;
   readonly tools: ReadonlyArray<readonly [label: string, href: string]>;
   /** The address of the Bots, null in an Environment without them. */
   readonly bots: string | null;
@@ -21,6 +23,7 @@ const initial: ShellState = {
   signOut: "/fake-gateway/sign-out",
   tileSlot: false,
   buddy: true,
+  settingsSections: undefined,
   tools: [
     ["Apps", "/fake-shell/apps"],
     ["Files", "/fake-shell/files"],
@@ -174,6 +177,9 @@ export const PREPARED = "A new app:\n\ttrips & places";
 
 /** A screen of nested places. `at` is the path, and only the page around it changes that. */
 class ScreenOfPlaces extends ShellElement {
+  static get settingsSections() {
+    return state.settingsSections;
+  }
   static readonly observedAttributes = ["screen", "at", "compose"];
   attributeChangedCallback() {
     if (this.isConnected) this.draw();
