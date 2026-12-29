@@ -110,6 +110,7 @@ import {
   branchChangesStatusRevision,
   revisionedQuery,
 } from "@t3tools/client-runtime/state/revisionedQuery";
+import { vcsActionResultTitle } from "@t3tools/client-runtime/state/vcs";
 import {
   selectThreadBranchBaseRef,
   useDiffPanelSessionStore,
@@ -1395,7 +1396,7 @@ function CheckoutGitActionsControl({
               other: "PR",
             },
           )}`
-        : actionResult.toast.title,
+        : vcsActionResultTitle(actionResult, messages),
       description: createdPullRequest ? null : (actionResult.toast.description ?? null),
       expiresAtMs: inlineSuccessExpiresAt(),
     });

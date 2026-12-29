@@ -1,6 +1,6 @@
-import { mSource, msg, type Msg } from "gt-i18n";
+import { mSource, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import { type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
+import { type Marked, type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
 import {
   EnvironmentId,
   type EnvironmentId as EnvironmentIdType,
@@ -257,9 +257,27 @@ function hookRunningText(hookName: string): string | Msg {
   return msg`Running ${{ hook: hookName }}...`;
 }
 
+/** The steps of an action as the server names them (`GitManager`), always in English. */
+const SERVER_PHASES: ReadonlyArray<Marked> = [
+  msg("Preparing feature branch..."),
+  msg("Generating commit message..."),
+  msg("Committing..."),
+  msg("Pushing..."),
+  ...(["pr", "mr", "cr"] as const).flatMap((term) => [
+    msg`Preparing ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })}...`,
+    msg`Generating ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })} content...`,
+    msg`Creating ${select({ term }, { mr: "merge request", cr: "change request", other: "pull request" })}...`,
+  ]),
+];
+
+/** A sentence of the server in the active language. One that is not `known` stays as it is. */
+function serverText(text: string, known: ReadonlyArray<Marked>, resolve: M): string {
+  const found = known.find((sentence) => markedTextEnglish([sentence]) === text);
+  return found === undefined ? text : resolve(found);
+}
+
 /**
- * The action's progress label in the active language. Labels this module wrote translate;
- * phase labels from the server stay as they are.
+ * The action's progress label in the active language, with the phases that the server names.
  * @public
  */
 export function vcsActionLabelText(
@@ -271,7 +289,30 @@ export function vcsActionLabelText(
   if (state.hookName !== null && label === markedTextEnglish([hookRunningText(state.hookName)])) {
     return resolve(hookRunningText(state.hookName));
   }
-  return label;
+  return label === null ? null : serverText(label, SERVER_PHASES, resolve);
+}
+
+/** @public The server's title of a finished action in the active language. */
+export function vcsActionResultTitle(
+  { toast, commit, push, pr }: GitRunStackedActionResult,
+  resolve: M = mSource,
+): string {
+  const known: Array<Marked> = [msg("Committed changes"), msg("Done")];
+  const sha = commit.commitSha?.slice(0, 7);
+  const branch = push.upstreamBranch ?? push.branch;
+  if (sha !== undefined) known.push(msg`Committed ${{ sha }}`);
+  if (branch !== undefined) {
+    known.push(msg`Pushed to ${{ branch }}`);
+    if (sha !== undefined) known.push(msg`Pushed ${{ sha }} to ${{ branch }}`);
+  }
+  const { number } = pr;
+  if (number !== undefined) {
+    for (const term of ["pr", "mr", "cr"] as const)
+      known.push(
+        msg`Opened ${select({ term }, { mr: "MR", cr: "change request", other: "PR" })} #${{ number }}`,
+      );
+  }
+  return serverText(toast.title, known, resolve);
 }
 
 /** @public The action's error in the active language; messages from the server stay as they are. */
