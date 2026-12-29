@@ -15,7 +15,7 @@ import { finishAfterDisconnect } from "./finishAfterDisconnect.ts";
 const requestId = RpcMessage.RequestId("commit-push");
 
 /** A commit that is done and a push that waits, behind a real RPC server with one client. */
-const startPush = Effect.gen(function* () {
+const startPush = Effect.fn(function* (output: ReadonlyArray<string> = ["pushed"]) {
   const pushing = yield* Deferred.make<void>();
   const remote = yield* Deferred.make<void>();
   const outcome = yield* Deferred.make<"pushed" | "stopped">();
@@ -29,15 +29,17 @@ const startPush = Effect.gen(function* () {
     Effect.provide(
       group.toLayer({
         commitPush: () =>
-          Stream.callback<string>((queue) =>
-            Queue.offer(queue, "committed").pipe(
-              Effect.andThen(Deferred.succeed(pushing, undefined)),
-              Effect.andThen(Deferred.await(remote)),
-              Effect.andThen(Queue.offer(queue, "pushed")),
-              Effect.andThen(Deferred.succeed(outcome, "pushed")),
-              Effect.onInterrupt(() => Deferred.succeed(outcome, "stopped")),
-              Effect.andThen(Queue.end(queue)),
-            ),
+          Stream.callback<string>(
+            (queue) =>
+              Queue.offer(queue, "committed").pipe(
+                Effect.andThen(Deferred.succeed(pushing, undefined)),
+                Effect.andThen(Deferred.await(remote)),
+                Effect.andThen(Queue.offerAll(queue, output)),
+                Effect.andThen(Deferred.succeed(outcome, "pushed")),
+                Effect.onInterrupt(() => Deferred.succeed(outcome, "stopped")),
+                Effect.andThen(Queue.end(queue)),
+              ),
+            { bufferSize: 1 },
           ).pipe(finishAfterDisconnect),
       }),
     ),
@@ -57,7 +59,8 @@ const startPush = Effect.gen(function* () {
 describe("finishAfterDisconnect", () => {
   it.effect("finishes the push when the connection closes", () =>
     Effect.gen(function* () {
-      const { server, remote, outcome } = yield* startPush;
+      // Longer than the buffer: the output of a push that nobody watches must not hold it up.
+      const { server, remote, outcome } = yield* startPush(["counting", "writing", "pushed"]);
       yield* server.disconnect(0);
       yield* Effect.yieldNow;
       yield* Deferred.succeed(remote, undefined);
@@ -67,7 +70,7 @@ describe("finishAfterDisconnect", () => {
 
   it.effect("stops the push when the person cancels it", () =>
     Effect.gen(function* () {
-      const { server, outcome } = yield* startPush;
+      const { server, outcome } = yield* startPush();
       yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
       assert.equal(yield* Deferred.await(outcome), "stopped");
     }).pipe(Effect.scoped),
@@ -75,7 +78,7 @@ describe("finishAfterDisconnect", () => {
 
   it.effect("passes the result to a client that stays connected", () =>
     Effect.gen(function* () {
-      const { server, remote, responses } = yield* startPush;
+      const { server, remote, responses } = yield* startPush();
       yield* server.write(0, { _tag: "Ack", requestId });
       yield* Deferred.succeed(remote, undefined);
       assert.equal(yield* Queue.take(responses), "Chunk");
