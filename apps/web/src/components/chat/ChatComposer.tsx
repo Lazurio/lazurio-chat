@@ -358,6 +358,7 @@ import {
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "../../hooks/useMediaQuery";
+import { keepComposerFocus, phoneComposerSlot, useFoldAfterPress } from "~/lazurio/PhoneComposer";
 import { Kbd } from "../ui/kbd";
 import { fillPendingSecretRequest } from "./SecretRequestCard";
 import {
@@ -776,7 +777,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activeThread,
     activeThreadRuns,
     readPromptHistory,
-    forceExpandedOnMobile,
     projectSelectionRequired,
     phase,
     canInterrupt,
@@ -1476,9 +1476,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isComposerCollapsedMobile =
     isMobileViewport &&
     keys.length === 0 &&
-    !forceExpandedOnMobile &&
     !isComposerFocused &&
     !hasMultilinePrompt &&
+    // Nobody loses sight of attachments, and the picker opens from the row below the text.
+    !messageHasPreparingImages &&
+    !composerDraftHasNonPromptContent(composerDraft) &&
+    !isComposerModelPickerOpen &&
     pendingUserInputs.length === 0;
 
   const composerEditorRef = useRef<ComposerPromptEditorHandle>(null);
@@ -2594,6 +2597,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const startSetupRecording = useStableCallback(() => void speechInput.setup.startRecording());
   // Another draft's recording dims this mic in place, so the footer keeps its width.
   const showMic = speechInput.available || speechDownload || speechInput.busyElsewhere;
+  const phoneSlot = phoneComposerSlot({
+    phone: isMobileViewport,
+    busy:
+      speechInput.state.phase !== "idle" ||
+      speechDownload !== null ||
+      activePendingProgress !== null,
+    hasMic: Boolean(showMic),
+    hasSomethingToSend:
+      hasMessageToSend ||
+      showResumeAction ||
+      isEditingQueuedMessage ||
+      composerSendHeld ||
+      isSendBusy,
+  });
   const speechControls =
     showMic || speechInput.state.phase === "error" ? (
       <>
@@ -4608,7 +4625,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       setIsComposerFocused(false);
     });
   };
-  const scheduleComposerCollapseCheckStable = useStableCallback(scheduleComposerCollapseCheck);
+  const scheduleComposerCollapseCheckStable = useFoldAfterPress(
+    useStableCallback(scheduleComposerCollapseCheck),
+  );
 
   // Question dismissal unmounts focused controls without firing blur.
   const activePendingUserInputRequestId = activePendingUserInput?.requestId ?? null;
@@ -5126,7 +5145,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           pendingPromptHistoryRef.current = null;
           onTypingGuardBlur();
         }
-        scheduleComposerCollapseCheck();
+        scheduleComposerCollapseCheckStable();
       }}
       onDragEnterCapture={(event) => {
         if (isInsideRestingComposerControlScope(event.target)) return;
@@ -5219,6 +5238,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           >
             {showCollapsedMobilePromptRow ? (
               <div className="flex items-center justify-between gap-2 px-3 py-2">
+                {/* Its menu must not open the composer, which would unmount it. */}
+                <div data-phone-composer-plus data-chat-composer-collapsed-controls="true">
+                  {composerAttachButton}
+                </div>
                 <button
                   type="button"
                   data-chat-composer-transition-prompt="true"
@@ -5259,8 +5282,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   onInterrupt={handleInterruptPrimaryActionStable}
                   stopRef={collapsedStopRef}
                 >
+                  {phoneSlot === "mic" ? speechControls : null}
                   <button
                     type="button"
+                    hidden={phoneSlot === "mic"}
                     data-chat-composer-transition-actions="true"
                     className="flex size-8 shrink-0 items-center justify-center rounded-full bg-message-action text-message-action-foreground hover:bg-message-action-hover disabled:opacity-64"
                     disabled={collapsedComposerPrimaryActionDisabled}
@@ -5566,6 +5591,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
+                  data-phone-composer-slot={phoneSlot ?? undefined}
                   data-chat-composer-transition-actions="true"
                   data-chat-composer-primary-actions-compact={
                     isComposerPrimaryActionsCompact ? "true" : "false"
@@ -5576,6 +5602,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"
                     data-chat-composer-footer-controls="true"
+                    onMouseDown={isMobileViewport ? keepComposerFocus : undefined}
                     className={cn("relative flex min-w-0 flex-1 items-center justify-end gap-0.5")}
                   >
                     {composerControls}
@@ -5613,7 +5640,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechControls}
+                    {phoneSlot === "send" ? null : speechControls}
                     <VoiceInputSetup
                       environmentId={speechInput.transcriptionEnvironmentId}
                       open={speechInput.setup.open}

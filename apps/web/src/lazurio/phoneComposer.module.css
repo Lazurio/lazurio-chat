@@ -1,0 +1,408 @@
+/* The phone's own composer, after the ChatGPT app: at rest a pill of one line, while writing the
+   text with one row of controls under it. It restyles T3's composer through T3's own data
+   attributes. docs/internals/lazurio-phone-composer.md says when it goes away. The query is the
+   `phone` variant of index.css. */
+@media (max-width: 767px), (pointer: coarse) and (max-width: 1023px) and (max-height: 500px) {
+  /* The field. */
+  :global([data-slot="composer-shell"]):has(:global([data-chat-composer-form])) {
+    --chat-composer-glass-surface: light-dark(
+      var(--secondary),
+      color-mix(in oklab, var(--secondary) 95%, var(--foreground))
+    );
+    --chat-composer-outline: light-dark(#0000001a, #ffffff1f);
+    --chat-composer-highlight: transparent;
+    --glass-opacity: 100%;
+    --font-size-prompt: var(--font-size-prompt-touch);
+  }
+  :global([data-slot="composer-shell"]):has(:global([data-chat-composer-form]))::before,
+  :global([data-slot="composer-host"]):has(:global([data-chat-composer-form])),
+  :global([data-slot="composer-host"]):has(:global([data-chat-composer-form]))::before,
+  :global([data-chat-composer-main-surface]),
+  :global([data-chat-composer-surface]) {
+    border-radius: 26px;
+  }
+  :global([data-slot="composer-host"]):has(:global([data-chat-composer-form])) {
+    box-shadow: none;
+  }
+  /* The slider stands in place of the field. */
+  :global([data-slot="composer-shell"]):has(:global([data-phone-effort-open]))::before,
+  :global([data-slot="composer-host"]):has(:global([data-phone-effort-open]))::before,
+  :global([data-slot="composer-host"]):has(:global([data-phone-effort-open]))::after,
+  :global([data-chat-composer-main-surface]):has(:global([data-phone-effort-open])) {
+    opacity: 0;
+  }
+
+  /* The text. */
+  :global([data-chat-composer-body]) {
+    padding: 13px 18px 3px;
+  }
+  :global([data-chat-composer-body] .composer-tiptap),
+  :global([data-chat-composer-body] .text-placeholder) {
+    line-height: 1.5;
+  }
+  :global([data-chat-composer-body] .composer-tiptap) {
+    min-height: calc(1lh + 8px);
+    max-height: calc(min(22dvh, 124px) + 8px);
+  }
+
+  /* The row under the text. 44px for a finger. */
+  :global([data-chat-composer-footer]) {
+    padding: 0 3px 3px;
+  }
+  :global([data-chat-composer-footer])
+    > div:first-child:not(:global([data-chat-composer-actions])) {
+    display: flex;
+    margin: 0;
+  }
+  :global([data-chat-composer-actions="right"]) {
+    gap: 0;
+  }
+  :global([data-chat-composer-controls="footer"]) {
+    justify-content: flex-start;
+  }
+  :global([data-chat-composer-footer]) > div:first-child > button,
+  :global([data-phone-composer-plus]) > button,
+  :global([data-chat-composer-actions="right"]) > :global([data-slot="button"]),
+  :global([data-chat-composer-mobile-collapsed="true"])
+    > div
+    > span
+    > :global([data-slot="button"]) {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--foreground);
+  }
+  :global([data-chat-composer-actions="right"])
+    > :global([data-slot="button"])
+    > svg:global(.lucide),
+  :global([data-chat-composer-mobile-collapsed="true"])
+    > div
+    > span
+    > :global([data-slot="button"])
+    > svg {
+    width: 23px;
+    height: 23px;
+    opacity: 1;
+    color: inherit;
+    stroke-width: 1.85;
+  }
+  /* A plus instead of T3's clip. */
+  :global([data-chat-composer-footer]) > div:first-child > button,
+  :global([data-phone-composer-plus]) > button {
+    background-image:
+      linear-gradient(currentcolor, currentcolor), linear-gradient(currentcolor, currentcolor);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size:
+      15px 1.8px,
+      1.8px 15px;
+  }
+  :global([data-chat-composer-footer]) > div:first-child > button > svg,
+  :global([data-phone-composer-plus]) > button > svg {
+    display: none;
+  }
+
+  /* Sending and Stop: 44px for a finger, 36px for the eye. */
+  :is(:global([data-chat-composer-actions="right"]), :global([data-chat-composer-compact-send]))
+    > span
+    > button,
+  :global([data-chat-composer-actions="right"]) > button:not([data-slot]),
+  :global([data-chat-composer-mobile-collapsed="true"]) > div > span > button:not([data-slot]) {
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border: 4px solid transparent;
+    background-clip: padding-box;
+    box-shadow: none;
+  }
+  :is(:global([data-chat-composer-actions="right"]), :global([data-chat-composer-compact-send]))
+    > span
+    > button
+    > svg {
+    width: 20px;
+    height: 20px;
+  }
+  :global([data-phone-composer-slot="mic"]) button[type="submit"] {
+    display: none;
+  }
+
+  /* The model beside the plus: its name, then the effort. */
+  :global([data-chat-composer-footer] [data-chat-provider-model-picker]) {
+    height: 44px;
+    padding: 0 8px;
+    border-radius: 22px;
+    font-size: 15px;
+    font-weight: 400;
+  }
+  :global([data-chat-composer-footer] [data-chat-provider-model-picker-icon]) {
+    display: none;
+  }
+  :global([data-chat-composer-footer] [data-chat-provider-model-picker-label]) {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+
+  /* At rest: plus, the hint in the middle, the microphone. */
+  :global([data-chat-composer-mobile-collapsed="true"])
+    > div:has(> :global([data-phone-composer-plus])) {
+    position: relative;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 0;
+    padding: 2px;
+  }
+  :global([data-phone-composer-plus]) {
+    display: flex;
+    min-height: 44px;
+  }
+  :global([data-chat-composer-mobile-collapsed="true"] [data-chat-composer-transition-prompt]) {
+    height: 44px;
+    font-size: var(--font-size-prompt-touch);
+  }
+  :global(
+    [data-chat-composer-mobile-collapsed="true"]
+      .text-placeholder[data-chat-composer-transition-prompt]
+  ),
+  :global(
+      [data-chat-composer-mobile-collapsed="true"]
+        .text-placeholder[data-chat-composer-transition-prompt]
+    )
+    > span {
+    text-align: center;
+  }
+  /* T3's second row at rest, with the model. */
+  :global([data-chat-composer-surface])
+    > div:has(> div > :global([data-chat-composer-resting-controls])) {
+    display: none;
+  }
+  /* Dictation started at rest has T3's row of controls below, so this one keeps only the text. */
+  :global([data-chat-composer-mobile-collapsed="true"]):has(:global([data-chat-composer-footer]))
+    > div:has(> :global([data-phone-composer-plus])) {
+    grid-template-columns: 0 minmax(0, 1fr) 0;
+    padding-inline: 18px;
+  }
+  :global([data-chat-composer-mobile-collapsed="true"]):has(:global([data-chat-composer-footer]))
+    > div:has(> :global([data-phone-composer-plus]))
+    > :not(:global([data-chat-composer-transition-prompt])) {
+    display: none;
+  }
+
+  /* The slider's page behind it, and the slider over the field. */
+  :global([data-slot="popover-backdrop"]):has(+ :global([data-slot="popover-positioner"]) .effort) {
+    display: block;
+    background: light-dark(#ffffffc4, #000000a8);
+  }
+  :global([data-slot="popover-positioner"]):has(.effort) {
+    z-index: 130;
+    width: var(--anchor-width);
+  }
+  :global([data-slot="popover-viewport"]):has(.effort) {
+    padding: 0;
+  }
+
+  /* T3's picker as a sheet from below. The popup positions itself inline, hence !important. */
+  :global([data-slot="popover-backdrop"]):has(
+    + :global([data-slot="popover-positioner"]) .sheetHead
+  ) {
+    display: block;
+    background: #00000066;
+  }
+  :global([data-slot="popover-positioner"]):has(.sheetHead) {
+    --available-height: min(88dvh, 720px) !important;
+    --available-width: 100vw !important;
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    width: auto !important;
+    max-width: none;
+    height: auto !important;
+    transform: none !important;
+  }
+  :global([data-slot="popover-popup"]):has(.sheetHead) {
+    width: 100% !important;
+    height: auto !important;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-width: 0;
+    border-radius: 26px 26px 0 0;
+    background: var(--popover);
+    transition: translate 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :global([data-slot="popover-popup"][data-starting-style]):has(.sheetHead),
+  :global([data-slot="popover-popup"][data-ending-style]):has(.sheetHead) {
+    opacity: 1;
+    scale: none;
+    translate: 0 100%;
+  }
+  :has(> .sheetHead) > div:has(> :global([data-model-picker-effort])) {
+    min-height: 0;
+    flex: 0 1 auto;
+    flex-direction: column;
+  }
+  :has(> .sheetHead) :global([data-model-picker-content]) {
+    width: 100%;
+    max-width: none;
+    height: min(46dvh, 380px);
+    min-height: 0 !important;
+  }
+  :has(> .sheetHead) :global([data-model-picker-content] [role="option"]) {
+    min-height: 48px;
+  }
+  /* The slider has the levels. The column stays for what else a model can offer. */
+  :has(> .sheetHead) :global([data-model-picker-effort]) {
+    width: 100%;
+    height: auto;
+    max-height: 30dvh;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+  :has(> .sheetHead[data-effort-in-slider]) :global([data-effort-level]),
+  :has(> .sheetHead) :global([data-model-picker-effort]):not(:has(:global([data-effort-row]))),
+  :has(> .sheetHead[data-effort-in-slider])
+    :global([data-model-picker-effort]):not(
+      :has(:global([data-effort-row]:not([data-effort-level])))
+    ) {
+    display: none;
+  }
+  :has(> .sheetHead) :global([data-effort-row]) {
+    min-height: 44px;
+  }
+  .sheetHead ~ div:not(.sheetDone) [role="radiogroup"],
+  .sheetHead ~ div:not(.sheetDone) > div {
+    flex: 1;
+  }
+  .sheetHead ~ div:not(.sheetDone) button {
+    min-height: 44px;
+    flex: 1;
+    font-size: 15px;
+  }
+}
+
+.sheetHead {
+  display: flex;
+  order: -1;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 6px 20px;
+}
+.sheetHead h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+.sheetHead button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+}
+.sheetHead svg {
+  width: 22px;
+  height: 22px;
+}
+.sheetDone {
+  display: grid;
+  flex: none;
+  padding: 10px 16px 14px;
+}
+.sheetDone button {
+  height: 48px;
+  border-radius: 24px;
+}
+
+.effort {
+  max-width: 420px;
+  margin: 0 auto;
+  color: var(--foreground);
+}
+.effortName {
+  display: flex;
+  max-width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin: 0 auto 10px;
+  padding: 0 14px;
+  border-radius: 24px;
+  font-size: 20px;
+  white-space: nowrap;
+}
+.effortName strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.effortName span,
+.effortName svg {
+  flex: none;
+  color: var(--muted-foreground);
+}
+.effortName svg {
+  width: 17px;
+  height: 17px;
+}
+.effortTrack {
+  height: 62px;
+  padding: 8px;
+  border: 1px solid light-dark(#0000001a, #ffffff1f);
+  border-radius: 31px;
+  background: light-dark(
+    var(--secondary),
+    color-mix(in oklab, var(--secondary) 95%, var(--foreground))
+  );
+}
+.effortTrack > div {
+  position: relative;
+  height: 44px;
+  cursor: pointer;
+  touch-action: none;
+}
+.effortTrack :is(b, i) {
+  position: absolute;
+  pointer-events: none;
+}
+.effortTrack b {
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: calc(46px + (100% - 46px) * var(--at));
+  border-radius: 23px;
+  background: var(--message-action);
+}
+.effortTrack b::after {
+  position: absolute;
+  width: 38px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+  inset-block: 3px;
+  inset-inline-end: 3px;
+}
+.effortTrack i {
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-inline-start: -4px;
+  background: light-dark(#00000040, #ffffff4d);
+  inset-inline-start: calc(23px + (100% - 46px) * var(--at));
+  translate: 0 -50%;
+}
+.effortTrack input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.effortTrack:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .effortTrack b {
+    transition: width 0.12s ease-out;
+  }
+}
