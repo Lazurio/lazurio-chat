@@ -355,24 +355,6 @@ describe("the main Chat in the app", () => {
   });
 
   it.each([
-    { place: "the main Chat", at: main, name: "Chat Coordinator" },
-    { place: "its side chat", at: aside, name: "Chat Coordinator" },
-    { place: "another Chat", at: plain, name: "Lazurio" },
-  ])("signs the answers in $place as $name", async ({ at, name }) => {
-    await using _app = await open({ at });
-    const answer = page.elementLocator(
-      await vi.waitFor(() => {
-        const row = document.querySelector('[data-message-role="assistant"]');
-        expect(row).not.toBeNull();
-        return row!;
-      }),
-    );
-    await expect.element(answer.getByText(name, { exact: true })).toBeVisible();
-    const mark = answer.element().querySelector('[data-slot="main-chat-icon"]');
-    expect(mark !== null).toBe(name !== "Lazurio");
-  });
-
-  it.each([
     { place: "the main Chat", at: main, fork: false },
     { place: "its side chat", at: aside, fork: false },
     { place: "another Chat", at: plain, fork: true },
@@ -534,12 +516,9 @@ describe("the main Chat in the app", () => {
       await whenLocaleReady();
     });
     await vi.waitFor(() => expect(rowOf(main).textContent).toContain("Koordinátor Chatu"));
-    // In the header and over the answer.
-    await vi.waitFor(() =>
-      expect(
-        page.getByRole("main").getByText("Koordinátor Chatu", { exact: true }).elements(),
-      ).toHaveLength(2),
-    );
+    await expect
+      .element(page.getByRole("main").getByText("Koordinátor Chatu", { exact: true }))
+      .toBeVisible();
     expect(writes()).toEqual([]);
     await act(async () => {
       await persistClientSettingsPatch({ language: "system" }, async () => {});

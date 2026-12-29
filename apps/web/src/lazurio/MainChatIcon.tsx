@@ -2,7 +2,7 @@ import { MessagesSquareIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 
-/** The mark of the main Chat, on its card, in search and beside its answers. */
+/** The mark of the main Chat, on its card, in search and in its greeting. */
 export function MainChatIcon({ className }: { readonly className?: string | undefined }) {
   return (
     <MessagesSquareIcon
