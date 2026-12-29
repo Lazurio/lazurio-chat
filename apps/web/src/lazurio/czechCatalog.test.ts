@@ -53,3 +53,23 @@ it("writes Chat with a capital letter, as the name of a thread", () => {
     ),
   ).toEqual([]);
 });
+
+/** Threads that are not a Chat of this app. Named by the English original, so a new key keeps them. */
+const notAChat = [
+  // A review discussion on the code host, which has to be resolved before merging.
+  /^"Resolve all threads before merging"$/,
+  // The ID of Codex's own thread, sent to OpenAI with feedback. The Chat has a different ID.
+  /Thread ID: |feedback thread ID|^"Could not copy thread ID"$/,
+];
+
+it("calls a thread a Chat", () => {
+  expect(
+    translations.filter(([key, translation]) => {
+      const original = originals[key];
+      const isAnotherThread = notAChat.some((pattern) => pattern.test(JSON.stringify(original)));
+      return (
+        !isSearchWords(original) && !isAnotherThread && /vlák/iu.test(JSON.stringify(translation))
+      );
+    }),
+  ).toEqual([]);
+});
