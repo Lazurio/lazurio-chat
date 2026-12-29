@@ -301,6 +301,8 @@ it("sets the effort over the field with the keyboard open and leads to the model
   await tap(sheet.getByRole("option", { name: /GPT-5\.5/ }));
   await tap(sheet.getByRole("button", { name: "Done" }));
   await expect.element(sheet).not.toBeInTheDocument();
+  // Someone was writing before the picker, so writing goes on after it.
+  await expect.element(editor).toHaveFocus();
   await expect.element(page.getByRole("button", { name: /^GPT-5\.5, / })).toBeVisible();
 });
 

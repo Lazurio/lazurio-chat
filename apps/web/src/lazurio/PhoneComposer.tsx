@@ -72,6 +72,10 @@ export function useFoldAfterPress(check: () => void): () => void {
   });
 }
 
+/** The text of the message while someone writes in it. */
+const focusedEditor = () =>
+  document.activeElement?.closest<HTMLElement>('[data-testid="composer-editor"]') ?? null;
+
 /** The model's levels of effort, or null where there is nothing to choose with a slider. */
 function effortLevels(traits: TraitsSelectionInput | null, resolve: MessageResolver) {
   if (!traits) return null;
@@ -99,11 +103,20 @@ export function usePhoneModelPicker(props: {
   const [open, setOpen] = useState(false);
   const { traits, onPickerOpenChange } = props;
   const slides = phone && !props.several && effortLevels(traits, messages) !== null;
+  const text = useRef<HTMLElement | null>(null);
+  const showPicker = (next: boolean) => {
+    if (phone && next) text.current = focusedEditor();
+    onPickerOpenChange(next);
+    if (next) return;
+    // Back to the text within the tap itself, which is when a phone lets the keyboard open again.
+    text.current?.focus({ preventScroll: true });
+    text.current = null;
+  };
   return {
     phone,
     onPickerOpenChange: (next: boolean) => {
       if (next && slides) setOpen(true);
-      else onPickerOpenChange(next);
+      else showPicker(next);
     },
     slider: (modelName: string) =>
       slides && traits ? (
@@ -114,13 +127,13 @@ export function usePhoneModelPicker(props: {
           onOpenChange={setOpen}
           onChooseModel={() => {
             setOpen(false);
-            onPickerOpenChange(true);
+            showPicker(true);
           }}
         />
       ) : null,
     sheet: (footer: ReactNode) =>
       phone ? (
-        <ModelSheet slides={slides} onClose={() => onPickerOpenChange(false)}>
+        <ModelSheet slides={slides} onClose={() => showPicker(false)}>
           {footer}
         </ModelSheet>
       ) : (
@@ -150,9 +163,6 @@ function ModelSheet(props: { slides: boolean; onClose: () => void; children: Rea
     </>
   );
 }
-
-const isEditor = (element: Element | null) =>
-  element?.closest('[data-testid="composer-editor"]') != null;
 
 function EffortSlider(props: {
   traits: TraitsSelectionInput;
@@ -187,7 +197,7 @@ function EffortSlider(props: {
           sideOffset={({ anchor }) => -anchor.height}
           collisionAvoidance={{ side: "none", align: "none" }}
           // While someone writes, the focus stays in the text and the keyboard stays open.
-          initialFocus={() => (isEditor(document.activeElement) ? false : rangeRef.current)}
+          initialFocus={() => (focusedEditor() ? false : rangeRef.current)}
           ref={(popup) => {
             if (!popup) return;
             const controller = new AbortController();
@@ -196,14 +206,14 @@ function EffortSlider(props: {
               "mousedown",
               (event) => {
                 // Neither a press on the slider nor one beside it closes the keyboard.
-                if (isEditor(document.activeElement)) event.preventDefault();
+                if (focusedEditor()) event.preventDefault();
               },
               options,
             );
             popup.ownerDocument.addEventListener(
               "keydown",
               (event) => {
-                if (event.key !== "Tab" || !isEditor(document.activeElement)) return;
+                if (event.key !== "Tab" || !focusedEditor()) return;
                 event.preventDefault();
                 event.stopPropagation();
                 rangeRef.current?.focus();

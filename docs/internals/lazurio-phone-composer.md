@@ -7,7 +7,7 @@ On a computer and an iPad the composer is upstream's, unchanged. On a phone it h
 | At rest | One row: plus, the hint in the middle, the microphone. Without voice input, sending stays there. While work runs, Stop does. Longer text, an attachment and a question of the agent keep the composer open. |
 | Writing | The text, and under it plus, the model with its effort, and the microphone, which sending replaces once there is something to send.                                                                         |
 | Effort  | A tap on the model opens a slider over the composer and leaves the keyboard open. The model's name above it opens the picker. A model without levels of effort opens the picker at once.                    |
-| Models  | Upstream's picker, as a sheet from below. The levels the slider has are left out.                                                                                                                           |
+| Models  | Upstream's picker, as a sheet from below. The levels the slider has are left out. Closing it returns to the text if someone was writing.                                                                    |
 
 A phone is what `PHONE_MEDIA_QUERY` in `apps/web/src/hooks/useMediaQuery.ts` says, the same as the `phone` variant of `index.css`.
 
