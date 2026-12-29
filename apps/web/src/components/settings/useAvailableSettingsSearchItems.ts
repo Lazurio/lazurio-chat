@@ -7,6 +7,7 @@ import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "~/env";
 import { hasLimitedDefault } from "~/lazurio/fullAccess";
 import { useLazurioSettingsSearchItems } from "~/lazurio/settings";
+import { browserSearchItems, browserSettingsFor } from "~/lazurio/sharedBrowser";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
 import { desktopWslStateAtom } from "~/state/desktopWslState";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
@@ -92,8 +93,10 @@ export function useAvailableSettingsSearchItems() {
     isWslSettingsRowVisible({ state: desktopWsl.data, error: desktopWsl.error }) === true;
 
   const lazurioItems = useLazurioSettingsSearchItems();
+  const sharedBrowser = browserSettingsFor(environments).shared === true;
+  const browserProfiles = browserSettingsFor(environments).profiles === true;
 
-  return filterAvailableSettingsSearchItems({
+  const items = filterAvailableSettingsSearchItems({
     localEnvironmentDisabled,
     hasCloudPublicConfig: cloudPublicConfig,
     hasEnvironment,
@@ -112,4 +115,5 @@ export function useAvailableSettingsSearchItems() {
   })
     .filter((item) => showsDefaultPermissions || item.id !== "default-permissions")
     .concat(lazurioItems);
+  return browserSearchItems(items, sharedBrowser, browserProfiles);
 }

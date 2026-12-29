@@ -55,6 +55,8 @@ import { type MessageResolver } from "../../i18n/messages";
 import { ScreenRotationIcon } from "~/browser/ScreenRotationIcon";
 import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic";
 import { previewBridge } from "~/components/preview/previewBridge";
+import { browserSettingsFor } from "~/lazurio/sharedBrowser";
+import { SharedBrowserSetting } from "~/lazurio/SharedBrowserSetting";
 import { cn, randomUUID } from "~/lib/utils";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
 import { deviceEnvironment, useDeviceState } from "~/state/device";
@@ -1695,6 +1697,7 @@ export function BrowserSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const desktopOnly = !isElectron;
+  const { shared, profiles } = browserSettingsFor(useSettingsScope().environments);
   const desktopOnlyMessage = desktopOnly ? gt`Only available in the desktop app.` : undefined;
 
   return (
@@ -1703,8 +1706,9 @@ export function BrowserSettingsPanel() {
         <AgentBrowserAccessSetting />
       </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>
+        {shared ? <SharedBrowserSetting /> : null}
         <SettingsUnavailableGroup message={desktopOnlyMessage}>
-          <BrowserProfilesSetting disabled={desktopOnly} />
+          {profiles ? <BrowserProfilesSetting disabled={desktopOnly} /> : null}
           <BrowserLinkTargetSetting disabled={desktopOnly} />
           <BrowserAutoShowFloatingPreviewSetting disabled={desktopOnly} />
         </SettingsUnavailableGroup>

@@ -312,6 +312,7 @@ function surfaceShortcutTargetsTypingContext(
 
 function RightPanelEmptyState(props: {
   open: boolean;
+  environmentId: EnvironmentId | null;
   onAddBrowser: () => void;
   onAddBrowserInProfile: (profileId: string) => void;
   browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
@@ -460,6 +461,7 @@ function RightPanelEmptyState(props: {
         props.open ? availableActions.map((action) => action.shortcut).join("") : undefined
       }
       actionForKey={(event) => surfaceShortcutActionForKey(availableActions, event)}
+      environmentId={props.environmentId}
       browserProfiles={props.browserProfiles}
       onAddBrowserInProfile={props.onAddBrowserInProfile}
       onOpenScreen={props.onAddScreen}
@@ -1642,6 +1644,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         {props.activeSurfaceId === null || isNewTab(focusedSurface) ? (
           <RightPanelEmptyState
             open={props.open ?? true}
+            environmentId={props.environmentId}
             onAddBrowser={props.onAddBrowser}
             onAddBrowserInProfile={props.onAddBrowserInProfile}
             browserProfiles={browserProfiles}
