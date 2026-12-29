@@ -1,11 +1,11 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection is fake, as in the other tests of the whole app.
 import type * as Context from "effect/Context";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { createModelCapabilities } from "@t3tools/shared/model";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { newThreadId } from "~/lib/utils";
 
 import {
   CODEX_PROVIDER,
@@ -49,23 +49,22 @@ const EFFORT = {
 
 const RAW_AUDIO = "t3code:voice-raw-audio:v1";
 
-afterEach(async () => {
-  localStorage.removeItem(RAW_AUDIO);
-  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
-});
-
 async function openPhone({ effort = true, mic = true, running = false, width = 390 } = {}) {
   await using stack = new AsyncDisposableStack();
   await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  stack.defer(async () => {
+    await cdp().send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  });
   await page.viewport(width, 844);
   // A phone's page does not zoom on a double tap. Here two quick taps would lose the second click.
   document.documentElement.style.touchAction = "manipulation";
   stack.defer(() => void document.documentElement.style.removeProperty("touch-action"));
   if (mic) localStorage.setItem(RAW_AUDIO, "true");
+  stack.defer(() => localStorage.removeItem(RAW_AUDIO));
   const capabilities = createModelCapabilities({
     optionDescriptors: effort ? [EFFORT, SPEED] : [SPEED],
   });
-  const thread = threadWithHistory(ThreadId.make(`phone-${crypto.randomUUID()}`), 1);
+  const thread = threadWithHistory(newThreadId(), 1);
   if (running) Object.assign(thread.runs.at(-1)!, { status: "running", completedAt: null });
   stack.use(
     installFakeEnvironment([thread], {
@@ -99,8 +98,14 @@ const slider = page.getByRole("slider", { name: "Reasoning" });
 const sheet = page.getByRole("dialog", { name: "Choose model" });
 const modelName = page.getByRole("button", { name: /^GPT-5\.4 ?(Low|Medium|High)$/ });
 const box = (locator: { element(): Element }) => locator.element().getBoundingClientRect();
-const twoFrames = () =>
-  new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+/** The field has not folded, looked at several times because folding waits for a frame. */
+async function staysOpen() {
+  let looks = 0;
+  await vi.waitFor(() => {
+    expect(hint.query()).toBeNull();
+    expect(++looks).toBeGreaterThan(4);
+  });
+}
 
 /** Where the test's frame shows a point of the page, in the coordinates of the browser. */
 function inBrowser(x: number, y: number) {
@@ -124,8 +129,7 @@ async function touch(...points: { x: number; y: number }[]) {
 /** Taps once the element is uncovered and has stopped moving, as a person would. */
 async function tap(locator: { element(): Element }) {
   let before = "";
-  await vi.waitFor(async () => {
-    await twoFrames();
+  await vi.waitFor(() => {
     const element = locator.element();
     const { left, top, width, height } = element.getBoundingClientRect();
     const hit = document.elementFromPoint(left + width / 2, top + height / 2);
@@ -200,8 +204,7 @@ it("folds a short text after a tap elsewhere and stays open for a longer one or 
   await cdp().send("Input.insertText", { text: " and then much more of it, over two lines" });
   await tap(elsewhere);
   await expect.element(editor).not.toHaveFocus();
-  await twoFrames();
-  expect(hint.query()).toBeNull();
+  await staysOpen();
   await expect.element(model).toBeVisible();
 
   await tap(editor);
@@ -214,8 +217,7 @@ it("folds a short text after a tap elsewhere and stays open for a longer one or 
   await expect.element(page.getByText("offer.txt")).toBeVisible();
   await tap(elsewhere);
   await expect.element(editor).not.toHaveFocus();
-  await twoFrames();
-  expect(hint.query()).toBeNull();
+  await staysOpen();
 });
 
 it("folds only once a press elsewhere has ended, so its button still gets the click", async () => {
@@ -231,8 +233,7 @@ it("folds only once a press elsewhere has ended, so its button still gets the cl
   const mouse = { ...middle(copy.element()), button: "left", clickCount: 1 } as const;
   await cdp().send("Input.dispatchMouseEvent", { type: "mousePressed", ...mouse });
   await expect.element(editor).not.toHaveFocus();
-  await twoFrames();
-  expect(hint.query()).toBeNull();
+  await staysOpen();
   await cdp().send("Input.dispatchMouseEvent", { type: "mouseReleased", ...mouse });
   await expect.element(hint).toBeVisible();
   expect(clicked).toHaveBeenCalledOnce();
