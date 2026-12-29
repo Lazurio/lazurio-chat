@@ -91,10 +91,7 @@ export function useHomeStartProject(
   return homeStartProject(project, projects, serverConfig, connection.phase);
 }
 
-/**
- * The title that the server gives the main Chat, and the name it answers under. Only a person
- * changes the title.
- */
+/** The title that the server gives the main Chat. Only a person changes it. */
 export const MAIN_CHAT_NAME = msg("Chat Coordinator");
 
 const localizedTitleAtom = Atom.make((get): string => {

@@ -502,14 +502,11 @@ function AutomationMessageRow({
   const bodyMounted = expanded || ctx.findActive;
 
   return (
-    <div
-      className="group flex flex-col items-end gap-1 pe-1"
-      data-user-message-attribution="automation"
-    >
+    <div className="group flex flex-col items-end gap-1" data-user-message-attribution="automation">
       <UserMessageDeliveryMarker row={row} />
       <div
         className={cn(
-          "min-w-0 max-w-[85%] rounded-bubble rounded-br-bubble-tail bg-message text-message-foreground",
+          "min-w-0 max-w-[80%] rounded-2xl bg-message text-message-foreground",
           BUBBLE_CHIP_CLASS_NAME,
           expanded && "w-full",
         )}
@@ -540,7 +537,7 @@ function AutomationMessageRow({
       </div>
       {note ? <div className="flex max-w-full justify-end pe-1">{note}</div> : null}
       {expanded ? (
-        <div className={cn("flex w-full max-w-[85%] justify-end pe-1", ACTIONS_REVEAL_CLASS_NAME)}>
+        <div className={cn("flex w-full max-w-[80%] justify-end pe-1", ACTIONS_REVEAL_CLASS_NAME)}>
           <div className="flex shrink-0 items-center gap-2">
             {scheduledTaskId ? (
               <Link
@@ -1140,10 +1137,7 @@ function UserTimelineRow({
       <div
         className={cn(
           "flex justify-end",
-          // Actions that wait for the pointer fill the space between messages instead of adding to it.
-          note
-            ? "max-w-full shrink-0"
-            : "not-pointer-coarse:-mt-1 not-pointer-coarse:-mb-4 w-full max-w-[85%] pe-1",
+          note ? "max-w-full shrink-0" : "w-full max-w-[80%] pe-1",
           floatActions && "@min-[37rem]:hidden",
           ACTIONS_REVEAL_CLASS_NAME,
         )}
@@ -1153,7 +1147,7 @@ function UserTimelineRow({
     ) : null;
   return (
     <div
-      className="group @container flex flex-col items-end gap-1 pe-1"
+      className="group @container flex flex-col items-end gap-1"
       data-user-message-attribution={folded ? "agent" : undefined}
     >
       {userMessage.attribution === "t3code" ? (
@@ -1172,7 +1166,7 @@ function UserTimelineRow({
       ) : null}
       <UserMessageDeliveryMarker row={row} />
       {mediaAboveText ? (
-        <div className="flex max-w-[85%] justify-end">
+        <div className="flex max-w-[80%] justify-end">
           {/* The heading leads the media so screen readers reach it before the images. */}
           <MessageAuthorHeading>{author}</MessageAuthorHeading>
           {mediaBlock}
@@ -1180,7 +1174,7 @@ function UserTimelineRow({
       ) : null}
       {filesAboveText ? (
         <div
-          className="flex max-w-[85%] flex-col items-end gap-1"
+          className="flex max-w-[80%] flex-col items-end gap-1"
           onCopyCapture={onBodyCopyCapture}
         >
           {mediaAboveText ? null : <MessageAuthorHeading>{author}</MessageAuthorHeading>}
@@ -1193,14 +1187,14 @@ function UserTimelineRow({
       ) : null}
       <div
         className={cn(
-          "relative min-w-0 max-w-[85%] rounded-bubble rounded-br-bubble-tail text-message-foreground",
+          "relative min-w-0 max-w-[80%] rounded-2xl text-message-foreground",
           (mediaAboveText || filesAboveText || row.groupedWithPrevious) && "rounded-tr-md",
           row.groupedWithNext && "rounded-br-md",
           BUBBLE_CHIP_CLASS_NAME,
           userMessage.attribution === "guest"
             ? guestBubbleClassName(false)
             : !mediaOnly && !fileCardsOnly && !audioOnly && "bg-message",
-          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "px-4.25 py-3",
+          !folded && !mediaOnly && !fileCardsOnly && !audioOnly && "p-3",
           folded && expanded && "w-full",
         )}
         data-user-message-bubble=""
@@ -1390,7 +1384,7 @@ function UserTimelineRow({
         ) : null}
       </div>
       {note ? (
-        <div className="flex w-full max-w-[85%] min-w-0 flex-wrap-reverse items-center justify-end gap-x-2 pe-1">
+        <div className="flex w-full max-w-[80%] min-w-0 flex-wrap-reverse items-center justify-end gap-x-2 pe-1">
           {footerActions}
           {note}
         </div>
@@ -1600,7 +1594,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
       cwd={props.markdownCwd}
       threadRef={ctx.threadRef ?? undefined}
       skills={props.skills}
-      className="text-message-foreground user-message-markdown phone:text-base"
+      className="text-message-foreground user-message-markdown"
       lineBreaks
       parseRawHtml={false}
       extensions={USER_MESSAGE_MARKDOWN}

@@ -13836,8 +13836,6 @@
   "1ab673a0ed313801": "Týdenní limit",
   "700ad84e997f75a3": "Měsíční limit",
   "df993da8abafa5e0": [["limit"], " · zbývá ", ["left"], " %"],
-  "211bb8638cf8d929": [["steps", "plural", { "one": [["steps"], " krok"], "few": [["steps"], " kroky"], "many": [["steps"], " kroku"], "other": [["steps"], " kroků"] }]],
-  "ee417533c04625d2": "Postup",
   "0603cea023e843a2": ["dnes ", ["time"]],
   "e3b170d0e5324124": "{count, plural, one {# nezměněný řádek} few {# nezměněné řádky} many {# nezměněného řádku} other {# nezměněných řádků}}",
   "35ee4e650d8b508c": "Mohou tu být další nezměněné řádky",
