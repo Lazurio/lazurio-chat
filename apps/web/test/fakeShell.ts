@@ -12,6 +12,8 @@ interface ShellState {
   /** Whether the signed-in account names the person's Buddy. */
   readonly buddy: boolean;
   readonly tools: ReadonlyArray<readonly [label: string, href: string]>;
+  /** The address of the Bots, null in an Environment without them. */
+  readonly bots: string | null;
 }
 
 const initial: ShellState = {
@@ -24,6 +26,7 @@ const initial: ShellState = {
     ["Files", "/fake-shell/files"],
     ["Integrations", "/fake-shell/integrations"],
   ],
+  bots: null,
 };
 
 let state = initial;
@@ -53,6 +56,11 @@ export function subscribePanel(listener: (ready: boolean) => void) {
 export function defineScreen() {
   if (!customElements.get("lazurio-screen"))
     customElements.define("lazurio-screen", ScreenOfPlaces);
+}
+
+/** Adds the switch of products to the page's shell for good. Without it the shell stands for an older one. */
+export function defineProduct() {
+  if (!customElements.get("lazurio-product")) customElements.define("lazurio-product", Product);
 }
 
 /** Adds Buddy to the page's shell for good. Without him the shell stands for a missing one. */
@@ -113,14 +121,19 @@ class Tools extends ShellElement {
   static get supportsTileSlot() {
     return state.tileSlot;
   }
-  static readonly observedAttributes = ["screens", "current"];
+  static readonly observedAttributes = ["screens", "current", "product", "layout"];
   attributeChangedCallback() {
     if (this.isConnected) this.draw();
   }
   content() {
     const className = this.getAttribute("layout") ?? "rows";
     const screens = JSON.parse(this.getAttribute("screens") ?? "{}") as Record<string, string>;
-    const links = state.tools.map(([textContent, shellHref]) => {
+    const product = this.hasAttribute("product");
+    const bots =
+      state.bots === null || (product && className === "rows")
+        ? []
+        : [[product ? "Lazurio Bots" : "Automate", state.bots] as const];
+    const links = [...state.tools, ...bots].map(([textContent, shellHref]) => {
       const name = textContent.toLowerCase();
       const href = screens[name] ?? shellHref;
       const link = make("a", { textContent, href });
@@ -139,6 +152,22 @@ const announce = (element: HTMLElement, name: string, detail: unknown) =>
   element.dispatchEvent(
     new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable: true }),
   );
+
+/** Chat's name, and with Bots a menu of both. */
+class Product extends ShellElement {
+  content() {
+    const home = make("a", { textContent: "Lazurio Chat", href: "/" });
+    home.addEventListener("click", (event) => {
+      if (!announce(this, "lazurio-navigate", { href: "/" })) event.preventDefault();
+    });
+    if (state.bots === null) return [home];
+    const menu = make("div", { popover: "auto" }, home);
+    menu.append(make("a", { textContent: "Lazurio Bots", href: state.bots }));
+    const button = make("button", { textContent: "Lazurio Chat, switch" });
+    button.popoverTargetElement = menu;
+    return [button, menu];
+  }
+}
 
 /** What a screen hands over for a new thread. */
 export const PREPARED = "A new app:\n\ttrips & places";
