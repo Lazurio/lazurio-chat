@@ -4,18 +4,18 @@ This project's addition to upstream's [built-in browser](../user/browser.md). A 
 
 So in a Lazurio Environment the panel, its tabs and the agents' browser tools stay upstream's, and the pages behind them are windows of the Environment's browser. Outside an Environment, nothing changes.
 
-| What                    | In a Lazurio Environment                                                                                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A tab                   | A window of the Environment's browser. Lazurio lists it as open in Lazurio Chat, and people and other agents can use it there. Closing it closes only that window. |
-| Profiles                | Only the shared browser and incognito are on offer, as the Environment shares its sign-ins. A profile saved elsewhere opens the shared one. Clearing is refused.   |
-| Clear cookies           | Signs out of the open site only.                                                                                                                                   |
-| Clear cache             | Clears the cache of the whole browser. Sign-ins stay.                                                                                                              |
-| A download              | Stays in the person's Downloads folder. The panel offers it as upstream does, and the agent sees it.                                                               |
-| Permissions, user agent | The browser keeps its own. Sites see the browser that people signed in with.                                                                                       |
-| Tabs of others          | Chat does not stay attached to them. Their dialogs stay open for whoever they belong to.                                                                           |
-| Archiving a thread      | Closes its tabs, as deleting it does.                                                                                                                              |
-| The server stops        | Its tabs end within seconds, and after a crash once the server runs again. The browser and everyone else's tabs stay.                                              |
-| The browser restarts    | The panel's tabs end, as with upstream. The next one opens in the new browser.                                                                                     |
+| What                    | In a Lazurio Environment                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A tab                   | A window of the Environment's browser. Lazurio lists it as open in Lazurio Chat, and people and other agents can use it there. Closing it closes only that window.  |
+| Profiles                | Only the shared browser and incognito are on offer, as the Environment shares its sign-ins. A profile saved elsewhere opens the shared one. Clearing is refused.    |
+| Clear cookies           | Signs out of the open site only.                                                                                                                                    |
+| Clear cache             | Clears the cache of the whole browser. Sign-ins stay.                                                                                                               |
+| A download              | Stays in the person's Downloads folder. The panel offers it as upstream does, and the agent sees it.                                                                |
+| Permissions, user agent | The browser keeps its own. Sites see the browser that people signed in with.                                                                                        |
+| Tabs of others          | Chat does not stay attached to them. Their dialogs stay open for whoever they belong to.                                                                            |
+| Archiving a thread      | Closes its tabs, as deleting it does.                                                                                                                               |
+| The server stops        | Its tabs stay as they are, with what was typed in them, also when it crashes or is updated. The next server shows them in the same threads and loads nothing again. |
+| The browser ends        | The panel's tabs end, as with upstream. When no server runs just then, the next one shows them as closed. It loads such a page only when someone asks for it.       |
 
 ## Where it is
 
@@ -23,16 +23,24 @@ So in a Lazurio Environment the panel, its tabs and the agents' browser tools st
 
 Playwright attaches to every page of a browser that it connects to and waits for each. A page that waits at a dialog would hold up the panel for everyone, and any page could tell that it is attached, because its console gets slower. [`ownPages.ts`](../../apps/server/src/lazurio/ownPages.ts) is therefore the connection that Playwright gets. It passes on only the pages that the server opens and the ones that those open, and lets go of any other as soon as the browser names it.
 
-Lazurio closes a tab of the shared browser that nobody holds. The server therefore lists its open tabs in `$XDG_RUNTIME_DIR/lazurio-browser/holders/t3-chat.json`, and removes the file when it has none. The format is Lazurio's, described in [LazurioPlatform's `docs/environment-browser.md`](https://github.com/Lazurio/LazurioPlatform/blob/main/docs/environment-browser.md).
+When the browser ends, `ownPages.ts` also answers what Playwright still waits for. Playwright alone would wait forever for an answer about a page, and a server that stops at the same moment would wait with it.
+
+The server leaves its pages open when it stops, and the next one takes them over. [`heldTabs.ts`](../../apps/server/src/lazurio/heldTabs.ts) keeps two lists of them for that, which only the Environment's own account can read:
+
+- `$XDG_RUNTIME_DIR/lazurio-browser/holders/t3-chat.json` is for Lazurio, which closes a tab of the shared browser that nobody holds. It names the pages and the server's process. The ones that this server has not taken over yet are also in `free`, so that a person can work in them in Lazurio's own view meanwhile. Without a page there is no file. The format is Lazurio's, described in [LazurioPlatform's `docs/environment-browser.md`](https://github.com/Lazurio/LazurioPlatform/blob/main/docs/environment-browser.md).
+- `server-browser/lazurio-tabs.json` in the server's state folder is for the next server. It names each tab's thread, page, address and settings, and nothing from inside the page.
+
+At its start the server puts the tabs back whose threads are neither archived nor deleted, and takes over their pages one by one, so that one that waits at a dialog holds up no other. A tab whose page is gone says `ERR_BROWSER_CLOSED` instead. To load the address again could repeat what an agent or a person did there, so that stays up to them. When the server stops, it cancels the dialogs that are open in its own pages, because the next one could neither see nor answer them.
 
 The browser writes a download under its GUID into `~/Downloads/.incoming`, and Lazurio's service moves it into Downloads under a free name as soon as it is complete. The server opens the file when the download begins and copies it for the panel through that handle. Names in Downloads may be alike, and the handle cannot take another file for this one. When it has no complete file, the panel offers nothing, and the person still has theirs in Downloads.
 
-The seam in `preview/ServerBrowser.ts` has two members more than upstream's. Both are optional, and without them upstream's code runs as before:
+The seam in `preview/ServerBrowser.ts` has four members more than upstream's. All are optional, and without them upstream's code runs as before:
 
+- `kept` and `keptPage`, the tabs that an earlier server left and the page of each. `grantPreviewPermissions` also gets the tab, to list its page. `PreviewManager` has `restore`, which puts the tabs back.
 - `clearCookies`, because upstream clears every cookie of the browser it owns.
 - `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss. Upstream's code calls it when the browser says that the page is visible, before an agent's step, and for a picture of another size.
 
-One correction in the same file helps every browser. Chromium can draw no frame after a resize, and an idle page never sends another. The panel then kept a blurred picture of the old size, and upstream refused the first click on it. A window on a real screen does this often. A viewer now gets a still 200 ms after a resize that brought no frame. Remove it when upstream does the same.
+Two corrections help every browser. Remove each when upstream does the same. While someone else controls a tab, such as an agent, Reload on its page that cannot be shown is off, like the one in the toolbar. It used to do nothing (`PreviewUnreachable.tsx`). The other is in `ServerBrowser.ts`. Chromium can draw no frame after a resize, and an idle page never sends another. The panel then kept a blurred picture of the old size, and upstream refused the first click on it. A window on a real screen does this often. A viewer now gets a still 200 ms after a resize that brought no frame.
 
 Three more are upstream's own fixes that it has not merged yet. A window that a page opens goes to whoever controls that page, also after a person has taken over from an agent ([pingdotgg/t3code#47878](https://github.com/pingdotgg/t3code/pull/47878)). Archiving a thread closes its tabs ([pingdotgg/t3code#61598](https://github.com/pingdotgg/t3code/pull/61598)). A tab that an agent opens belongs to its thread, not to one run of the agent, so an agent that waited more than two minutes for an answer can go on in it ([pingdotgg/t3code#59020](https://github.com/pingdotgg/t3code/pull/59020)). Drop each one with the upstream release that brings it.
 
@@ -42,11 +50,16 @@ Three more are upstream's own fixes that it has not merged yet. A window that a 
 - A link that opens a new tab only to download leaves the file in Downloads, but the panel says nothing.
 - Upstream minimizes the window of a page that nobody has watched for two minutes. The Environment's screen has no window manager, so nothing happens, and others who watch the tab keep their picture.
 - Someone who works in the same tab in Lazurio's own view gives its window the size of theirs. If the page is still at that moment, the panel's picture can keep that size, and clicks miss, until the page changes or the person returns to the tab.
+- Control does not outlive the server. An agent's tab is the agent's again, also where a person had taken it over.
+- An incognito tab ends with the server.
+- A window that a page opens while no server runs does not come to the panel. Lazurio's own view shows it.
+- After a crash, a page that waits at a dialog is missing in the panel until someone answers the dialog in Lazurio's own view.
+- A download that is under way when the server stops ends in Downloads, but the panel says nothing.
 - `html_preview` still needs upstream's headless browser.
 
 ## Tests
 
-`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
+`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. Several of its tests end a server and start the next one, or end the browser: tabs that stay, pages that closed meanwhile, archived threads, and dialogs. They reach into code that upstream changes often, so they also guard every update to a new upstream version. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
 
 ## Removal
 
