@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 import { type ComponentType, type KeyboardEvent, useState } from "react";
@@ -9,6 +10,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { PANEL_GROUND, type OpenPanelScreen } from "./panelScreens";
 import { ScreenView } from "./ScreenView";
+import { useSharedBrowserProfiles } from "./sharedBrowser";
 
 /** One thing that the panel can open, as T3's panel lists it. */
 interface NewTabAction {
@@ -63,6 +65,7 @@ export function NewTab({
   actions,
   shortcutKeys,
   actionForKey,
+  environmentId,
   browserProfiles,
   onAddBrowserInProfile,
   onOpenScreen,
@@ -71,19 +74,22 @@ export function NewTab({
   /** The letters that work now, for the composer to leave alone. */
   readonly shortcutKeys: string | undefined;
   readonly actionForKey: (event: globalThis.KeyboardEvent) => { onClick: () => void } | null;
+  readonly environmentId: EnvironmentId | null;
   readonly browserProfiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly onAddBrowserInProfile: (profileId: string) => void;
   readonly onOpenScreen: OpenPanelScreen | undefined;
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const sharedProfiles = useSharedBrowserProfiles(environmentId);
+  const profiles = sharedProfiles ?? browserProfiles;
   const [moreOpen, setMoreOpen] = useState(false);
   const quick = QUICK.flatMap((letter) => actions.filter(({ shortcut }) => shortcut === letter));
   const more = actions.filter((action) => !quick.includes(action));
   // Apps are among the actions only while the Platform can draw its screens.
   const showsApps = actions.some(({ shortcut }) => shortcut === APPS);
   const hasProfiles = (action: NewTabAction) =>
-    action.shortcut === BROWSER && action.available && browserProfiles.length > 1;
+    action.shortcut === BROWSER && action.available && profiles.length > 1;
 
   return (
     <div
@@ -108,7 +114,15 @@ export function NewTab({
                 hasProfiles={hasProfiles(action)}
               />
               {hasProfiles(action) ? (
-                <BrowserProfiles profiles={browserProfiles} onChoose={onAddBrowserInProfile} />
+                <BrowserProfiles
+                  label={
+                    sharedProfiles
+                      ? gt`Open browser or incognito window`
+                      : gt`Open browser in a profile`
+                  }
+                  profiles={profiles}
+                  onChoose={onAddBrowserInProfile}
+                />
               ) : null}
             </div>
           ))}
@@ -186,19 +200,20 @@ function QuickChoice({
 }
 
 function BrowserProfiles({
+  label,
   profiles,
   onChoose,
 }: {
+  readonly label: string;
   readonly profiles: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   readonly onChoose: (profileId: string) => void;
 }) {
-  const gt = useGT();
   return (
     <Menu>
       <MenuTrigger
         render={
           <Button
-            aria-label={gt`Open browser in a profile`}
+            aria-label={label}
             className="absolute end-1 top-1/2 -translate-y-1/2"
             size="icon-xs"
             variant="ghost-muted"
