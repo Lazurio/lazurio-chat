@@ -1,0 +1,46 @@
+# The Environment's browser in the panel
+
+This project's addition to upstream's [built-in browser](../user/browser.md). A Lazurio Environment runs one browser for everyone who works in it: its people, their agents and Lazurio's own view of it. Whoever signs in to a site there is signed in for all of them. Upstream's server starts a headless browser of its own instead. That one would have separate sign-ins, and an Environment does not run the [host setup](../user/remote-access.md#browser-host-setup) that it needs.
+
+So in a Lazurio Environment the panel, its tabs and the agents' browser tools stay upstream's, and the pages behind them are windows of the Environment's browser. Outside an Environment, nothing changes.
+
+| What                    | In a Lazurio Environment                                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A tab                   | A window of the Environment's browser. Lazurio lists it as open in Lazurio Chat, and people and other agents can use it there. Closing it closes only that window. |
+| Profiles                | Every profile is the shared browser, because the Environment shares its sign-ins. Only incognito stays apart. Clearing a profile is refused.                       |
+| Clear cookies           | Signs out of the open site only.                                                                                                                                   |
+| Clear cache             | Clears the cache of the whole browser. Sign-ins stay.                                                                                                              |
+| A download              | Stays in the person's Downloads folder. The panel offers it as upstream does, and the agent sees it.                                                               |
+| Permissions, user agent | The browser keeps its own. Sites see the browser that people signed in with.                                                                                       |
+| Dialogs of other tabs   | Stay open for whoever they belong to.                                                                                                                              |
+| The server stops        | Its tabs end within seconds, and after a crash once the server runs again. The browser and everyone else's tabs stay.                                              |
+| The browser restarts    | The panel's tabs end, as with upstream. The next one opens in the new browser.                                                                                     |
+
+## Where it is
+
+[`environmentBrowser.ts`](../../apps/server/src/lazurio/environmentBrowser.ts) takes the place of upstream's `ServerBrowserContexts` through upstream's own seam, `ServerBrowserContextsProvider`, and `server.ts` provides it. It is active only where Lazurio names its folder in `T3CODE_LAZURIO_FOLDER`. It connects to the browser's DevTools on `127.0.0.1:9222` when the first tab opens, and again after the browser restarts.
+
+Lazurio closes a tab of the shared browser that nobody holds. The server therefore lists its open tabs in `$XDG_RUNTIME_DIR/lazurio-browser/holders/t3-chat.json`, and removes the file when it has none. The format is Lazurio's, described in [LazurioPlatform's `docs/environment-browser.md`](https://github.com/Lazurio/LazurioPlatform/blob/main/docs/environment-browser.md).
+
+The browser writes a download under its GUID into `~/Downloads/.incoming`, and Lazurio's service moves it into Downloads under a free name as soon as it is complete. The server opens the file when the download begins and copies it for the panel through that handle. Names in Downloads may be alike, and the handle cannot take another file for this one. When it has no complete file, the panel offers nothing, and the person still has theirs in Downloads.
+
+The seam in `preview/ServerBrowser.ts` has two members more than upstream's. Both are optional, and without them upstream's code runs as before:
+
+- `clearCookies`, because upstream clears every cookie of the browser it owns.
+- `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss. Upstream's code calls it when the browser says that the page is visible, before an agent's step, and for a picture of another size.
+
+## Limits
+
+- The first connection waits for every open page. A page that waits for an answer to a dialog holds it up, and after 15 seconds the panel says that the connection was refused. Answer the dialog or close that tab in Lazurio, then reconnect.
+- A link that opens a new tab only to download leaves the file in Downloads, but the panel says nothing.
+- Upstream minimizes the window of a page that nobody has watched for two minutes. The Environment's screen has no window manager, so nothing happens, and others who watch the tab keep their picture.
+- Someone who works in the same tab in Lazurio's own view gives its window the size of theirs. If the page is still at that moment, the panel's picture can keep that size, and clicks miss, until the page changes or the person returns to the tab.
+- `html_preview` still needs upstream's headless browser.
+
+## Tests
+
+`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
+
+## Removal
+
+Remove it when upstream can use a browser that the host already runs, and hold its tabs there without touching the data of others, or when Lazurio no longer shares one browser in an Environment. Removal needs no data migration: the server keeps nothing but the list of its open tabs.

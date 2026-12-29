@@ -39,11 +39,14 @@ jobs:
           pnpm --dir apps/server run test src/auth/EnvironmentAuthPolicy.test.ts src/cli/config.test.ts
       - name: Test the Lazurio parts of the web client and React Compiler coverage
         run: pnpm --dir apps/web exec vp test run --project unit src/lazurio src/reactCompilerCoverage.test.ts
+      # As upstream's CI installs it. Some of the server's tests run a real browser.
+      - name: Install Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
       # Upstream's own tests of what a managed Environment relies on, and ours. They
       # run here because no other workflow of this repository runs the server's tests.
       - name: Test the protections of a managed Environment
         run: |
-          pnpm --dir apps/server run test src/lazurio src/policy src/serverSettings.test.ts src/orchestration-v2/runtimeLayer.test.ts src/project/ManagedProjectFolders.test.ts src/cli/project.test.ts src/mcp/toolkits/project/handlers.test.ts src/peer/handoff/ThreadHandoff.test.ts src/provider/ProviderAuthService.test.ts src/telemetry/AnalyticsService.test.ts
+          pnpm --dir apps/server run test src/lazurio src/policy src/preview/ServerBrowser.test.ts src/serverSettings.test.ts src/orchestration-v2/runtimeLayer.test.ts src/project/ManagedProjectFolders.test.ts src/cli/project.test.ts src/mcp/toolkits/project/handlers.test.ts src/peer/handoff/ThreadHandoff.test.ts src/provider/ProviderAuthService.test.ts src/telemetry/AnalyticsService.test.ts
           pnpm --dir packages/ssh run test src/tunnel.test.ts
       - name: Build the server with its web client
         run: |
