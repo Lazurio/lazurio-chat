@@ -14079,8 +14079,6 @@
   "1ab673a0ed313801": "Limit tygodniowy",
   "700ad84e997f75a3": "Limit miesięczny",
   "df993da8abafa5e0": [["limit"], " · zostało ", ["left"], "%"],
-  "211bb8638cf8d929": [["steps", "plural", { "one": [["steps"], " krok"], "few": [["steps"], " kroki"], "many": [["steps"], " kroków"], "other": [["steps"], " kroku"] }]],
-  "ee417533c04625d2": "Przebieg",
   "0603cea023e843a2": ["today ", ["time"]],
   "e3b170d0e5324124": "{count, plural, one {# unmodified line} other {# unmodified lines}}",
   "35ee4e650d8b508c": "More unchanged context may be available",

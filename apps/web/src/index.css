@@ -172,7 +172,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
   --workspace-native-controls-inset: 0px;
   --workspace-titlebar-scroll-fade-height: 1.5rem;
-  --chat-content-max-width: 45.125rem;
+  --chat-content-max-width: 46rem;
   --html-preview-max-width: var(--chat-content-max-width);
   --thread-details-panel-width: 17.5rem;
   /* The prompt on phones: iOS zooms into any input under 16px on focus. */
@@ -239,8 +239,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --tracking-greeting: -0.04em;
   --tracking-greeting-phone: -0.015em;
   --radius-composer: var(--composer-radius);
-  --radius-bubble: 1.125rem;
-  --radius-bubble-tail: 0.3125rem;
   --radius-tile: 1.4375rem;
 }
 
@@ -1183,8 +1181,7 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     margin-inline: auto;
     width: 100%;
     min-width: 0;
-    /* Rows inset their text by 0.25rem a side, which lines it up with the composer. */
-    max-width: calc(var(--chat-content-max-width) + 0.5rem);
+    max-width: var(--chat-content-max-width);
   }
 
   /* ChatCanvas sets these only while HTML previews run wider than the chat column. */
@@ -1673,11 +1670,6 @@ html[data-lazurio-neutral][data-theme-id] {
     background-color: var(--lazurio-send-empty);
     color: var(--lazurio-send-empty-ink);
     opacity: 1;
-  }
-
-  /* Answers are plain text, not a dimmed one. */
-  & .chat-markdown[class*="text-foreground/["] {
-    color: var(--foreground);
   }
 
   & [data-slot="composer-shell"] {

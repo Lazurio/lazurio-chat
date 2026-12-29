@@ -13519,8 +13519,6 @@
   "1ab673a0ed313801": "Wochenlimit",
   "700ad84e997f75a3": "Monatslimit",
   "df993da8abafa5e0": [["limit"], " · noch ", ["left"], " %"],
-  "211bb8638cf8d929": [["steps", "plural", { "one": [["steps"], " Schritt"], "other": [["steps"], " Schritte"] }]],
-  "ee417533c04625d2": "Ablauf",
   "0603cea023e843a2": ["today ", ["time"]],
   "e3b170d0e5324124": "{count, plural, one {# unmodified line} other {# unmodified lines}}",
   "35ee4e650d8b508c": "More unchanged context may be available",

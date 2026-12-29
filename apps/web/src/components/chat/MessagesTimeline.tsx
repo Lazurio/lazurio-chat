@@ -27,8 +27,6 @@ import { ChatCanvasTimelineContext } from "./ChatCanvasContext";
 import { WorkLogBlock, WorkLogRow } from "./WorkLog";
 import { MainChatGreeting } from "~/lazurio/ChatGreeting";
 import { useIsMainChat } from "~/lazurio/mainChat";
-import { ReplyHeading } from "~/lazurio/ReplyHeading";
-import { StepsLabel } from "~/lazurio/StepsLabel";
 import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import type { AssistantCitation } from "@t3tools/contracts/assistantCitations";
 import {
@@ -2161,7 +2159,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
         isWorkLogRow || isWorkLogEvent
           ? undefined
           : row.kind === "turn-fold" || row.kind === "working"
-            ? "pb-2.5"
+            ? "pb-1.5"
             : row.kind === "message" && row.groupedWithNext
               ? "pb-1"
               : (row.kind === "message" &&
@@ -2190,7 +2188,6 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       }
       data-message-role={row.kind === "message" ? row.message.role : undefined}
     >
-      {row.opensReply ? <ReplyHeading createdAt={row.createdAt} /> : null}
       {isWorkLogRow ? (
         <WorkLogBlock
           continues={row.continuesWorkLog}
@@ -2399,23 +2396,15 @@ function TurnFoldTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "turn-
   );
 
   return (
-    <div className="group/timeline-row pe-0.5">
-      <div className="relative flex min-h-7 items-center gap-1 phone:pointer-coarse:min-h-11">
+    <div className="group/timeline-row border-b border-border/60 pb-2 pe-0.5 pt-1">
+      <div className="relative flex items-center gap-1">
         <WorkDisclosure
           expanded={row.expanded}
           loading={loading}
           onToggle={toggle}
           agents={row.agents}
-          label={
-            <>
-              <StepsLabel steps={row.steps} stopped={row.stopped ? row.label : null} />
-              {error ? ` · ${error}` : null}
-            </>
-          }
+          label={error ? `${row.label} · ${error}` : row.label}
         />
-        {row.expanded && !row.stopped ? (
-          <span className="text-xs text-muted-foreground tabular-nums">{row.label}</span>
-        ) : null}
         <TimelineRowTimestamp
           createdAt={row.createdAt}
           timestampFormat={ctx.timestampFormat}
