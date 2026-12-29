@@ -13,6 +13,7 @@ So in a Lazurio Environment the panel, its tabs and the agents' browser tools st
 | A download              | Stays in the person's Downloads folder. The panel offers it as upstream does, and the agent sees it.                                                               |
 | Permissions, user agent | The browser keeps its own. Sites see the browser that people signed in with.                                                                                       |
 | Tabs of others          | Chat does not stay attached to them. Their dialogs stay open for whoever they belong to.                                                                           |
+| Archiving a thread      | Closes its tabs, as deleting it does.                                                                                                                              |
 | The server stops        | Its tabs end within seconds, and after a crash once the server runs again. The browser and everyone else's tabs stay.                                              |
 | The browser restarts    | The panel's tabs end, as with upstream. The next one opens in the new browser.                                                                                     |
 
@@ -32,6 +33,8 @@ The seam in `preview/ServerBrowser.ts` has two members more than upstream's. Bot
 - `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss. Upstream's code calls it when the browser says that the page is visible, before an agent's step, and for a picture of another size.
 
 One correction in the same file helps every browser. Chromium can draw no frame after a resize, and an idle page never sends another. The panel then kept a blurred picture of the old size, and upstream refused the first click on it. A window on a real screen does this often. A viewer now gets a still 200 ms after a resize that brought no frame. Remove it when upstream does the same.
+
+Two more are upstream's own fixes that it has not merged yet. A window that a page opens goes to whoever controls that page, also after a person has taken over from an agent ([pingdotgg/t3code#47878](https://github.com/pingdotgg/t3code/pull/47878)). Archiving a thread closes its tabs ([pingdotgg/t3code#61598](https://github.com/pingdotgg/t3code/pull/61598)). Drop each one with the upstream release that brings it.
 
 ## Limits
 
