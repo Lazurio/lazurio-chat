@@ -29,6 +29,8 @@ The seam in `preview/ServerBrowser.ts` has two members more than upstream's. Bot
 - `clearCookies`, because upstream clears every cookie of the browser it owns.
 - `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss. Upstream's code calls it when the browser says that the page is visible, before an agent's step, and for a picture of another size.
 
+One correction in the same file helps every browser. Chromium can draw no frame after a resize, and an idle page never sends another. The panel then kept a blurred picture of the old size, and upstream refused the first click on it. A window on a real screen does this often. A viewer now gets a still 200 ms after a resize that brought no frame. Remove it when upstream does the same.
+
 ## Limits
 
 - The first connection waits for every open page. A page that waits for an answer to a dialog holds it up, and after 15 seconds the panel says that the connection was refused. Answer the dialog or close that tab in Lazurio, then reconnect.
