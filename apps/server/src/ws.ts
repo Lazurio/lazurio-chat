@@ -317,6 +317,7 @@ import * as ReviewService from "./review/ReviewService.ts";
 import * as ProjectEnrichmentService from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import { threadWorkspaceRoot } from "./project/threadWorkspaceRoot.ts";
+import { finishAfterDisconnect } from "./lazurio/finishAfterDisconnect.ts";
 import { folders as lazurioFolders } from "./lazurio/folder.ts";
 import * as ManagedProjectFolders from "./project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "./project/ThreadWorkspaceService.ts";
@@ -4990,7 +4991,7 @@ const layerWsRpc = (
                   }),
                 ),
               ),
-            ),
+            ).pipe(finishAfterDisconnect),
           [WS_METHODS.gitResolvePullRequest]: (input) => gitWorkflow.resolvePullRequest(input),
           [WS_METHODS.gitPreparePullRequestThread]: (input) =>
             (input.mode === "local"
