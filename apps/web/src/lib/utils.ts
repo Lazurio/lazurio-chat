@@ -13,7 +13,7 @@ import type { MessageResolver } from "../i18n/messages";
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      text: ["2xs", "3xs", "4xs", "5xs", "row", "brand", "control", "greeting"],
+      text: ["2xs", "3xs", "4xs", "5xs", "row", "brand", "greeting"],
       "font-weight": ["brand", "lead", "greeting", "greeting-phone"],
       radius: ["tile"],
     },
