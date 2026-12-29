@@ -35,12 +35,17 @@ async function heldPush(project: string) {
     fs
       .writeFileString(
         hook,
-        "#!/bin/sh\ntouch pushing\nfor _ in $(seq 300); do [ -e release ] && exit 0; sleep 0.1; done\nexit 1\n",
+        "#!/bin/sh\necho $$ > pushing\nfor _ in $(seq 300); do [ -e release ] && exit 0; sleep 0.1; done\nexit 1\n",
       )
       .pipe(Effect.andThen(fs.chmod(hook, 0o755))),
   );
   return {
     pushing: () => files((fs) => fs.exists(`${remote}/pushing`)),
+    /** Whether the held push still runs. */
+    held: async () => {
+      const pid = (await files((fs) => fs.readFileString(`${remote}/pushing`))).trim();
+      return (await runPromise(run("kill", ["-0", pid], { allowExit: [0, 1] }))).exitCode === 0;
+    },
     release: () => files((fs) => fs.writeFileString(`${remote}/release`, "")),
     pushed: async () =>
       (await git("--git-dir", remote, "log", "-1", "--format=%s", "feature")).stdout.trim(),
@@ -93,8 +98,9 @@ test("Cancel stops a push", WEB, async ({ t3, app, screen }) => {
   await screen.getByRole("button", "Git action options").tap();
   await screen.getByRole("menuitem", "Push", { exact: true }).tap();
   await expect.poll(remote.pushing).toBe(true);
+  expect(await remote.held()).toBe(true);
   await screen.getByRole("button", "Cancel", { exact: true }).tap();
+  await expect.poll(remote.held).toBe(false);
   await app.screenshot("push-cancelled");
-  await remote.release();
   expect(await remote.pushed()).toBe("Initial commit");
 });
