@@ -10,6 +10,8 @@ interface Props {
   code: number;
   description: string;
   onReload: () => void;
+  /** While someone else controls the tab, such as an agent. */
+  reloadDisabled?: boolean;
   move?: { readonly label: string; readonly onMove: () => void };
 }
 
@@ -56,7 +58,14 @@ export function PreviewFileNotShown({
   );
 }
 
-export function PreviewUnreachable({ url, code, description, onReload, move }: Props) {
+export function PreviewUnreachable({
+  url,
+  code,
+  description,
+  onReload,
+  reloadDisabled = false,
+  move,
+}: Props) {
   const gt = useGT();
   const m = useMessages();
   const [showDetails, setShowDetails] = useState(false);
@@ -126,7 +135,7 @@ export function PreviewUnreachable({ url, code, description, onReload, move }: P
               {move.label}
             </Button>
           ) : null}
-          <Button type="button" size="sm" onClick={onReload}>
+          <Button type="button" size="sm" disabled={reloadDisabled} onClick={onReload}>
             <T>Reload</T>
           </Button>
         </div>

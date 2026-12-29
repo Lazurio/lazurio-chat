@@ -1244,11 +1244,8 @@ export function PreviewView({
               url={navStatus.url}
               code={navStatus.code}
               description={navStatus.description}
-              onReload={() => {
-                // A tab answers only whoever controls it, and an agent has nothing to lose here.
-                if (serverInputDisabled) serverSurfaceRef.current?.takeControl();
-                handleRefresh();
-              }}
+              onReload={handleRefresh}
+              reloadDisabled={serverInputDisabled}
               {...(moveTarget === "server"
                 ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
                 : {})}

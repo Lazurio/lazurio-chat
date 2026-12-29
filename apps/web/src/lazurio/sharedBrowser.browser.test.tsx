@@ -1,5 +1,8 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection is fake, as in the other tests of the whole app.
-import type { PreviewStreamInput } from "@t3tools/client-runtime/preview/server-browser-stream";
+import type {
+  PreviewStreamControl,
+  PreviewStreamInput,
+} from "@t3tools/client-runtime/preview/server-browser-stream";
 import type { PreviewOpenInput, PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
@@ -43,16 +46,14 @@ const tab = vi.hoisted(() => ({
 vi.mock(import("@t3tools/client-runtime/preview/server-browser-stream"), async (original) => ({
   ...(await original()),
   createPreviewStreamClient: (_target, handlers) => {
-    queueMicrotask(() =>
-      handlers.onControl?.({
-        canOperate: true,
-        controller: "agent",
-        generation: 1,
-        dialog: null,
-      }),
-    );
+    const control = (controller: PreviewStreamControl["controller"]) =>
+      handlers.onControl?.({ canOperate: true, controller, generation: 1, dialog: null });
+    queueMicrotask(() => control("agent"));
     return {
-      send: (input) => tab.sent.push(input) > 0,
+      send: (input) => {
+        if (input.type === "takeControl") control("you");
+        return tab.sent.push(input) > 0;
+      },
       setPaused: () => {},
       setFrameCap: () => true,
       stop: () => {},
@@ -175,12 +176,13 @@ it("says that a page closed while Chat was not running, and loads it only when a
     .toBeVisible();
   // Nothing is wrong with the connection, so there is no advice about it.
   await expect.element(button("Details")).not.toBeInTheDocument();
-  await expect.element(button("Take control")).toBeVisible();
-  const asked = () => tab.sent.map(({ type }) => type).filter((type) => type !== "resize");
-  expect(asked()).toEqual([]);
-  // The server listens only to whoever controls the tab, and so far that is the agent.
+  // A tab listens only to whoever controls it, and so far that is the agent.
+  await expect.element(button("Reload")).toBeDisabled();
+  await button("Take control").click();
+  await expect.element(button("Reload")).toBeEnabled();
+  expect(tab.sent).not.toContainEqual({ type: "reload" });
   await button("Reload").click();
-  expect(asked()).toEqual(["takeControl", "reload"]);
+  expect(tab.sent).toContainEqual({ type: "reload" });
 });
 
 it("says in Settings that the Environment shares its sign-ins, and offers no profiles", async () => {
