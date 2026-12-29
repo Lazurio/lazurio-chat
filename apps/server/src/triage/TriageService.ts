@@ -14,6 +14,7 @@ import * as Semaphore from "effect/Semaphore";
 
 import packageJson from "../../package.json" with { type: "json" };
 import * as ServerConfig from "../config.ts";
+import { T3_CODE_VERSION } from "../lazurio/t3Version.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { buildTriageAppPrompt, type TriageSourceClone } from "./triagePrompt.ts";
 import { triageSourceCacheDir, writeTriageSession } from "./triageSession.ts";
@@ -130,7 +131,7 @@ const make = Effect.gen(function* () {
   let releaseSource: { readonly ref: string; readonly commit: string } | undefined;
   const resolveSource = Effect.fn("TriageService.resolveSource")(function* () {
     if (releaseSource !== undefined) return releaseSource;
-    const tag = `refs/tags/v${serverVersion}`;
+    const tag = `refs/tags/v${T3_CODE_VERSION}`;
     const listed = yield* runGit(
       "resolveSourceRef",
       sourceDir,
@@ -138,7 +139,7 @@ const make = Effect.gen(function* () {
       // Triage still starts without source; a dead network should not stall it.
       5_000,
     );
-    const source = pickSourceRef(listed.stdout, serverVersion);
+    const source = pickSourceRef(listed.stdout, T3_CODE_VERSION);
     if (source?.ref !== "main") releaseSource = source;
     return source;
   });

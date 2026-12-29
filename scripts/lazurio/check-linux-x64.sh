@@ -2,7 +2,10 @@
 # No fallback to a host installation. The entire writable filesystem disappears on exit.
 set -euo pipefail
 version=${1:?expected a stable or preview version}
-[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
+[[ $version =~ ^(0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-lazurio\.[1-9][0-9]*|[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
+# The version that the package has to name besides its own, from the record of the source.
+t3_version=$(sed -nE 's/^\| Stable release tag +\| `v([0-9.]+)` +\|$/\1/p' UPSTREAM.md)
+test -n "$t3_version"
 asset="lazurio-chat-$version-linux-x64.tar.gz"
 (cd release-cli && sha256sum --check SHA256SUMS)
 exec bwrap --die-with-parent --unshare-all --new-session --clearenv \
@@ -12,8 +15,9 @@ exec bwrap --die-with-parent --unshare-all --new-session --clearenv \
   --ro-bind "$PWD/apps/web/public" /icons --ro-bind "$(realpath "$(command -v node)")" /node \
   --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run \
   --setenv HOME /tmp/test --setenv PATH /tmp/test/bin:/usr/bin --chdir /tmp \
-  /bin/bash -eu -o pipefail -s "$version" <<'TEST'
+  /bin/bash -eu -o pipefail -s "$version" "$t3_version" <<'TEST'
 version=$1
+t3_version=$2
 base="$HOME/.t3-beta"
 runtime="$base/runtime/versions/$version"
 mkdir -p "$HOME/bin" "$runtime"
@@ -74,6 +78,10 @@ const [token] = process.argv.slice(2);
 if (token === undefined) {
   while (!(await fetch(origin).then((page) => page.ok, () => false)))
     await new Promise((resolve) => setTimeout(resolve, 200));
+  const { serverVersion, t3CodeVersion } = await (
+    await fetch(`${origin}/.well-known/t3/environment`)
+  ).json();
+  console.log(serverVersion, t3CodeVersion);
 } else {
   const socket = new WebSocket(`${origin.replace("http", "ws")}/ws?orchestrationProtocol=2`, {
     headers: { authorization: `Bearer ${token}` },
@@ -94,7 +102,8 @@ if (token === undefined) {
   };
 }
 CLIENT
-timeout 60 /node client.mjs || { cat service.log; exit 1; }
+timeout 60 /node client.mjs > versions || { cat service.log; exit 1; }
+grep -Fxq "$version $t3_version" versions
 ss -Hltn | tr -s ' ' | cut -d ' ' -f 4 > listening
 grep -Fxq 127.0.0.1:3773 listening
 if grep -v '^127\.0\.0\.1:' listening; then exit 1; fi

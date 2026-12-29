@@ -1,11 +1,12 @@
 name: Lazurio Chat Linux release
 
-# Manually dispatched from main by the release owner. A version X.Y.Z-lazurio.N,
-# where X.Y.Z is the upstream version that the verify job pins, is built once:
+# Manually dispatched from main by the release owner. From 1.0.0 on, a version is a
+# plain X.Y.Z of our own. Before that it is 0.Y.Z-lazurio.N, where 0.Y.Z is the
+# upstream version that the verify job pins. Each version is built once:
 # - preview: builds and verifies the Linux x64 CLI archive, waits for independent
 #   approval in the lazurio-chat-release environment, then attests it, creates the
-#   tag chat-vX.Y.Z-lazurio.N and publishes an immutable GitHub pre-release that
-#   is never latest.
+#   tag chat-v<version> and publishes an immutable GitHub pre-release that is
+#   never latest.
 # - stable: builds nothing. Verifies the published pre-release and its archive,
 #   waits for a new approval in the same environment, then marks that same release
 #   as stable and latest.
@@ -21,7 +22,7 @@ on:
         type: choice
         options: [preview, stable]
       version:
-        description: X.Y.Z-lazurio.N (tag chat-v<version>)
+        description: X.Y.Z from 1.0.0 on, 0.Y.Z-lazurio.N before it (tag chat-v<version>)
         required: true
         type: string
       source_sha:
@@ -74,8 +75,9 @@ jobs:
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$GITHUB_WORKFLOW_REF" = 'Lazurio/lazurio-chat/.github/workflows/lazurio-release.yml@refs/heads/main'
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-lazurio\.[1-9][0-9]*$ ]]
-          [[ "$VERSION" == "${UPSTREAM_TAG#v}-"* ]]
+          [[ "$VERSION" =~ ^(0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-lazurio\.[1-9][0-9]*|[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]
+          # Only the suffixed form carries the upstream version.
+          [[ "$VERSION" != *-* || "$VERSION" == "${UPSTREAM_TAG#v}-"* ]]
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           if [[ "$CHANNEL" == preview ]]; then
             test "$SOURCE_SHA" = "$GITHUB_SHA"
@@ -106,7 +108,7 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/prior"
           while IFS= read -r previous; do
             [[ -z "$previous" ]] && continue
-            [[ "$previous" =~ ^chat-v[0-9]+\.[0-9]+\.[0-9]+-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
+            [[ "$previous" =~ ^chat-v(0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-lazurio\.[1-9][0-9]*|[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
             test "$previous" != "chat-v$VERSION"
             # Versions up to 0.1.18-lazurio.4 had their previews under numbers of their own.
             [[ "$previous" == *-preview.* ]] && continue
@@ -158,13 +160,15 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify ancestry in the project history
+      - name: Verify the recorded upstream and its ancestry in the project history
         if: inputs.channel == 'preview'
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git merge-base --is-ancestor "$UPSTREAM_SHA" "$SOURCE_SHA"
+          # The build shows people the T3 Code version of this record.
+          grep -Eq "^\| Stable release tag +\| \`${UPSTREAM_TAG//./\\.}\` +\|$" UPSTREAM.md
 
   build:
     if: inputs.channel == 'preview'
