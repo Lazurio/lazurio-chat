@@ -56,7 +56,12 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ApprovalsSidebarItem } from "~/lazurio/ApprovalsSidebarItem";
 import { LazurioStone } from "~/lazurio/LazurioStone";
 import { PhoneDrawerFooter } from "~/lazurio/PhoneDrawer";
-import { ShellProfile, useShellFooter, useShellPhoneHeader } from "~/lazurio/shellPanel";
+import {
+  ShellProduct,
+  ShellProfile,
+  useShellFooter,
+  useShellPhoneHeader,
+} from "~/lazurio/shellPanel";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -95,7 +100,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1">
           <SidebarBrand isElectron={isElectron} onBackdrop={backdropVariant !== null} />
           {isElectron ? (
             <div className="hidden items-center md:flex">
@@ -190,7 +195,7 @@ function HistoryNavigationButton({
 function SidebarBrand({ isElectron, onBackdrop }: { isElectron: boolean; onBackdrop: boolean }) {
   const gt = useGT();
   const router = useRouter();
-  return (
+  const link = (
     <Link
       aria-label={`${APP_BASE_NAME} · ${gt`Home`}`}
       className={cn(
@@ -207,6 +212,15 @@ function SidebarBrand({ isElectron, onBackdrop }: { isElectron: boolean; onBackd
     >
       <SidebarBrandMark isElectron={isElectron} />
     </Link>
+  );
+  if (isElectron) return link;
+  return (
+    <ShellProduct
+      onBackdrop={onBackdrop}
+      className="relative z-10 ml-[calc(var(--workspace-controls-left)+0.5rem)] hidden min-w-0 md:block"
+    >
+      {link}
+    </ShellProduct>
   );
 }
 

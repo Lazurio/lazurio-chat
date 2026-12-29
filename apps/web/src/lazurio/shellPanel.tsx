@@ -32,6 +32,7 @@ import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
 import { ApprovalsRow } from "./ApprovalsSidebarItem";
+import { isHomeDraftOpen } from "~/homeDraft";
 import { closeBuddyWindow } from "./buddyWindow";
 import styles from "./phone.module.css";
 import { PhoneOption, PhoneOptions } from "./PhoneOptions";
@@ -63,6 +64,14 @@ const SCREEN_COLORS = {
   "--lazurio-surface": "var(--background)",
 } as CSSProperties;
 
+// The picture behind the header is dark in every theme. The menu over it keeps Chat's colors.
+const BACKDROP_COLORS = {
+  ...SHELL_COLORS,
+  "--lazurio-ink": "white",
+  "--lazurio-ink-muted": "white",
+  "--lazurio-overlay-ink": "var(--popover-foreground)",
+} as CSSProperties;
+
 /** A link of the shell to an address of the page's own origin, before the browser follows it. */
 type ShellNavigateEvent = CustomEvent<{ readonly href: string }>;
 /** What a screen of the Platform asks of the page around it. */
@@ -74,10 +83,19 @@ export type ShellScreenEvent = CustomEvent<
 
 // The shell decides what each element offers and where it leads. Chat only places it.
 export function ShellElement(props: {
-  readonly name: "lazurio-tools" | "lazurio-profile" | "lazurio-environment" | "lazurio-screen";
+  readonly name:
+    | "lazurio-tools"
+    | "lazurio-profile"
+    | "lazurio-product"
+    | "lazurio-environment"
+    | "lazurio-screen";
   readonly layout?: "rows" | "tiles" | "row" | "icon" | "none";
   readonly screens?: string | undefined;
   readonly current?: string | undefined;
+  /** Chat has the switch to Lazurio Bots, so the tools need no row for them. */
+  readonly product?: boolean;
+  /** The product that the switch stands in. */
+  readonly active?: "chat";
   readonly screen?: string;
   readonly at?: string | undefined;
   /** Chat takes a message that the screen prepares. */
@@ -132,6 +150,7 @@ export function ShellTools({
       {...(layout === "tiles" ? { style: TILE_COLORS } : {})}
       screens={screens}
       current={screens && current}
+      product={shellSwitchesProducts()}
       onlazurio-navigate={(event) => {
         const screen = screenAt(event.detail.href);
         if (screen === undefined) return;
@@ -141,6 +160,39 @@ export function ShellTools({
     >
       {children}
     </ShellElement>
+  );
+}
+
+/** Whether the loaded shell has the switch between Lazurio Chat and Lazurio Bots. */
+const shellSwitchesProducts = () => customElements.get("lazurio-product") !== undefined;
+
+/**
+ * The name in the sidebar's header, with the shell's switch to Lazurio Bots where the Environment has
+ * them. Without the panel, or with an older shell, the given name of Chat stays.
+ */
+export function ShellProduct({
+  onBackdrop,
+  className,
+  children,
+}: {
+  readonly onBackdrop: boolean;
+  readonly className: string;
+  readonly children: ReactNode;
+}) {
+  const router = useRouter();
+  if (use(ShellPanel) === null || !shellSwitchesProducts()) return children;
+  return (
+    <ShellElement
+      name="lazurio-product"
+      active="chat"
+      className={className}
+      {...(onBackdrop ? { style: BACKDROP_COLORS } : {})}
+      onlazurio-navigate={(event) => {
+        event.preventDefault();
+        // Home would replace itself with this same draft, leaving a duplicate Back stop.
+        if (!isHomeDraftOpen(router)) void router.navigate({ to: "/" });
+      }}
+    />
   );
 }
 
