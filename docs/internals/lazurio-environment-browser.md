@@ -30,7 +30,7 @@ The server leaves its pages open when it stops, and the next one takes them over
 - `$XDG_RUNTIME_DIR/lazurio-browser/holders/t3-chat.json` is for Lazurio, which closes a tab of the shared browser that nobody holds. It names the pages and the server's process. The ones that this server has not taken over yet are also in `free`, so that a person can work in them in Lazurio's own view meanwhile. Without a page there is no file. The format is Lazurio's, described in [LazurioPlatform's `docs/environment-browser.md`](https://github.com/Lazurio/LazurioPlatform/blob/main/docs/environment-browser.md).
 - `server-browser/lazurio-tabs.json` in the server's state folder is for the next server. It names each tab's thread, page, address and settings, and nothing from inside the page.
 
-At its start the server puts the tabs back whose threads are neither archived nor deleted, and takes over their pages one by one, so that one that waits at a dialog holds up no other. A tab whose page is gone says `ERR_BROWSER_CLOSED` instead. To load the address again could repeat what an agent or a person did there, so that stays up to them. When the server stops, it cancels the dialogs that are open in its own pages, because the next one could neither see nor answer them.
+At its start the server puts the tabs back whose threads are neither archived nor deleted, and takes over their pages one by one, so that one that waits at a dialog holds up no other. A tab whose page is gone says `ERR_BROWSER_CLOSED` instead. To load the address again could repeat what an agent or a person did there, so that stays up to them. A page without an address stays as well, because another page may have written a form into it. If the server stopped before a tab's page went anywhere, the tab is empty. When the server stops, it cancels the dialogs that are open in its own pages, because the next one could neither see nor answer them.
 
 The browser writes a download under its GUID into `~/Downloads/.incoming`, and Lazurio's service moves it into Downloads under a free name as soon as it is complete. The server opens the file when the download begins and copies it for the panel through that handle. Names in Downloads may be alike, and the handle cannot take another file for this one. When it has no complete file, the panel offers nothing, and the person still has theirs in Downloads.
 
@@ -52,14 +52,16 @@ Three more are upstream's own fixes that it has not merged yet. A window that a 
 - Someone who works in the same tab in Lazurio's own view gives its window the size of theirs. If the page is still at that moment, the panel's picture can keep that size, and clicks miss, until the page changes or the person returns to the tab.
 - Control does not outlive the server. An agent's tab is the agent's again, also where a person had taken it over.
 - An incognito tab ends with the server.
+- A page that was loading when the server stopped, and failed before the next one took it over, keeps saying that it loads until someone loads it again. The panel's picture shows the browser's error.
 - A window that a page opens while no server runs does not come to the panel. Lazurio's own view shows it.
+- A window that a page filled without an address and without `document.write` looks empty in the panel, because T3 takes it for a new tab. A restart changes nothing about that. Lazurio's own view shows it.
 - After a crash, a page that waits at a dialog is missing in the panel until someone answers the dialog in Lazurio's own view.
 - A download that is under way when the server stops ends in Downloads, but the panel says nothing.
 - `html_preview` still needs upstream's headless browser.
 
 ## Tests
 
-`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. Several of its tests end a server and start the next one, or end the browser: tabs that stay, pages that closed meanwhile, archived threads, and dialogs. They reach into code that upstream changes often, so they also guard every update to a new upstream version. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
+`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. Several of its tests end a server and start the next one, or end the browser: tabs that stay, also with a page that has no address, pages that closed meanwhile or went nowhere, archived threads, and dialogs. They reach into code that upstream changes often, so they also guard every update to a new upstream version. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
 
 ## Removal
 

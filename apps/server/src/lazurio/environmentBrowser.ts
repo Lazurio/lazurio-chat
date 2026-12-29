@@ -365,12 +365,17 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
     ),
   );
   const pages = left.length > 0 ? yield* Effect.promise(() => openPages(endpoint)) : undefined;
-  const tabs = left.map((tab) =>
+  const tabs = left.map((tab): HeldTab => {
+    const { navStatus } = tab.session;
+    const url = pages?.get(tab.targetId ?? "");
     // The browser's own page for an error has nothing to keep.
-    tab.session.navStatus._tag === "LoadFailed" || (pages && !pages.has(tab.targetId ?? ""))
-      ? withoutPage(tab.session)
-      : tab,
-  );
+    if (navStatus._tag === "LoadFailed" || (pages && url === undefined))
+      return withoutPage(tab.session);
+    // The page went nowhere before the server stopped, and T3 would wait for it forever.
+    if (navStatus._tag === "Loading" && url === "about:blank")
+      return { ...tab, session: { ...tab.session, navStatus: { _tag: "Idle" } } };
+    return tab;
+  });
   yield* manager.restore(tabs.map(({ session }) => session));
 
   const held = new HeldTabs({

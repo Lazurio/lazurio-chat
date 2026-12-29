@@ -37,18 +37,20 @@ const isAttached = (message: Message): message is Attached =>
 const isDetached = (message: Message): message is Detached =>
   message.method === "Target.detachedFromTarget";
 
-/** The browser's pages that are not empty. It gives nothing when the browser does not say. */
-export const openPages = async (endpoint: string): Promise<ReadonlySet<string> | undefined> => {
+/** The address of every page the browser has. It gives nothing when the browser does not say. */
+export const openPages = async (
+  endpoint: string,
+): Promise<ReadonlyMap<string, string> | undefined> => {
   try {
     const response = await fetch(new URL("/json/list", endpoint), {
       signal: AbortSignal.timeout(PAGES_TIMEOUT_MS),
     });
     const targets = (await response.json()) as ReadonlyArray<{ id: string; url: string }>;
-    return new Set(targets.filter(({ url }) => url !== "about:blank").map(({ id }) => id));
+    return new Map(targets.map(({ id, url }) => [id, url]));
   } catch (error) {
     // Nobody listens there, so the browser has ended and its pages with it.
     const { code } = ((error as Error).cause ?? {}) as { readonly code?: string };
-    return code === "ECONNREFUSED" ? new Set() : undefined;
+    return code === "ECONNREFUSED" ? new Map() : undefined;
   }
 };
 

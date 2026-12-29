@@ -36,6 +36,7 @@ import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as PreviewBrowser from "../preview/PreviewBrowser.ts";
 import * as ServerBrowser from "../preview/ServerBrowser.ts";
 import { environmentBrowser } from "./environmentBrowser.ts";
+import { openPages } from "./ownPages.ts";
 
 const threadId = ThreadId.make("environment-browser-thread");
 const agent = {
@@ -59,6 +60,8 @@ const site = Effect.acquireRelease(
     const server = NodeHttp.createServer((request, response) => {
       const path = request.url!;
       visits.push(path);
+      // It never answers.
+      if (path === "/slow") return;
       if (path.endsWith("/report.txt")) {
         response.setHeader("content-disposition", "attachment");
         const end = () => response.end(`the report from ${path}`);
@@ -423,6 +426,86 @@ it.live("the next server finds the tabs of the last one as they were left", () =
           expect(control?.ownedByCaller).toBe(true);
           yield* watch(persons.tabId);
           expect(yield* Effect.promise(() => persons.page.inputValue("input"))).toBe(persons.typed);
+        }),
+      );
+      expect(visits).toHaveLength(visited);
+    }),
+  ),
+);
+
+it.live("windows without an address stay too, with what their opener wrote into them", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      const { held } = given;
+      const { pages, typed } = yield* withServer(
+        given,
+        Effect.gen(function* () {
+          const [opener, page] = yield* withPage(given, asAgent(given.url));
+          const pages = [page];
+          // The first gives the window its own address, but only the page itself knows.
+          for (const write of [`write("<input>")`, `body.innerHTML = "<input>"`]) {
+            const [, popup] = yield* withPage(
+              given,
+              Effect.promise(() => page.evaluate(`void (open().document.${write})`)),
+            );
+            yield* Effect.promise(() => popup.fill("input", write));
+            pages.push(popup);
+          }
+          yield* Effect.promise(async () =>
+            expect.poll(held, { timeout: 10_000 }).toEqual(await holding(pages)),
+          );
+          const popups = (yield* listed).filter(({ tabId }) => tabId !== opener.tabId);
+          const typed = yield* Effect.forEach(popups, ({ tabId }) =>
+            Effect.map(readField(tabId), (value) => ({ tabId, value })),
+          );
+          return { pages, typed };
+        }),
+      );
+      expect(typed).toHaveLength(2);
+      yield* withServer(
+        given,
+        Effect.gen(function* () {
+          for (const { tabId, value } of typed) expect(yield* readField(tabId)).toBe(value);
+          yield* Effect.promise(async () =>
+            expect.poll(held, { timeout: 10_000 }).toEqual(await holding(pages)),
+          );
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("a tab whose page went nowhere before the server stopped is empty, not loading", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      const { endpoint, held, url, visits } = given;
+      const page = yield* withServer(
+        given,
+        Effect.gen(function* () {
+          const manager = yield* Manager.PreviewManager;
+          const [, page] = yield* withPage(
+            given,
+            manager.open({ threadId, url: `${url}slow`, runtime: "server" }),
+          );
+          yield* Effect.promise(() => expect.poll(() => visits).toContain("/slow"));
+          return page;
+        }),
+      );
+      yield* Effect.promise(async () => {
+        const session = await page.context().newCDPSession(page);
+        await session.send("Page.stopLoading");
+        const target = await targetId(page);
+        const address = async () => (await openPages(endpoint))?.get(target);
+        await expect.poll(address).toBe("about:blank");
+      });
+      const visited = visits.length;
+      yield* withServer(
+        given,
+        Effect.gen(function* () {
+          expect((yield* listed).map(({ navStatus }) => navStatus)).toEqual([{ _tag: "Idle" }]);
+          yield* Effect.promise(async () =>
+            expect.poll(held, { timeout: 10_000 }).toEqual(await holding([page])),
+          );
         }),
       );
       expect(visits).toHaveLength(visited);
