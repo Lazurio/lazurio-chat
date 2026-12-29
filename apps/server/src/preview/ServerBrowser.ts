@@ -4080,6 +4080,9 @@ const make = Effect.gen(function* () {
         settleTimer = null;
       }),
     );
+    session.on("Page.screencastVisibilityChanged", ({ visible }) => {
+      if (visible) keepPageSize(tab);
+    });
     session.on("Page.screencastFrame", (frame) => {
       if (viewerClosed || streamPaused) {
         void session

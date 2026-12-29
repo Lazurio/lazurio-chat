@@ -1,4 +1,5 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Runs a real browser and a real site outside the Effect runtime.
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
@@ -16,7 +17,6 @@ import * as Effect from "effect/Effect";
 import * as Function from "effect/Function";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import { chromium, type Dialog, type Page } from "playwright-core";
@@ -46,17 +46,27 @@ const agent = {
   issuedAt: 1,
 };
 
-/** A site whose title says who is signed in. */
+/** A site whose title says who is signed in, and whose reports say where they are from. */
 const site = Effect.acquireRelease(
   Effect.promise(async () => {
+    const together: Array<() => void> = [];
     const server = NodeHttp.createServer((request, response) => {
-      if (request.url === "/report.txt") {
+      const path = request.url!;
+      if (path.endsWith("/report.txt")) {
         response.setHeader("content-disposition", "attachment");
-        return response.end("the report");
+        const end = () => response.end(`the report from ${path}`);
+        if (path === "/report.txt") return end();
+        // Neither of the other two ends before both have begun.
+        response.flushHeaders();
+        if (together.push(end) === 2) for (const end of together) end();
+        return;
       }
       response.setHeader("content-type", "text/html");
       return response.end(
-        `<title>${request.headers.cookie ?? "nobody"}</title><a href="/report.txt">Report</a>`,
+        `<title>${request.headers.cookie ?? "nobody"}</title>
+        <a href="/report.txt">Report</a>
+        <a href="/a/report.txt" download>A</a>
+        <a href="/b/report.txt" download>B</a>`,
       );
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -95,7 +105,10 @@ const environment = Effect.gen(function* () {
     NodeFSP.readFile(NodePath.join(profile, "DevToolsActivePort"), "utf8"),
   )).split("\n");
   const endpoint = `http://127.0.0.1:${port}`;
-  // Lazurio's own service has the browser save into the person's folder.
+  // Lazurio's own service has the browser write a download under its GUID, and moves a complete one
+  // into the person's folder under a free name.
+  const incoming = NodePath.join(downloads, ".incoming");
+  const kept = yield* Queue.unbounded<string>();
   const lazurio = yield* Effect.acquireRelease(
     Effect.promise(() => chromium.connectOverCDP(endpoint, { noDefaults: true })),
     (browser) => Effect.promise(() => browser.close()),
@@ -103,9 +116,24 @@ const environment = Effect.gen(function* () {
   yield* Effect.promise(async () => {
     lazurio.contexts()[0]!.on("dialog", Function.constVoid);
     const session = await lazurio.newBrowserCDPSession();
+    const names = new Map<string, string>();
+    session.on("Browser.downloadWillBegin", ({ guid, suggestedFilename }) => {
+      names.set(guid, suggestedFilename);
+    });
+    session.on("Browser.downloadProgress", ({ guid, state }) => {
+      if (state !== "completed") return;
+      const { name, ext } = NodePath.parse(names.get(guid)!);
+      let free = NodePath.join(downloads, `${name}${ext}`);
+      for (let copy = 1; NodeFS.existsSync(free); copy += 1)
+        free = NodePath.join(downloads, `${name} (${copy})${ext}`);
+      NodeFS.renameSync(NodePath.join(incoming, guid), free);
+      Queue.offerUnsafe(kept, free);
+    });
+    await NodeFSP.mkdir(incoming, { recursive: true });
     await session.send("Browser.setDownloadBehavior", {
-      behavior: "allow",
-      downloadPath: downloads,
+      behavior: "allowAndName",
+      downloadPath: incoming,
+      eventsEnabled: true,
     });
     await shared.addCookies(
       [url, other].map((site) => ({ name: "user", value: "shared", url: site })),
@@ -113,6 +141,8 @@ const environment = Effect.gen(function* () {
   });
   const person = yield* Effect.promise(() => shared.newPage());
   yield* Effect.promise(() => person.goto(url));
+  const contexts = environmentBrowser(endpoint, root, incoming);
+  const restored: Array<Parameters<typeof contexts.keepPageSize>[1]> = [];
   const services = yield* Layer.build(
     ServerBrowser.layer.pipe(
       Layer.provideMerge(
@@ -126,10 +156,13 @@ const environment = Effect.gen(function* () {
           PreviewBrowser.layer.pipe(Layer.provide(FetchHttpClient.layer)),
           DesktopChannel.layer,
           PreviewAgentActivity.layer,
-          Layer.succeed(
-            ServerBrowser.ServerBrowserContextsProvider,
-            environmentBrowser(endpoint, root, downloads),
-          ),
+          Layer.succeed(ServerBrowser.ServerBrowserContextsProvider, {
+            ...contexts,
+            keepPageSize: (...page: Parameters<typeof contexts.keepPageSize>) => {
+              restored.push(page[1]);
+              return contexts.keepPageSize(...page);
+            },
+          }),
         ),
       ),
       Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-environment-" })),
@@ -148,7 +181,9 @@ const environment = Effect.gen(function* () {
     url,
     other,
     held,
-    report: NodePath.join(downloads, "report.txt"),
+    downloads,
+    kept,
+    restored,
   };
 });
 
@@ -200,7 +235,7 @@ const asPerson = (given: Given, profileId?: string) =>
     return { tabId, page };
   });
 
-/** Someone who watches a tab, and the first picture they get. */
+/** Someone who watches a tab, from the first picture they get. */
 const watch = (tabId: string) =>
   Effect.gen(function* () {
     const browser = yield* ServerBrowser.ServerBrowser;
@@ -222,7 +257,7 @@ const watch = (tabId: string) =>
       Effect.forever,
       Effect.forkScoped,
     );
-    return { viewer, picture: Effect.promise(() => first.promise) };
+    yield* Effect.promise(() => first.promise);
   });
 
 const targetId = async (page: Page) => {
@@ -270,24 +305,24 @@ it.live("an agent's tab is a window of the shared browser, and nothing else ends
   ),
 );
 
-it.live("a page keeps its size after its window has shown another tab", () =>
+it.live("a page keeps its size when its window changes it", () =>
   inEnvironment((given) =>
     Effect.gen(function* () {
       const broker = yield* Broker.PreviewAutomationBroker;
       const [{ tabId }, page] = yield* withPage(given, asAgent(given.url));
       const session = yield* Effect.promise(() => page.context().newCDPSession(page));
-      // What the window does to its page then. A headless one shows no other tab.
       const window = { width: 640, height: 480 };
-      const disturb = Effect.promise(() => session.send("Emulation.setVisibleSize", window));
-      const drawn = Effect.promise(async () => {
+      const change = Effect.promise(() => session.send("Emulation.setVisibleSize", window));
+      const draw = async () => {
         const { data } = await session.send("Page.captureScreenshot", { format: "png" });
         const png = Buffer.from(data, "base64");
         return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
-      });
+      };
+      const drawn = Effect.promise(draw);
       const size = yield* drawn;
 
       // Nobody watches, so the agent's next step restores it.
-      yield* disturb;
+      yield* change;
       expect(yield* drawn).toEqual(window);
       yield* broker.invoke({
         scope: agent,
@@ -297,53 +332,79 @@ it.live("a page keeps its size after its window has shown another tab", () =>
       });
       expect(yield* drawn).toEqual(size);
 
-      // For someone who comes back to the tab, the first picture does.
-      yield* disturb;
-      const { viewer, picture } = yield* watch(tabId!);
-      yield* picture;
-      expect(yield* drawn).toEqual(size);
+      // Someone starts to watch. Chrome says then that it shows the page, and also when the window
+      // has shown another tab meanwhile, which a headless one never does.
+      given.restored.length = 0;
+      yield* watch(tabId!);
+      expect(given.restored).toEqual([size]);
 
-      // While someone watches, the wrong picture itself does.
-      yield* viewer.input({ type: "takeControl" });
-      const widths: Array<number> = [];
-      const restored = Promise.withResolvers<void>();
-      session.on("Page.screencastFrame", ({ metadata, sessionId }) => {
-        void session.send("Page.screencastFrameAck", { sessionId });
-        widths.push(metadata.deviceWidth);
-        if (widths.includes(window.width) && metadata.deviceWidth === size.width)
-          restored.resolve();
-      });
-      yield* Effect.promise(() => session.send("Page.startScreencast", { format: "jpeg" }));
-      yield* disturb;
-      yield* Effect.promise(() => restored.promise);
-      expect(yield* drawn).toEqual(size);
+      // Without that, a picture of the window's size restores it.
+      yield* change;
+      yield* Effect.promise(() => expect.poll(draw, { timeout: 10_000 }).toEqual(size));
     }),
   ),
 );
 
+/** Clicks on `links` as the one who controls the tab, and gives what the tab then offers. */
+const download = (tabId: string, page: Page, links: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const browser = yield* ServerBrowser.ServerBrowser;
+    const broker = yield* Broker.PreviewAutomationBroker;
+    const viewer = yield* browser.attachViewer({
+      threadId,
+      tabId,
+      canOperate: true,
+      maxWidth: 1280,
+      maxHeight: 800,
+      quality: 70,
+    });
+    yield* viewer.input({ type: "takeControl" });
+    for (const link of links) yield* Effect.promise(() => page.click(`a[href="${link}"]`));
+    for (let offered = 0; offered < links.length;)
+      if ((yield* Queue.take(viewer.output))._tag === "download") offered += 1;
+    const { downloads } = yield* broker.invoke<PreviewAutomationStatus>({
+      scope: agent,
+      tabId,
+      operation: "status",
+      input: {},
+    });
+    return downloads!.map(({ fileName, path, url }) => ({
+      link: new URL(url).pathname,
+      fileName,
+      text: NodeFS.readFileSync(path, "utf8"),
+    }));
+  });
+
 it.live("a download stays with the person and is offered in the tab", () =>
   inEnvironment((given) =>
     Effect.gen(function* () {
-      const browser = yield* ServerBrowser.ServerBrowser;
-      const { tabId, page } = yield* asPerson(given);
-      const viewer = yield* browser.attachViewer({
-        threadId,
-        tabId,
-        canOperate: true,
-        maxWidth: 1280,
-        maxHeight: 800,
-        quality: 70,
-      });
-      yield* viewer.input({ type: "takeControl" });
-      yield* Effect.promise(() => page.click("a"));
-      let output = yield* Queue.take(viewer.output);
-      while (output._tag !== "download") output = yield* Queue.take(viewer.output);
-      expect(output).toMatchObject({ fileName: "report.txt", sizeBytes: "the report".length });
-      const offered = Option.getOrThrow(
-        yield* browser.openDownload({ threadId, tabId, downloadId: output.id }),
+      const link = "/report.txt";
+      const text = `the report from ${link}`;
+      const others = ["report.txt", "report-private.txt"].map((name) =>
+        NodePath.join(given.downloads, name),
       );
-      for (const path of [offered.path, given.report])
-        expect(yield* Effect.promise(() => NodeFSP.readFile(path, "utf8"))).toBe("the report");
+      // By its name, size, and age, each of them could be the download.
+      for (const other of others) NodeFS.writeFileSync(other, "-".repeat(text.length));
+      const { tabId, page } = yield* asPerson(given);
+      expect(yield* download(tabId, page, [link])).toEqual([
+        { link, fileName: "report.txt", text },
+      ]);
+      const kept = yield* Queue.take(given.kept);
+      expect(others).not.toContain(kept);
+      expect(NodeFS.readFileSync(kept, "utf8")).toBe(text);
+    }),
+  ),
+);
+
+it.live("downloads of one name at the same time keep their own contents", () =>
+  inEnvironment((given) =>
+    Effect.gen(function* () {
+      const links = ["/a/report.txt", "/b/report.txt"];
+      const { tabId, page } = yield* asPerson(given);
+      const offered = yield* download(tabId, page, links);
+      expect(offered.toSorted((one, other) => one.link.localeCompare(other.link))).toEqual(
+        links.map((link) => ({ link, fileName: "report.txt", text: `the report from ${link}` })),
+      );
     }),
   ),
 );

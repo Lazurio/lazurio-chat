@@ -1,14 +1,14 @@
-// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-date -- Owns the Playwright connection outside the Effect runtime, as T3's own contexts do.
+// oxlint-disable effecttsgo/node-builtin-import -- Owns the Playwright connection outside the Effect runtime, as T3's own contexts do.
 import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
 import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as NodeCrypto from "node:crypto";
 import type * as NodeEvents from "node:events";
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import * as NodeTimersPromises from "node:timers/promises";
 import type { BrowserContext, CDPSession, Download, Page } from "playwright-core";
 
 import { ServerBrowserContextsProvider } from "../preview/ServerBrowser.ts";
@@ -25,9 +25,6 @@ const ENDPOINT = "http://127.0.0.1:9222";
 /** A window until the panel gives its page a size. */
 const WINDOW_SIZE = { width: 1280, height: 900 };
 const OPEN_TIMEOUT_MS = 15_000;
-/** Lazurio names a finished download a moment after the page has reported its end. */
-const KEEP_TIMEOUT_MS = 5_000;
-const KEEP_POLL_MS = 100;
 
 /** The name under which Lazurio lists what Chat has open in the shared browser. */
 const STRIP = "t3-chat";
@@ -95,48 +92,85 @@ const connect = async (endpoint: string) => {
   return { browser, shared };
 };
 
-/** The file that Lazurio kept in `directory` for a download that ended just now. */
-const keptFile = async (directory: string, suggested: string, size: number) => {
-  const { name, ext } = NodePath.parse(suggested.normalize("NFC"));
-  const ended = Date.now();
-  while (Date.now() < ended + KEEP_TIMEOUT_MS) {
-    for (const entry of await NodeFSP.readdir(directory).catch(() => [])) {
-      // Another file of that name gets a number: `report (1).pdf`.
-      if (!entry.startsWith(name) || !entry.endsWith(ext)) continue;
-      const path = NodePath.join(directory, entry);
-      const info = await NodeFSP.lstat(path).catch(() => undefined);
-      if (info?.isFile() && info.size === size && info.ctimeMs > ended - KEEP_TIMEOUT_MS)
-        return path;
+/**
+ * Holds the file of a download that has just begun. Chrome writes it under the download's GUID, and
+ * Lazurio moves it into the person's folder under a free name as soon as it is complete, which a
+ * small file is within a millisecond. Names there may be alike, but an open file stays the same one
+ * wherever it goes. The result ends the search and gives the file, if there was one.
+ */
+const holdFile = (path: string) => {
+  let file: number | undefined;
+  const look = () => {
+    for (const name of [`${path}.crdownload`, path]) {
+      try {
+        const newer = NodeFS.openSync(name, "r");
+        // Chrome puts the file in the place of an empty one, and of one that it could not finish.
+        if (file !== undefined) NodeFS.closeSync(file);
+        file = newer;
+        return;
+      } catch {
+        // Not there yet, or already moved.
+      }
     }
-    await NodeTimersPromises.setTimeout(KEEP_POLL_MS);
+  };
+  let folder: NodeFS.FSWatcher | undefined;
+  try {
+    folder = NodeFS.watch(NodePath.dirname(path), (event, name) => {
+      if (event === "rename" && name?.startsWith(NodePath.basename(path))) look();
+    }).on("error", Function.constVoid);
+  } catch {
+    // Without its service, Lazurio has no such folder and the browser saves elsewhere.
   }
-  throw new Error(`The download ${suggested} is not in ${directory}.`);
+  look();
+  return () => {
+    look();
+    folder?.close();
+    return file;
+  };
 };
 
 /**
- * The shared browser saves into the person's Downloads folder, so Playwright reports no download.
- * The page itself still does, and T3 offers the file in its panel and to the agent.
+ * The shared browser saves downloads for the person, so Playwright reports none. The page itself
+ * still does, and T3 offers a copy of the file in its panel and to the agent.
  */
 const offerDownloads = async (page: Page, directory: string) => {
   const session = await page.context().newCDPSession(page);
-  const begun = new Map<string, { readonly url: string; readonly name: string }>();
+  const begun = new Map<
+    string,
+    { readonly url: string; readonly name: string; readonly file: ReturnType<typeof holdFile> }
+  >();
   session.on("Page.downloadWillBegin", ({ guid, url, suggestedFilename: name }) => {
-    begun.set(guid, { url, name });
+    begun.set(guid, { url, name, file: holdFile(NodePath.join(directory, guid)) });
   });
   session.on("Page.downloadProgress", ({ guid, state, receivedBytes }) => {
     const download = begun.get(guid);
     if (!download || state === "inProgress") return;
     begun.delete(guid);
+    const fd = download.file();
     const offered: Pick<Download, "delete" | "failure" | "saveAs" | "suggestedFilename" | "url"> = {
       url: () => download.url,
       suggestedFilename: () => download.name,
       failure: async () => (state === "canceled" ? state : null),
-      saveAs: async (path) =>
-        NodeFSP.copyFile(await keptFile(directory, download.name, receivedBytes), path),
+      saveAs: async (path) => {
+        if (fd === undefined || NodeFS.fstatSync(fd).size !== receivedBytes)
+          throw new Error(`${download.name} is only in the person's Downloads folder.`);
+        await NodeFSP.writeFile(
+          path,
+          NodeFS.createReadStream("", { fd, start: 0, autoClose: false }),
+        );
+      },
       // The person's own copy stays.
-      delete: async () => {},
+      delete: async () => {
+        if (fd !== undefined) NodeFS.closeSync(fd);
+      },
     };
     (page as unknown as NodeEvents.EventEmitter).emit("download", offered);
+  });
+  page.once("close", () => {
+    for (const { file } of begun.values()) {
+      const fd = file();
+      if (fd !== undefined) NodeFS.closeSync(fd);
+    }
   });
   await session.send("Page.enable");
 };
@@ -273,7 +307,8 @@ class EnvironmentBrowserContexts {
 export const environmentBrowser = (
   endpoint = ENDPOINT,
   runtimeDir = process.env.XDG_RUNTIME_DIR,
-  downloads = NodePath.join(NodeOS.homedir(), "Downloads"),
+  // Where Lazurio has the browser write a download until it is complete.
+  downloads = NodePath.join(NodeOS.homedir(), "Downloads", ".incoming"),
 ) => {
   const held = new HeldTabs(runtimeDir && NodePath.join(runtimeDir, "lazurio-browser", "holders"));
   void held.write();

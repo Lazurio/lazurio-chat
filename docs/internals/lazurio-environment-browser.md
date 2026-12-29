@@ -22,21 +22,24 @@ So in a Lazurio Environment the panel, its tabs and the agents' browser tools st
 
 Lazurio closes a tab of the shared browser that nobody holds. The server therefore lists its open tabs in `$XDG_RUNTIME_DIR/lazurio-browser/holders/t3-chat.json`, and removes the file when it has none. The format is Lazurio's, described in [LazurioPlatform's `docs/environment-browser.md`](https://github.com/Lazurio/LazurioPlatform/blob/main/docs/environment-browser.md).
 
+The browser writes a download under its GUID into `~/Downloads/.incoming`, and Lazurio's service moves it into Downloads under a free name as soon as it is complete. The server opens the file when the download begins and copies it for the panel through that handle. Names in Downloads may be alike, and the handle cannot take another file for this one. When it has no complete file, the panel offers nothing, and the person still has theirs in Downloads.
+
 The seam in `preview/ServerBrowser.ts` has two members more than upstream's. Both are optional, and without them upstream's code runs as before:
 
 - `clearCookies`, because upstream clears every cookie of the browser it owns.
-- `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss.
+- `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss. Upstream's code calls it when the browser says that the page is visible, before an agent's step, and for a picture of another size.
 
 ## Limits
 
 - The first connection waits for every open page. A page that waits for an answer to a dialog holds it up, and after 15 seconds the panel says that the connection was refused. Answer the dialog or close that tab in Lazurio, then reconnect.
 - A link that opens a new tab only to download leaves the file in Downloads, but the panel says nothing.
 - Upstream minimizes the window of a page that nobody has watched for two minutes. The Environment's screen has no window manager, so nothing happens, and others who watch the tab keep their picture.
+- Someone who works in the same tab in Lazurio's own view gives its window the size of theirs. If the page is still at that moment, the panel's picture can keep that size, and clicks miss, until the page changes or the person returns to the tab.
 - `html_preview` still needs upstream's headless browser.
 
 ## Tests
 
-`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, a page keeps its size, downloads, the cookies of one site, and incognito. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
+`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
 
 ## Removal
 
