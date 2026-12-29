@@ -8,7 +8,6 @@ import { useGT } from "gt-react";
 import { Button } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useComposerDraftModelState, useComposerDraftStore } from "~/composerDraftStore";
-import { useHiddenNavigationEntries } from "~/hooks/useHiddenNavigationEntries";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useShownThreadRouteTarget } from "~/hooks/useShownThreadRouteTarget";
 import { draftModelSelectionApplies } from "~/lib/chatThreadActions";
@@ -24,8 +23,6 @@ import { nearestLimit, type NearestLimit } from "./usageLimit";
 /** Opens Usage and shows how much is left of the limit that the open chat runs into first. */
 export function UsageRing() {
   const { shownTarget } = useShownThreadRouteTarget();
-  const [hiddenEntries] = useHiddenNavigationEntries();
-  if (hiddenEntries.includes("usage")) return null;
   return shownTarget === null ? <Ring limit={null} /> : <ChatRing target={shownTarget} />;
 }
 

@@ -28,6 +28,7 @@ import {
   useNavigateToMainApp,
 } from "~/components/sidebar/mainAppLocation";
 import { useSidebarMobile } from "~/components/ui/sidebar";
+import { useHiddenNavigationEntries } from "~/hooks/useHiddenNavigationEntries";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useSoftwareKeyboardOpen } from "~/hooks/useSoftwareKeyboardOpen";
 import { cn } from "~/lib/utils";
@@ -319,14 +320,30 @@ export function useShellFooter() {
   return use(ShellPanel) !== null && !isMobile && shellDrawsScreens();
 }
 
-/** The account in the sidebar's footer. */
+/**
+ * The account in the sidebar's footer, and Usage at the end of its row. The shell may put a card
+ * above that row: it takes the whole width, because the shell reads how much Usage leaves aside.
+ */
 export function ShellProfile() {
   const shellFooter = useShellFooter();
+  const [hiddenEntries] = useHiddenNavigationEntries();
   if (use(ShellPanel) === null) return null;
+  const usage = shellFooter && !hiddenEntries.includes("usage");
   return (
-    <div className="flex items-center gap-0.5 border-t border-sidebar-border pt-1">
+    <div
+      className={cn(
+        "flex items-end border-t border-sidebar-border pt-1",
+        usage &&
+          "[--lazurio-profile-aside:1.875rem] pointer-coarse:[--lazurio-profile-aside:2.875rem]",
+      )}
+    >
       <ShellAccount layout="row" className="block min-w-0 flex-1" />
-      {shellFooter ? <UsageRing /> : null}
+      {usage ? (
+        // As tall as the shell draws the account's row.
+        <div className="flex h-[55px] w-(--lazurio-profile-aside) shrink-0 items-center justify-end">
+          <UsageRing />
+        </div>
+      ) : null}
     </div>
   );
 }
