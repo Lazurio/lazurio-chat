@@ -6,4 +6,14 @@ Start with the [project overview and attribution](../README.md). For source work
 
 Upstream documentation describes the original project. Do not treat upstream download links, service addresses, installation steps, or update instructions as guidance for Lazurio Chat.
 
+## In a Lazurio Environment
+
+Lazurio installs Lazurio Chat in an Environment and updates it. The deployment pins the exact version, so the machine policy turns `t3 update` and the update in the app off. This holds instead of the update steps in upstream's [background service guide](./user/background-service.md).
+
+An Environment that ran the earlier distribution, Lazurio Chat (Alpha) from [`Lazurio/t3code`](https://github.com/Lazurio/t3code), moves over by an ordinary update of its own data, and its chats stay. The move is one-way. If the new version does not start, its launcher goes back to the previous version and the data from before the update. Once the new version has started, the way is forward, to a newer release.
+
+Report a fault in [this repository's issues](https://github.com/Lazurio/lazurio-chat/issues), without names, conversations, addresses or tokens. Vulnerabilities go through the [security policy](../SECURITY.md).
+
+## License and trademarks
+
 The upstream source carries the [MIT License](../LICENSE) and the notice “Copyright (c) 2026 T3 Tools Inc.” See the [upstream trademark policy](../TRADEMARK.md).
