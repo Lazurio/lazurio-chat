@@ -17,11 +17,13 @@ import type {
 } from "@t3tools/contracts/previewAutomation";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Function from "effect/Function";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import { chromium, type Dialog, type Page } from "playwright-core";
 import { expect } from "vite-plus/test";
 
@@ -121,7 +123,7 @@ const environment = Effect.gen(function* () {
     Effect.promise(() => chromium.connectOverCDP(endpoint, { noDefaults: true })),
     (browser) => Effect.promise(() => browser.close()),
   );
-  yield* Effect.promise(async () => {
+  const browserProcess = yield* Effect.promise(async () => {
     lazurio.contexts()[0]!.on("dialog", Function.constVoid);
     const session = await lazurio.newBrowserCDPSession();
     const names = new Map<string, string>();
@@ -146,6 +148,8 @@ const environment = Effect.gen(function* () {
     await shared.addCookies(
       [url, other].map((site) => ({ name: "user", value: "shared", url: site })),
     );
+    const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+    return processInfo.find(({ type }) => type === "browser")!.id;
   });
   const person = yield* Effect.promise(() => shared.newPage());
   yield* Effect.promise(() => person.goto(url));
@@ -165,6 +169,7 @@ const environment = Effect.gen(function* () {
     held,
     downloads,
     kept,
+    endBrowser: () => process.kill(browserProcess, "SIGKILL"),
     restored: [] as Array<{ readonly width: number; readonly height: number }>,
   };
 });
@@ -407,6 +412,8 @@ it.live("the next server finds the tabs of the last one as they were left", () =
           yield* Effect.promise(async () =>
             expect.poll(held, { timeout: 10_000 }).toEqual(await holding(pages)),
           );
+          // A step waits for its tab. Its status does not.
+          expect(yield* readField(agents.tabId)).toBe(agents.typed);
           const { control } = yield* broker.invoke<PreviewAutomationStatus>({
             scope: agent,
             tabId: agents.tabId,
@@ -414,7 +421,6 @@ it.live("the next server finds the tabs of the last one as they were left", () =
             input: {},
           });
           expect(control?.ownedByCaller).toBe(true);
-          expect(yield* readField(agents.tabId)).toBe(agents.typed);
           yield* watch(persons.tabId);
           expect(yield* Effect.promise(() => persons.page.inputValue("input"))).toBe(persons.typed);
         }),
@@ -528,6 +534,21 @@ it.live("a server that stops cancels the open dialogs of its own tabs only", () 
       expect(yield* Effect.promise(() => own.answer)).toBe(false);
       yield* Effect.promise(() => others.dialog.accept());
       expect(yield* Effect.promise(() => others.answer)).toBe(true);
+    }),
+  ),
+);
+
+it.live("whoever stops watching a tab does not wait for a browser that ends just then", () =>
+  inEnvironment((given) =>
+    Effect.gen(function* () {
+      const { tabId } = yield* asPerson(given);
+      const viewer = yield* Scope.make();
+      yield* watch(tabId).pipe(Scope.provide(viewer));
+      const leaving = yield* Effect.forkScoped(Scope.close(viewer, Exit.void), {
+        startImmediately: true,
+      });
+      given.endBrowser();
+      yield* Fiber.join(leaving);
     }),
   ),
 );

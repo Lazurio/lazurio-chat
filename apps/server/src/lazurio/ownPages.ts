@@ -11,6 +11,7 @@ interface Message {
   readonly method?: string;
   readonly params?: object;
   readonly result?: { readonly targetId?: string };
+  readonly error?: { readonly message: string };
 }
 
 /** The browser's news that it attached Playwright to a page or a worker. */
@@ -74,6 +75,8 @@ export const connectToOwnPages = async (
   const own = new Set<string>();
   /** Requests for a new page. The browser attaches to the page before it answers with its id. */
   const opening = new Set<number>();
+  /** Playwright's commands that have no answer yet. */
+  const unanswered = new Map<number, Message>();
   const undecided: Array<Attached> = [];
   const waiting = new Map<string, Attached>();
   /** Whom to tell that a page has closed, also one that Playwright does not know yet. */
@@ -107,6 +110,7 @@ export const connectToOwnPages = async (
   const transport: ConnectOverCDPTransport = {
     send: (message: Message) => {
       if (message.method === "Target.createTarget") opening.add(message.id!);
+      unanswered.set(message.id!, message);
       send(message);
     },
     close: () => socket.close(),
@@ -115,6 +119,7 @@ export const connectToOwnPages = async (
     const message = JSON.parse(data as string) as Message;
     const { id = 0, result } = message;
     if (id < 0) return;
+    unanswered.delete(id);
     // A frame comes with the session of its page. The browser itself comes only when it is asked for.
     if (
       isAttached(message) &&
@@ -138,7 +143,18 @@ export const connectToOwnPages = async (
     }
     pass(message);
   });
-  socket.addEventListener("close", ({ reason }) => transport.onclose?.(reason));
+  /**
+   * Answers what is still open before the end. Playwright alone would wait forever for an answer about
+   * a page, and so would whoever stops watching one just then, or a server that stops.
+   */
+  const end = (reason: string) => {
+    if (unanswered.size === 0) return transport.onclose?.(reason);
+    for (const message of unanswered.values())
+      pass({ ...message, error: { message: "The browser has ended." } });
+    unanswered.clear();
+    setImmediate(end, reason);
+  };
+  socket.addEventListener("close", ({ reason }) => end(reason));
 
   /**
    * Shows Playwright one of the kept pages, and says when it has closed or the browser does not have
