@@ -65,6 +65,8 @@ export class PreviewManager extends Context.Service<
     readonly registerBeforeClose: (
       handler: (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>,
     ) => Effect.Effect<void, never, Scope.Scope>;
+    /** Puts back tabs that a server before this one had open. Run it before anyone can ask for them. */
+    readonly restore: (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>;
     readonly list: (input: PreviewListInput) => Effect.Effect<PreviewListResult>;
     readonly events: Stream.Stream<PreviewEvent>;
     readonly subscribeEvents: Effect.Effect<PubSub.Subscription<PreviewEvent>, never, Scope.Scope>;
@@ -437,6 +439,17 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     },
   );
 
+  const restore: PreviewManager["Service"]["restore"] = (snapshots) =>
+    SynchronizedRef.update(stateRef, ({ sessions, revision }) => ({
+      sessions: new Map([
+        ...sessions,
+        ...snapshots.map(
+          (snapshot) => [compositeKey(snapshot.threadId, snapshot.tabId), snapshot] as const,
+        ),
+      ]),
+      revision,
+    }));
+
   const list: PreviewManager["Service"]["list"] = Effect.fn("PreviewManager.list")(
     function* (input) {
       return yield* SynchronizedRef.get(stateRef).pipe(
@@ -492,6 +505,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     adjust,
     close,
     registerBeforeClose,
+    restore,
     list,
     events,
     subscribeEvents: PubSub.subscribe(eventsPubSub),

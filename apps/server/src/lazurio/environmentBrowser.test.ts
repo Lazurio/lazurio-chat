@@ -11,7 +11,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
-import type { PreviewAutomationStatus } from "@t3tools/contracts/previewAutomation";
+import type {
+  PreviewAutomationSnapshot,
+  PreviewAutomationStatus,
+} from "@t3tools/contracts/previewAutomation";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Function from "effect/Function";
@@ -50,8 +53,10 @@ const agent = {
 const site = Effect.acquireRelease(
   Effect.promise(async () => {
     const together: Array<() => void> = [];
+    const visits: Array<string> = [];
     const server = NodeHttp.createServer((request, response) => {
       const path = request.url!;
+      visits.push(path);
       if (path.endsWith("/report.txt")) {
         response.setHeader("content-disposition", "attachment");
         const end = () => response.end(`the report from ${path}`);
@@ -64,6 +69,7 @@ const site = Effect.acquireRelease(
       response.setHeader("content-type", "text/html");
       return response.end(
         `<title>${request.headers.cookie ?? "nobody"}</title>
+        <input>
         <a href="/" target="_blank">Next</a>
         <a href="/report.txt">Report</a>
         <a href="/a/report.txt" download>A</a>
@@ -74,6 +80,7 @@ const site = Effect.acquireRelease(
     const { port } = server.address() as NodeNet.AddressInfo;
     return {
       server,
+      visits,
       // Two sites: cookies do not divide by port.
       url: `http://127.0.0.1:${port}/`,
       other: `http://localhost:${port}/`,
@@ -82,9 +89,9 @@ const site = Effect.acquireRelease(
   ({ server }) => Effect.sync(() => server.close().closeAllConnections()),
 );
 
-/** The Environment's browser with someone signed in, and T3's service on top of it. */
+/** The Environment's browser with someone signed in. */
 const environment = Effect.gen(function* () {
-  const { url, other } = yield* site;
+  const { url, other, visits } = yield* site;
   const root = yield* Effect.acquireRelease(
     Effect.promise(() =>
       NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-environment-browser-")),
@@ -142,69 +149,83 @@ const environment = Effect.gen(function* () {
   });
   const person = yield* Effect.promise(() => shared.newPage());
   yield* Effect.promise(() => person.goto(url));
-  const contexts = environmentBrowser(endpoint, root, incoming);
-  const restored: Array<Parameters<typeof contexts.keepPageSize>[1]> = [];
-  const services = yield* Layer.build(
-    ServerBrowser.layer.pipe(
-      Layer.provideMerge(
-        Layer.mergeAll(
-          Broker.layer,
-          Manager.layer,
-          Layer.succeed(ServerEnvironment.ServerEnvironment, {
-            getEnvironmentId: Effect.succeed(agent.environmentId),
-            getDescriptor: Effect.die("unused descriptor"),
-          }),
-          PreviewBrowser.layer.pipe(Layer.provide(FetchHttpClient.layer)),
-          DesktopChannel.layer,
-          PreviewAgentActivity.layer,
-          Layer.succeed(ServerBrowser.ServerBrowserContextsProvider, {
-            ...contexts,
-            keepPageSize: (...page: Parameters<typeof contexts.keepPageSize>) => {
-              restored.push(page[1]);
-              return contexts.keepPageSize(...page);
-            },
-          }),
-        ),
-      ),
-      Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-environment-" })),
-      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-    ),
-  );
   const held = async () => {
     const list = NodePath.join(root, "lazurio-browser", "holders", "t3-chat.json");
     return JSON.parse(await NodeFSP.readFile(list, "utf8")) as unknown;
   };
-  yield* Effect.yieldNow;
   return {
-    services,
+    endpoint,
+    root,
+    incoming,
     shared,
     person,
     url,
     other,
+    visits,
     held,
     downloads,
     kept,
-    restored,
+    restored: [] as Array<{ readonly width: number; readonly height: number }>,
   };
 });
 
 type Given = Effect.Success<typeof environment>;
+type Services =
+  | Broker.PreviewAutomationBroker
+  | Manager.PreviewManager
+  | ServerBrowser.ServerBrowser
+  | Scope.Scope;
 
-const inEnvironment = <A, E>(
-  test: (
-    given: Given,
-  ) => Effect.Effect<
-    A,
-    E,
-    | Broker.PreviewAutomationBroker
-    | Manager.PreviewManager
-    | ServerBrowser.ServerBrowser
-    | Scope.Scope
-  >,
+/** Runs `use` on T3's service on top of the browser. The next one starts with what this one leaves. */
+const withServer = <A, E>(
+  { endpoint, root, incoming, restored }: Given,
+  use: Effect.Effect<A, E, Services>,
+  isOpen = (_threadId: ThreadId) => Effect.succeed(true),
 ) =>
-  Effect.scoped(
-    Effect.flatMap(environment, (given) => Effect.provide(test(given), given.services)),
+  // The browser offers itself to agents in a fiber of its own.
+  Effect.andThen(Effect.yieldNow, use).pipe(
+    Effect.provide(
+      ServerBrowser.layer.pipe(
+        Layer.provide(
+          Layer.effect(
+            ServerBrowser.ServerBrowserContextsProvider,
+            Effect.map(
+              environmentBrowser({ isOpen, endpoint, runtimeDir: root, downloads: incoming }),
+              (contexts) => ({
+                ...contexts,
+                keepPageSize: (...page: Parameters<typeof contexts.keepPageSize>) => {
+                  restored.push(page[1]);
+                  return contexts.keepPageSize(...page);
+                },
+              }),
+            ),
+          ),
+        ),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            Broker.layer,
+            Manager.layer,
+            Layer.succeed(ServerEnvironment.ServerEnvironment, {
+              getEnvironmentId: Effect.succeed(agent.environmentId),
+              getDescriptor: Effect.die("unused descriptor"),
+            }),
+            PreviewBrowser.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+            DesktopChannel.layer,
+            PreviewAgentActivity.layer,
+          ),
+        ),
+        Layer.provideMerge(ServerConfig.layerTest(process.cwd(), NodePath.join(root, "chat"))),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
+    Effect.scoped,
   );
+
+const inBrowser = <A, E>(test: (given: Given) => Effect.Effect<A, E, Scope.Scope>) =>
+  Effect.scoped(Effect.flatMap(environment, test));
+
+const inEnvironment = <A, E>(test: (given: Given) => Effect.Effect<A, E, Services>) =>
+  inBrowser((given) => withServer(given, test(given)));
 
 /** What `opening` returns, and the page that it opened in the shared browser. */
 const withPage = <A, E, R>({ shared }: Given, opening: Effect.Effect<A, E, R>) =>
@@ -266,12 +287,14 @@ const targetId = async (page: Page) => {
   return (await session.send("Target.getTargetInfo")).targetInfo.targetId;
 };
 
-/** What Lazurio reads while `pages` are open in Chat. */
-const holding = async (...pages: ReadonlyArray<Page>) => ({
+/** What Lazurio reads while `pages` are open in Chat, some of them not taken over yet. */
+const holding = async (pages: ReadonlyArray<Page>, free: ReadonlyArray<Page> = []) => ({
   schema: "lazurio.browser-holder.v1",
   strip: "t3-chat",
   label: "Lazurio Chat",
   tabs: await Promise.all(pages.map(targetId)),
+  ...(free.length > 0 && { free: await Promise.all(free.map(targetId)) }),
+  server: { pid: process.pid, start: expect.any(Number) as number },
 });
 
 /** A question on someone else's page. It stays open until the test answers it. */
@@ -289,7 +312,7 @@ it.live("an agent's tab is a window of the shared browser and ends alone", () =>
       const manager = yield* Manager.PreviewManager;
       const [first, page] = yield* withPage(given, asAgent(url));
       expect(first.title).toBe("user=shared");
-      yield* Effect.promise(async () => expect(await held()).toEqual(await holding(page)));
+      yield* Effect.promise(async () => expect(await held()).toEqual(await holding([page])));
       yield* Effect.all(
         [
           manager.close({ threadId, tabId: first.tabId! }),
@@ -301,7 +324,7 @@ it.live("an agent's tab is a window of the shared browser and ends alone", () =>
 
       const [second, next] = yield* withPage(given, asAgent(other));
       expect(second.title).toBe("user=shared");
-      yield* Effect.promise(async () => expect(await held()).toEqual(await holding(next)));
+      yield* Effect.promise(async () => expect(await held()).toEqual(await holding([next])));
     }),
   ),
 );
@@ -333,8 +356,178 @@ it.live("a page that a tab opens is Chat's too", () =>
         Effect.promise(() => page.click("a[target=_blank]")),
       );
       yield* Effect.promise(async () =>
-        expect.poll(given.held, { timeout: 10_000 }).toEqual(await holding(page, opened)),
+        expect.poll(given.held, { timeout: 10_000 }).toEqual(await holding([page, opened])),
       );
+    }),
+  ),
+);
+
+/** An agent's tab and a person's, each with something typed in its page. */
+const typedIn = (given: Given) =>
+  Effect.gen(function* () {
+    const [{ tabId }, page] = yield* withPage(given, asAgent(given.url));
+    const agents = { tabId: tabId!, page, typed: "from the agent" };
+    const persons = { ...(yield* asPerson(given)), typed: "from the person" };
+    for (const { page, typed } of [agents, persons])
+      yield* Effect.promise(() => page.fill("input", typed));
+    return { agents, persons };
+  });
+
+/** The thread's tabs as every client gets them. */
+const listed = Effect.flatMap(Manager.PreviewManager, (manager) =>
+  Effect.map(manager.list({ threadId }), ({ sessions }) => sessions),
+);
+
+const readField = (tabId: string) =>
+  Effect.flatMap(Broker.PreviewAutomationBroker, (broker) =>
+    broker.invoke({
+      scope: agent,
+      tabId,
+      operation: "evaluate",
+      input: { expression: `document.querySelector("input").value` },
+    }),
+  );
+
+it.live("the next server finds the tabs of the last one as they were left", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      const { held, visits } = given;
+      const { agents, persons } = yield* withServer(given, typedIn(given));
+      const pages = [agents.page, persons.page];
+      yield* Effect.promise(async () => expect(await held()).toEqual(await holding(pages)));
+      const visited = visits.length;
+
+      yield* withServer(
+        given,
+        Effect.gen(function* () {
+          const broker = yield* Broker.PreviewAutomationBroker;
+          expect((yield* listed).map(({ tabId }) => tabId).toSorted()).toEqual(
+            [agents.tabId, persons.tabId].toSorted(),
+          );
+          yield* Effect.promise(async () =>
+            expect.poll(held, { timeout: 10_000 }).toEqual(await holding(pages)),
+          );
+          const { control } = yield* broker.invoke<PreviewAutomationStatus>({
+            scope: agent,
+            tabId: agents.tabId,
+            operation: "status",
+            input: {},
+          });
+          expect(control?.ownedByCaller).toBe(true);
+          expect(yield* readField(agents.tabId)).toBe(agents.typed);
+          yield* watch(persons.tabId);
+          expect(yield* Effect.promise(() => persons.page.inputValue("input"))).toBe(persons.typed);
+        }),
+      );
+      expect(visits).toHaveLength(visited);
+    }),
+  ),
+);
+
+it.live("a tab whose page has closed meanwhile says so and loads nothing", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      const { agents, persons } = yield* withServer(given, typedIn(given));
+      yield* Effect.promise(() => agents.page.close());
+      const visited = given.visits.length;
+      yield* withServer(
+        given,
+        Effect.gen(function* () {
+          const broker = yield* Broker.PreviewAutomationBroker;
+          const tab = (yield* listed).find(({ tabId }) => tabId === agents.tabId);
+          expect(tab?.navStatus).toMatchObject({
+            _tag: "LoadFailed",
+            url: given.url,
+            description: "ERR_BROWSER_CLOSED",
+          });
+          const { loadError } = yield* broker.invoke<PreviewAutomationSnapshot>({
+            scope: agent,
+            tabId: agents.tabId,
+            operation: "snapshot",
+            input: {},
+          });
+          expect(loadError).toMatchObject({ url: given.url, description: "ERR_BROWSER_CLOSED" });
+          expect(yield* readField(persons.tabId)).toBe(persons.typed);
+        }),
+      );
+      expect(given.visits).toHaveLength(visited);
+    }),
+  ),
+);
+
+it.live("an archived thread's tabs do not come back, and Lazurio may close their pages", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      yield* withServer(given, typedIn(given));
+      yield* withServer(
+        given,
+        Effect.gen(function* () {
+          expect(yield* listed).toEqual([]);
+          yield* Effect.promise(() => expect(given.held()).rejects.toThrow("ENOENT"));
+        }),
+        () => Effect.succeed(false),
+      );
+    }),
+  ),
+);
+
+it.live("a page that waits at a dialog holds up no other tab until someone answers it", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      const { held } = given;
+      const { agents, persons } = yield* withServer(given, typedIn(given));
+      const pages = [agents.page, persons.page];
+      const { dialog, answer } = yield* ask(agents.page);
+      yield* withServer(
+        given,
+        Effect.gen(function* () {
+          expect(yield* readField(persons.tabId)).toBe(persons.typed);
+          yield* Effect.promise(async () =>
+            expect(await held()).toEqual(await holding(pages, [agents.page])),
+          );
+          yield* Effect.promise(() => dialog.accept());
+          expect(yield* Effect.promise(() => answer)).toBe(true);
+          expect(yield* readField(agents.tabId)).toBe(agents.typed);
+          yield* Effect.promise(async () => expect(await held()).toEqual(await holding(pages)));
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("a tab ends with its page, also with one that waits at a dialog", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      const { agents, persons } = yield* withServer(given, typedIn(given));
+      const { answer } = yield* ask(agents.page);
+      void answer.catch(Function.constVoid);
+      yield* withServer(
+        given,
+        Effect.gen(function* () {
+          expect(yield* readField(persons.tabId)).toBe(persons.typed);
+          yield* Effect.promise(() => agents.page.close());
+          yield* Effect.promise(async () =>
+            expect.poll(given.held, { timeout: 10_000 }).toEqual(await holding([persons.page])),
+          );
+          expect((yield* listed).map(({ tabId }) => tabId)).toEqual([persons.tabId]);
+        }),
+      );
+    }),
+  ),
+);
+
+it.live("a server that stops cancels the open dialogs of its own tabs only", () =>
+  inBrowser((given) =>
+    Effect.gen(function* () {
+      const { person } = given;
+      const others = yield* ask(person);
+      const own = yield* withServer(
+        given,
+        Effect.flatMap(typedIn(given), ({ agents }) => ask(agents.page)),
+      );
+      expect(yield* Effect.promise(() => own.answer)).toBe(false);
+      yield* Effect.promise(() => others.dialog.accept());
+      expect(yield* Effect.promise(() => others.answer)).toBe(true);
     }),
   ),
 );

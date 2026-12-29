@@ -1,6 +1,9 @@
 // oxlint-disable effecttsgo/global-fetch -- Owns the Playwright connection outside the Effect runtime, as T3's own contexts do.
 import type { ConnectOverCDPTransport } from "playwright-core";
 
+/** How long the server's start waits for the browser to say which pages it has. */
+const PAGES_TIMEOUT_MS = 5_000;
+
 /** The parts of a DevTools message that say whose page it is about. */
 interface Message {
   readonly id?: number;
@@ -23,8 +26,30 @@ interface Attached extends Message {
   };
 }
 
+/** Its news that a page has closed, or that one of Playwright's other sessions of it has. */
+interface Detached extends Message {
+  readonly params: { readonly targetId: string };
+}
+
 const isAttached = (message: Message): message is Attached =>
   message.method === "Target.attachedToTarget";
+const isDetached = (message: Message): message is Detached =>
+  message.method === "Target.detachedFromTarget";
+
+/** The browser's pages that are not empty. It gives nothing when the browser does not say. */
+export const openPages = async (endpoint: string): Promise<ReadonlySet<string> | undefined> => {
+  try {
+    const response = await fetch(new URL("/json/list", endpoint), {
+      signal: AbortSignal.timeout(PAGES_TIMEOUT_MS),
+    });
+    const targets = (await response.json()) as ReadonlyArray<{ id: string; url: string }>;
+    return new Set(targets.filter(({ url }) => url !== "about:blank").map(({ id }) => id));
+  } catch (error) {
+    // Nobody listens there, so the browser has ended and its pages with it.
+    const { code } = ((error as Error).cause ?? {}) as { readonly code?: string };
+    return code === "ECONNREFUSED" ? new Set() : undefined;
+  }
+};
 
 /**
  * A connection to a browser that others use too. It shows Playwright only the pages that Chat opens
@@ -35,7 +60,9 @@ const isAttached = (message: Message): message is Attached =>
 export const connectToOwnPages = async (
   endpoint: string,
   timeoutMs: number,
-): Promise<ConnectOverCDPTransport> => {
+  /** Pages that Chat has open from before. They wait for `showKept`. */
+  kept: ReadonlySet<string>,
+) => {
   const version = await fetch(new URL("/json/version", endpoint), {
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -48,6 +75,9 @@ export const connectToOwnPages = async (
   /** Requests for a new page. The browser attaches to the page before it answers with its id. */
   const opening = new Set<number>();
   const undecided: Array<Attached> = [];
+  const waiting = new Map<string, Attached>();
+  /** Whom to tell that a page has closed, also one that Playwright does not know yet. */
+  const closing = new Map<string, () => void>();
   let lastOrder = 0;
 
   /** A command that is not Playwright's. Its id is below zero, so that the answer ends here. */
@@ -60,7 +90,9 @@ export const connectToOwnPages = async (
   const decide = () => {
     for (const message of undecided.splice(0)) {
       const { sessionId, targetInfo, waitingForDebugger } = message.params;
-      if (own.has(targetInfo.targetId) || own.has(targetInfo.openerId ?? "")) {
+      if (kept.has(targetInfo.targetId)) {
+        waiting.set(targetInfo.targetId, message);
+      } else if (own.has(targetInfo.targetId) || own.has(targetInfo.openerId ?? "")) {
         own.add(targetInfo.targetId);
         pass(message);
       } else if (opening.size > 0) {
@@ -93,6 +125,12 @@ export const connectToOwnPages = async (
       decide();
       return;
     }
+    // Another session of a page is one of the session that asked for it.
+    if (isDetached(message) && message.sessionId === undefined) {
+      const { targetId } = message.params;
+      waiting.delete(targetId);
+      closing.get(targetId)?.();
+    }
     if (opening.delete(id)) {
       if (result?.targetId) own.add(result.targetId);
       // Before the answer, because Playwright then looks for the page.
@@ -101,5 +139,20 @@ export const connectToOwnPages = async (
     pass(message);
   });
   socket.addEventListener("close", ({ reason }) => transport.onclose?.(reason));
-  return transport;
+
+  /**
+   * Shows Playwright one of the kept pages, and says when it has closed or the browser does not have
+   * it. Each comes alone, because one that waits at a dialog would hold up the others.
+   */
+  const showKept = (targetId: string, closed: () => void) => {
+    const message = waiting.get(targetId);
+    if (!message) return closed();
+    waiting.delete(targetId);
+    own.add(targetId);
+    closing.set(targetId, closed);
+    // With its opener, Playwright would report a new popup of that page.
+    const { openerId: _, ...targetInfo } = message.params.targetInfo;
+    pass({ ...message, params: { ...message.params, targetInfo } });
+  };
+  return { transport, showKept };
 };
