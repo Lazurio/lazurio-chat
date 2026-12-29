@@ -3901,7 +3901,8 @@ const make = Effect.gen(function* () {
       if (settleTimer !== null) clearTimeout(settleTimer);
       settleTimer = setTimeout(() => {
         settleTimer = null;
-        if (viewerClosed || streamPaused || (!motion && !mayHaveDropped)) return;
+        const outdated = sizesDiffer(lastFrame?.size, currentPageSize(tab));
+        if (viewerClosed || streamPaused || (!motion && !mayHaveDropped && !outdated)) return;
         mayHaveDropped = false;
         if (motion) {
           motion = false;
@@ -3971,7 +3972,7 @@ const make = Effect.gen(function* () {
         return false;
       }
       refusedButtons.add(message.button);
-      // Chromium can draw no frame after a resize, and an idle page never sends another.
+      // The still that follows a resize may not have come yet, or may have failed.
       if (sizesDiffer(lastFrame?.size, current) && !recovering) {
         recovering = true;
         void pushStill(true).finally(() => {
@@ -3988,6 +3989,8 @@ const make = Effect.gen(function* () {
       selectPress: null,
       selectMenu: null,
       push: (next) => {
+        // Chromium can draw no frame after a resize, and an idle page never sends another.
+        if (next._tag === "viewport") scheduleSettle();
         // Dropped frames must still release Chromium.
         if (Queue.offerUnsafe(output, next)) return;
         if (next._tag === "frame") {
