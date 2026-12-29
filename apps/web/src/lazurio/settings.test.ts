@@ -81,7 +81,7 @@ it("keeps the design's order and folds the rest of T3 away", () => {
 });
 
 it("leaves out only the skills where the Platform has none to show", () => {
-  const skills = "/settings/lazurio/skills";
+  const skills = "/settings/lazurio/skills" as SettingsPath;
   expect(allOf(list(true, { withSkills: false }))).toEqual(
     allOf(list(true)).filter((path) => path !== skills),
   );
