@@ -34,7 +34,7 @@ The seam in `preview/ServerBrowser.ts` has two members more than upstream's. Bot
 
 One correction in the same file helps every browser. Chromium can draw no frame after a resize, and an idle page never sends another. The panel then kept a blurred picture of the old size, and upstream refused the first click on it. A window on a real screen does this often. A viewer now gets a still 200 ms after a resize that brought no frame. Remove it when upstream does the same.
 
-Two more are upstream's own fixes that it has not merged yet. A window that a page opens goes to whoever controls that page, also after a person has taken over from an agent ([pingdotgg/t3code#47878](https://github.com/pingdotgg/t3code/pull/47878)). Archiving a thread closes its tabs ([pingdotgg/t3code#61598](https://github.com/pingdotgg/t3code/pull/61598)). Drop each one with the upstream release that brings it.
+Three more are upstream's own fixes that it has not merged yet. A window that a page opens goes to whoever controls that page, also after a person has taken over from an agent ([pingdotgg/t3code#47878](https://github.com/pingdotgg/t3code/pull/47878)). Archiving a thread closes its tabs ([pingdotgg/t3code#61598](https://github.com/pingdotgg/t3code/pull/61598)). A tab that an agent opens belongs to its thread, not to one run of the agent, so an agent that waited more than two minutes for an answer can go on in it ([pingdotgg/t3code#59020](https://github.com/pingdotgg/t3code/pull/59020)). Drop each one with the upstream release that brings it.
 
 ## Limits
 
