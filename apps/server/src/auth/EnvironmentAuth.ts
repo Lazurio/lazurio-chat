@@ -48,6 +48,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerConfig from "../config.ts";
+import { LinkDirection } from "../lazurio/linkDirection.ts";
 import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
@@ -883,6 +884,7 @@ export const make = Effect.gen(function* () {
   const descriptor = yield* policy.getDescriptor();
   const config = yield* ServerConfig.ServerConfig;
   const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
+  const { inboundRefused } = yield* LinkDirection;
   const devAuth = resolveReusableDevAuth(config);
 
   const authenticateToken = (
@@ -1499,6 +1501,13 @@ export const make = Effect.gen(function* () {
     proofKeyThumbprint?: string,
     callerSessionId?: AuthSessionId,
   ) {
+    if (input?.purpose === "peer-link" && inboundRefused !== undefined) {
+      return yield* new ManagedLimits.ManagedPolicyRefusedError({
+        organization: "Lazurio",
+        action: "links to this environment",
+        detail: "so it creates no pairing code for one",
+      });
+    }
     const issued = yield* createPairingLink({
       ...(callerSessionId !== undefined ? { callerSessionId } : {}),
       ...(proofKeyThumbprint ? { proofKeyThumbprint } : {}),
@@ -1752,6 +1761,9 @@ export const make = Effect.gen(function* () {
               : "read-only",
             peerLink: session.peerLink === true,
           } satisfies McpClientSession;
+          if (session.peerLink === true && inboundRefused !== undefined) {
+            return yield* new ServerAuthInvalidCredentialError({ diagnostic: inboundRefused });
+          }
           if (session.peerLink !== true || session.expiresAt === undefined) return client;
           return {
             ...client,

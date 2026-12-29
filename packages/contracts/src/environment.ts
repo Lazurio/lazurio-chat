@@ -290,6 +290,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 
+/** What kind of Lazurio environment this is. Links between them go one way: personal, work, team. */
+export const LazurioEnvironmentTier = Schema.Literals(["personal", "work", "team"]);
+export type LazurioEnvironmentTier = typeof LazurioEnvironmentTier.Type;
+
 export const ExecutionEnvironmentDescriptor = Schema.Struct({
   environmentId: EnvironmentId,
   label: TrimmedNonEmptyString,
@@ -305,6 +309,8 @@ export const ExecutionEnvironmentDescriptor = Schema.Struct({
    */
   alwaysOn: Schema.optionalKey(Schema.Boolean),
   capabilities: ExecutionEnvironmentCapabilities,
+  /** Absent outside Lazurio, on older servers, and when a newer one names a tier not known here. */
+  lazurioEnvironmentTier: ForwardCompatibleOptional(LazurioEnvironmentTier),
 });
 export type ExecutionEnvironmentDescriptor = typeof ExecutionEnvironmentDescriptor.Type;
 

@@ -139,6 +139,7 @@ import { savedBackendStatus } from "./SavedEnvironmentRows";
 import { SettingsSearchTarget } from "./settingsLayout";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { isPressMove } from "~/lib/pressPointer";
+import { linksOneWay } from "~/lazurio/linkDirection";
 
 type GT = ReturnType<typeof useGT>;
 type Messages = ReturnType<typeof useMessages>;
@@ -269,7 +270,7 @@ function useConnectMachines() {
   };
 }
 
-function useFleetGraph() {
+export function useFleetGraph() {
   const gt = useGT();
   const m = useMessages();
   const { environments } = useEnvironments();
@@ -329,6 +330,7 @@ function useFleetGraph() {
       offersLinks,
       canWriteAccess: writable.has(environment.environmentId),
       hasLinkAddress: (machineById.get(environment.environmentId)?.urls.length ?? 0) > 0,
+      linksOneWay: linksOneWay(environment),
       outgoing:
         list === undefined
           ? { state: connected && !offersLinks ? "off" : "unknown" }

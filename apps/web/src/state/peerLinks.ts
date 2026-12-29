@@ -25,6 +25,7 @@ import { relayEnvironmentDiscovery } from "./relay";
 import { useEnvironmentQuery } from "./query";
 import { useEnvironmentsWithScope } from "./session";
 import { useAtomCommand } from "./use-atom-command";
+import { linkingBothWays } from "../lazurio/linkDirection";
 
 export const peerLinkEnvironment = createPeerLinkEnvironmentAtoms(connectionAtomRuntime);
 
@@ -155,7 +156,7 @@ export function useLinkThroughRoutes(sourceId: EnvironmentId, enabled: boolean) 
   const { environments } = useEnvironments();
   const writable = useEnvironmentsWithScope(environments, AuthAccessWriteScope);
   const nowMinute = useNowMinute();
-  const hosts = environments
+  const hosts = linkingBothWays(environments, sourceId)
     .filter(
       (environment) =>
         enabled &&
@@ -198,7 +199,9 @@ export function useLinkBackOffers(
     connect: discovery.environments,
   }).find((machine) => machine.environmentId === sourceId);
   const wanted = new Set(targetIds);
-  const targets = environments.filter((environment) => wanted.has(environment.environmentId));
+  const targets = linkingBothWays(environments, sourceId).filter((environment) =>
+    wanted.has(environment.environmentId),
+  );
   const listed = targets
     .filter(
       (target) =>
