@@ -19,12 +19,19 @@ it("requires a Czech decision on every upstream product name", () => {
     expect(translation, key).not.toEqual(en[key as keyof typeof en]);
   }
   expect(nameCatalog(cs)).toEqual(cs);
+  // Czech also names upstream's users where a usage figure compares the person with them.
+  // English says "people" there, and so may every other language.
+  const named = new Set(mentions(en));
+  const kept = mentions(cs).filter((key) => named.has(key));
   const catalogs = import.meta.glob<Record<string, unknown>>("../i18n/translations/*.json", {
     eager: true,
     import: "default",
   });
   for (const [file, catalog] of Object.entries(catalogs)) {
-    expect(mentions(nameCatalog(catalog)), file).toEqual(mentions(cs));
+    expect(
+      mentions(nameCatalog(catalog)).filter((key) => named.has(key)),
+      file,
+    ).toEqual(kept);
   }
 });
 
@@ -65,7 +72,7 @@ it("names only the source, including compiled tags, and keeps variables and fact
   expect(renderToStaticMarkup(<T>Get T3 Code</T>)).toBe("Get T3 Code");
   expect(mSource(message)).toBe(expected);
   for (const text of [
-    "Browser previews are only available in the T3 Code desktop app.",
+    "Preview is only available in the T3 Code desktop app.",
     "Open T3 Code in the desktop app to use the in-app preview.",
   ]) {
     expect(mSource(msg(text))).toBe(text);
