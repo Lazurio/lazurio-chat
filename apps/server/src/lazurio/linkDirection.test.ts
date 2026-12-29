@@ -319,6 +319,8 @@ describe("linking", () => {
         const a = yield* linking(from);
         const refused = yield* linkTo(a.links, b).pipe(Effect.flip);
         expect(refused.message).toMatch(/links only to|does not link to/);
+        // A Team environment on an older version names no tier, so it is not called something else.
+        expect(refused.message.includes("update Lazurio Chat there")).toBe(to === undefined);
         // Its one-use code is still there to spend, and nothing signed in.
         expect(yield* b.auth.listPairingLinks()).toHaveLength(1);
         expect(yield* b.linkedSessions).toEqual([]);

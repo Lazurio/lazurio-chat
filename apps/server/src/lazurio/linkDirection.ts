@@ -78,7 +78,11 @@ export const forTier = (tier: Tier) => {
         (tier === "personal" && target !== undefined && target !== "work"
           ? `A Personal environment links only to Work environments, and ${peer.label} is not one.`
           : tier === "work" && target !== "team"
-            ? `A Work environment links only to Team environments, and ${peer.label} is not one.`
+            ? `A Work environment links only to Team environments, and ${peer.label} ${
+                target === undefined
+                  ? "does not state that it is one. If it is, update Lazurio Chat there, then link again."
+                  : "is not one."
+              }`
             : undefined);
       return refused === undefined
         ? Effect.void
