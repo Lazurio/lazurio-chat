@@ -23,8 +23,8 @@ const T3_SECTIONS = Object.keys(import.meta.glob("../routes/_chat.settings.*.tsx
   .filter((path) => !NOT_SECTIONS.includes(path))
   .toSorted() as SettingsPath[];
 
-const list = (withPlatform: boolean, withSecrets = true) =>
-  listSettingsSections(settingsNavGroups(withSecrets), withPlatform);
+const list = (withPlatform: boolean, { withSecrets = true, withSkills = true } = {}) =>
+  listSettingsSections(settingsNavGroups(withSecrets), withPlatform, withSkills);
 const allOf = ({ groups, advanced }: ReturnType<typeof list>) => [
   ...groups.flatMap(({ paths }) => paths),
   ...advanced,
@@ -60,7 +60,13 @@ it("keeps the design's order and folds the rest of T3 away", () => {
       "/settings/chat",
       "/settings/keybindings",
     ],
-    ["Agents", "/settings/providers", "/settings/lazurio/agents", "/settings/scheduled-tasks"],
+    [
+      "Agents",
+      "/settings/providers",
+      "/settings/lazurio/agents",
+      "/settings/lazurio/skills",
+      "/settings/scheduled-tasks",
+    ],
     ["Code", "/settings/projects"],
     [
       "Connections",
@@ -71,7 +77,15 @@ it("keeps the design's order and folds the rest of T3 away", () => {
     ],
   ]);
   expect(list(true).advanced).toContain("/settings/connections");
-  expect(list(true, false).advanced).not.toContain("/settings/secrets");
+  expect(list(true, { withSecrets: false }).advanced).not.toContain("/settings/secrets");
+});
+
+it("leaves out only the skills where the Platform has none to show", () => {
+  const skills = "/settings/lazurio/skills";
+  expect(allOf(list(true, { withSkills: false }))).toEqual(
+    allOf(list(true)).filter((path) => path !== skills),
+  );
+  expect(allOf(list(false))).not.toContain(skills);
 });
 
 it("has the same short list without the Platform, with T3's environments in the Environment's place", () => {

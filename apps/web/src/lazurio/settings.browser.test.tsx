@@ -199,6 +199,40 @@ it("places the sections among T3's and keeps one frame between them", async () =
   expect(app.path()).toBe(THREAD);
 });
 
+it("lists the skills only where the Platform has them", async () => {
+  fakeShell.defineScreen();
+  await using app = await openApp("/settings/general");
+  await expect.element(section("Vault")).toBeVisible();
+  // An older Platform does not name its sections, and one without an Organization leaves skills out.
+  await expect.element(section("Skills")).not.toBeInTheDocument();
+  await searchField.fill("skills");
+  await expect.element(dialog.getByRole("option", { name: /^Skills/ })).not.toBeInTheDocument();
+  await searchField.fill("");
+  await act(() => app.router.navigate({ href: THREAD } as never));
+
+  await act(() => fakeShell.setShell({ settingsSections: ["agents", "vault"] }));
+  await act(() => app.router.navigate({ href: "/settings/general" } as never));
+  await expect.element(section("Vault")).toBeVisible();
+  await expect.element(section("Skills")).not.toBeInTheDocument();
+  await act(() => app.router.navigate({ href: THREAD } as never));
+
+  await act(() => fakeShell.setShell({ settingsSections: ["agents", "skills", "vault"] }));
+  await act(() => app.router.navigate({ href: "/settings/general" } as never));
+  await expect.element(section("Skills")).toBeVisible();
+  expect(names().slice(5, 9)).toEqual([
+    "Providers",
+    "Agent communication",
+    "Skills",
+    "Automations",
+  ]);
+  await searchField.fill("procedures");
+  await dialog.getByRole("option", { name: /^Skills/ }).click();
+  await expect.element(shown("skills")).toBeVisible();
+  expect(app.path()).toBe("/settings/lazurio/skills");
+  await searchField.fill("");
+  await expect.element(section("Skills")).toHaveAttribute("aria-current", "page");
+});
+
 it("follows the screen to another section and opens one from its address", async () => {
   fakeShell.defineScreen();
   await using app = await openApp("/settings/lazurio/start");
@@ -445,6 +479,18 @@ it("starts with the list on a phone, and the arrow and Back return to it", async
   await back.click();
   await expect.element(dialog).not.toBeInTheDocument();
   expect(app.path()).toBe(THREAD);
+});
+
+it("opens the skills from the phone's list", async () => {
+  fakeShell.defineScreen();
+  await using app = await openApp(THREAD, PHONE);
+  await act(() => fakeShell.setShell({ settingsSections: ["skills"] }));
+  await act(() => app.router.navigate({ href: "/settings" } as never));
+  await section("Skills").click();
+  await expect.element(shown("skills")).toBeVisible();
+  await expect.element(heading("Skills")).toBeVisible();
+  await back.click();
+  await expect.element(section("Skills")).toBeVisible();
 });
 
 it("returns from a section opened by a link to where the link was", async () => {
