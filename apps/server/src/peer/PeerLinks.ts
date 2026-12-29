@@ -44,6 +44,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { LinkDirection } from "../lazurio/linkDirection.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerNameLookup from "./PeerNameLookup.ts";
 
@@ -107,7 +108,7 @@ export const LINK_CLIENT_NAME_PREFIX = "T3 Code · ";
 export class PeerLinks extends Context.Service<
   PeerLinks,
   {
-    /** Why links are off here, when a managed policy switches them off; links stay unlinkable. */
+    /** Why links are off here, by a managed policy or the link direction; links stay unlinkable. */
     readonly disabled?: string | undefined;
     readonly link: (input: PeerLinkCreateInput) => Effect.Effect<PeerLink, PeerLinkError>;
     /**
@@ -259,7 +260,10 @@ const make = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const isOwnLoopback = yield* LoopbackHost;
-  const disabled = managedCapabilityDenial(serverSettings.managedPolicy, "linkedEnvironments");
+  const linkDirection = yield* LinkDirection;
+  const disabled =
+    managedCapabilityDenial(serverSettings.managedPolicy, "linkedEnvironments") ??
+    linkDirection.outboundRefused;
 
   /** A fresh name for one link's token; the row records it. */
   const newSecretName = random.randomBytes(16).pipe(
@@ -553,6 +557,7 @@ const make = Effect.gen(function* () {
             input.expectedEnvironmentId,
             input.expectedLabel ?? input.expectedEnvironmentId,
           );
+    yield* linkDirection.checkTarget(peer);
     const row = yield* readRow(peer.environmentId);
     const stored = Option.isSome(row) ? yield* toLink(row.value) : undefined;
     const current =
@@ -845,6 +850,7 @@ const make = Effect.gen(function* () {
           message: `${link.label} runs a T3 Code version that cannot keep a linked agent's limits. Update it, then link again.`,
         });
       }
+      yield* linkDirection.checkTarget(peer);
       return {
         link: yield* withLabel(link, peer.label),
         url,
