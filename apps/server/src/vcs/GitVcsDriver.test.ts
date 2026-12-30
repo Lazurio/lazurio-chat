@@ -605,319 +605,6 @@ it.effect.each(["interrupt"] as const)(
     }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
-const LARGE_CAPTURE_PATHS = 1_000;
-// Runs real Git as a Linux host would, except that the first staging writes its objects and then
-// hangs, as if every flush took long.
-const makeLargeCapture = Effect.fn("test.makeLargeCapture")(function* (
-  options: {
-    readonly platform?: NodeJS.Platform;
-    readonly init?: ReadonlyArray<string>;
-    readonly before?: (input: VcsProcess.VcsProcessInput) => Effect.Effect<void, VcsError>;
-    readonly otherFileSystem?: true;
-  } = {},
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const live = yield* VcsProcess.VcsProcess;
-  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-large-checkpoint-" });
-  if (options.init) yield* runGit(cwd, options.init);
-  const { git, checkpointRef } = yield* makeCheckpointFixture(
-    yield* GitVcsDriver.makeVcsDriverShape(),
-    cwd,
-  );
-  yield* Effect.forEach(
-    Array.from({ length: LARGE_CAPTURE_PATHS }, (_, index) => index),
-    (index) => fs.writeFileString(path.join(cwd, `new-${index}.txt`), `content ${index}\n`),
-    { discard: true },
-  );
-  const commands: Array<ReadonlyArray<string>> = [];
-  let adds = 0;
-  let firstAddStopped = false;
-  const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
-    Effect.provideService(HostProcess.Platform, options.platform ?? "linux"),
-    Effect.provideService(VcsProcess.VcsProcess, {
-      run: (input) => {
-        commands.push(input.args);
-        if (!input.args.includes("add") || adds++ > 0)
-          return Effect.andThen(options.before?.(input) ?? Effect.void, live.run(input));
-        if (options.platform !== undefined) return live.run(input);
-        // Longer than the server takes to look at the file system and count.
-        if (options.otherFileSystem)
-          return Effect.tap(live.run(input), () => Effect.sleep("1500 millis"));
-        return Effect.gen(function* () {
-          const index = path.join(cwd, ".git/hanging-add-index");
-          yield* fs.copyFile(input.env!.GIT_INDEX_FILE!, index).pipe(Effect.orDie);
-          yield* live.run({
-            ...input,
-            args: input.args.map((arg) =>
-              arg.startsWith("core.fsync=") ? "core.fsync=none" : arg,
-            ),
-            env: { ...input.env, GIT_INDEX_FILE: index },
-          });
-          return yield* Effect.never;
-        }).pipe(Effect.onInterrupt(() => Effect.sync(() => (firstAddStopped = true))));
-      },
-    }),
-  );
-  // The runner's temporary folder can be on any file system.
-  const { type } = yield* Effect.promise(() => NodeFSP.statfs(cwd));
-  const fileSystems = new Set(options.otherFileSystem ? [] : [type]);
-  const packs = fs
-    .readDirectory(path.join(cwd, ".git/objects/pack"))
-    .pipe(Effect.map((names) => names.map((name) => path.extname(name)).sort()));
-  return {
-    cwd,
-    git,
-    checkpointRef,
-    capture: driver.checkpoints
-      .captureCheckpoint({ cwd, checkpointRef })
-      .pipe(Effect.provideService(GitVcsDriver.LargeCaptureFileSystems, fileSystems)),
-    commands,
-    firstAddStopped: () => firstAddStopped,
-    packs,
-  };
-});
-const commandsNamed = (commands: ReadonlyArray<ReadonlyArray<string>>, name: string) =>
-  commands.filter((args) => args.includes(name));
-
-it.live.each(["sha1", "sha256"] as const)(
-  "a large %s checkpoint publishes one flushed pack before its ref",
-  (format) =>
-    Effect.gen(function* () {
-      const { cwd, git, checkpointRef, capture, commands, firstAddStopped, packs } =
-        yield* makeLargeCapture({ init: ["init", `--object-format=${format}`] });
-      const loose = Number((yield* git(["count-objects"])).stdout.split(" ")[0]);
-
-      yield* capture;
-
-      assert.isTrue(firstAddStopped());
-      const adds = commandsNamed(commands, "add");
-      assert.lengthOf(adds, 2);
-      assert.include(adds[0]!, "core.fsync=objects,reference");
-      for (const args of [
-        adds[1]!,
-        ...commandsNamed(commands, "write-tree"),
-        ...commandsNamed(commands, "commit-tree"),
-      ])
-        assert.include(args, "core.fsync=pack,pack-metadata,-loose-object");
-      const [pack] = commandsNamed(commands, "pack-objects");
-      const [ref] = commandsNamed(commands, "update-ref");
-      assert.include(pack!, "core.fsync=objects,reference");
-      assert.include(ref!, "core.fsync=objects,reference");
-      assert.isBelow(commands.indexOf(pack!), commands.indexOf(ref!));
-      // Nothing keeps later repacks away from it, and no loose object was published.
-      const extensions = yield* packs;
-      assert.include(extensions, ".pack");
-      assert.include(extensions, ".idx");
-      assert.notInclude(extensions, ".keep");
-      assert.lengthOf(
-        extensions.filter((name) => name === ".pack"),
-        1,
-      );
-      assert.strictEqual(Number((yield* git(["count-objects"])).stdout.split(" ")[0]), loose);
-      assert.strictEqual(
-        (yield* git(["ls-tree", "-r", "--name-only", checkpointRef])).stdout.trim().split("\n")
-          .length,
-        LARGE_CAPTURE_PATHS + 1,
-      );
-      yield* git(["fsck", "--full"]);
-      assert.isEmpty(
-        (yield* (yield* FileSystem.FileSystem).readDirectory(`${cwd}/.git/objects`)).filter(
-          (name) => name.startsWith("tmp_"),
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
-it.live.each(["darwin", "win32"] as const)(
-  "a large checkpoint on %s stages once with batched flushes",
-  (platform) =>
-    Effect.gen(function* () {
-      const { capture, commands, packs } = yield* makeLargeCapture({ platform });
-
-      yield* capture;
-
-      const adds = commandsNamed(commands, "add");
-      assert.lengthOf(adds, 1);
-      assert.include(adds[0]!, "core.fsyncMethod=batch");
-      assert.isEmpty(commandsNamed(commands, "pack-objects"));
-      assert.isEmpty(yield* packs);
-    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
-it.live("a large checkpoint on an untested file system flushes each object", () =>
-  Effect.gen(function* () {
-    const { capture, commands, packs } = yield* makeLargeCapture({ otherFileSystem: true });
-
-    yield* capture;
-
-    const adds = commandsNamed(commands, "add");
-    assert.lengthOf(adds, 1);
-    assert.include(adds[0]!, "core.fsync=objects,reference");
-    assert.isEmpty(commandsNamed(commands, "pack-objects"));
-    assert.isEmpty(yield* packs);
-  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
-it.live.each(["write-tree", "commit-tree", "pack-objects", "update-ref"] as const)(
-  "a large checkpoint starts over with a flush per object when %s fails",
-  (command) =>
-    Effect.gen(function* () {
-      let failed = false;
-      const { git, checkpointRef, capture, commands } = yield* makeLargeCapture({
-        before: (input) => {
-          if (failed || !input.args.includes(command)) return Effect.void;
-          failed = true;
-          return Effect.fail(
-            new VcsProcessExitError({
-              operation: input.operation,
-              command: "git",
-              cwd: input.cwd,
-              exitCode: 128,
-              detail: "No space left on device",
-            }),
-          );
-        },
-      });
-
-      yield* capture;
-
-      const adds = commandsNamed(commands, "add");
-      assert.lengthOf(adds, 3);
-      const again = commands.slice(commands.indexOf(adds[2]!));
-      for (const name of ["add", "write-tree", "commit-tree", "update-ref"])
-        assert.include(commandsNamed(again, name)[0]!, "core.fsync=objects,reference", name);
-      assert.isEmpty(commandsNamed(again, "pack-objects"));
-      assert.lengthOf(
-        (yield* git(["ls-tree", "-r", "--name-only", checkpointRef])).stdout.trim().split("\n"),
-        LARGE_CAPTURE_PATHS + 1,
-      );
-      yield* git(["fsck", "--full"]);
-    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
-it.effect("a capture clears only old .keep files that a killed large checkpoint left", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-checkpoint-keep-" });
-    const driver = yield* GitVcsDriver.makeVcsDriverShape();
-    const { checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
-    yield* TestClock.setTime(1_900_000_000_000);
-    const packs = path.join(cwd, ".git/objects/pack");
-    const keep = Effect.fnUntraced(function* (name: string, contents: string, age: number) {
-      const file = path.join(packs, name);
-      yield* fs.writeFileString(file, contents);
-      const at = 1_900_000_000 - age;
-      yield* fs.utimes(file, at, at);
-    });
-    yield* keep("pack-old.keep", "t3 checkpoint\n", 2 * 3_600);
-    yield* keep("pack-live.keep", "t3 checkpoint\n", 60);
-    yield* keep("pack-user.keep", "", 2 * 3_600);
-
-    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
-
-    assert.deepEqual(
-      (yield* fs.readDirectory(packs)).filter((name) => name.endsWith(".keep")).sort(),
-      ["pack-live.keep", "pack-user.keep"],
-    );
-  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
-it.live("a repack before the ref exists keeps a large checkpoint's pack", () =>
-  Effect.gen(function* () {
-    const { git, checkpointRef, capture, packs } = yield* makeLargeCapture({
-      before: (input) =>
-        input.args.includes("update-ref")
-          ? runGit(input.cwd, ["repack", "-a", "-d", "-q"]).pipe(
-              Effect.provide(layerGitContract),
-              Effect.orDie,
-            )
-          : Effect.void,
-    });
-
-    yield* capture;
-
-    yield* git(["fsck", "--full"]);
-    yield* git(["rev-list", "--objects", checkpointRef]);
-    assert.notInclude(yield* packs, ".keep");
-  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
-it.live("a large checkpoint whose ref cannot be written leaves its pack to Git's cleanup", () =>
-  Effect.gen(function* () {
-    const { git, capture, packs } = yield* makeLargeCapture({
-      before: (input) =>
-        input.args.includes("update-ref")
-          ? Effect.fail(
-              new VcsProcessTimeoutError({
-                operation: input.operation,
-                command: "git",
-                cwd: input.cwd,
-                timeoutMs: 30_000,
-              }),
-            )
-          : Effect.void,
-    });
-
-    const error = yield* Effect.flip(capture);
-
-    assert.strictEqual(error._tag, "VcsProcessTimeoutError");
-    assert.strictEqual((yield* git(["for-each-ref", "refs/t3"])).stdout, "");
-    assert.notInclude(yield* packs, ".keep");
-    yield* git(["gc", "--quiet", "--prune=now"]);
-    yield* git(["fsck", "--full"]);
-  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
-it.live("a capture survives Git maintenance removing the empty object folders it makes", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-checkpoint-maintenance-" });
-    const { git, checkpointRef } = yield* makeCheckpointFixture(
-      yield* GitVcsDriver.makeVcsDriverShape(),
-      cwd,
-    );
-    // gc leaves one pack and no fanouts. Both later steps find new fanouts removed.
-    yield* git(["gc", "--quiet", "--prune=now"]);
-    const removed: Array<string> = [];
-    const pruneBefore = (step: string, fanout: string) =>
-      removed.some((entry) => entry.startsWith(step))
-        ? Effect.void
-        : git(["prune-packed"]).pipe(
-            Effect.andThen(fs.exists(fanout)),
-            Effect.tap((exists) =>
-              Effect.sync(() => {
-                if (!exists) removed.push(`${step} ${fanout}`);
-              }),
-            ),
-            Effect.orDie,
-          );
-    const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
-      Effect.provideService(FileSystem.FileSystem, {
-        ...fs,
-        chmod: (target, mode) =>
-          pruneBefore("chmod", target).pipe(Effect.andThen(fs.chmod(target, mode))),
-        link: (from, to) =>
-          (to.includes(".git/objects/")
-            ? pruneBefore("link", to.slice(0, to.lastIndexOf("/")))
-            : Effect.void
-          ).pipe(Effect.andThen(fs.link(from, to))),
-      }),
-    );
-
-    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
-
-    for (const step of ["chmod", "link"])
-      assert.isTrue(
-        removed.some((entry) => entry.startsWith(step)),
-        step,
-      );
-    assert.strictEqual((yield* git(["show", `${checkpointRef}:file.txt`])).stdout, "unstaged\n");
-    yield* git(["fsck", "--full"]);
-  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
-);
-
 // A file no older than the index that recorded it is racy: Git must read it, not trust its stat.
 // 2100-01-01, in seconds.
 const racyFileTime = 4_102_444_800;
@@ -3228,4 +2915,317 @@ it.effect("GitVcsDriver meters each git command once under its operation", () =>
     Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     Effect.provideService(Metric.MetricRegistry, new Map()),
   ),
+);
+
+const LARGE_CAPTURE_PATHS = 1_000;
+// Runs real Git as a Linux host would, except that the first staging writes its objects and then
+// hangs, as if every flush took long.
+const makeLargeCapture = Effect.fn("test.makeLargeCapture")(function* (
+  options: {
+    readonly platform?: NodeJS.Platform;
+    readonly init?: ReadonlyArray<string>;
+    readonly before?: (input: VcsProcess.VcsProcessInput) => Effect.Effect<void, VcsError>;
+    readonly otherFileSystem?: true;
+  } = {},
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const live = yield* VcsProcess.VcsProcess;
+  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-large-checkpoint-" });
+  if (options.init) yield* runGit(cwd, options.init);
+  const { git, checkpointRef } = yield* makeCheckpointFixture(
+    yield* GitVcsDriver.makeVcsDriverShape(),
+    cwd,
+  );
+  yield* Effect.forEach(
+    Array.from({ length: LARGE_CAPTURE_PATHS }, (_, index) => index),
+    (index) => fs.writeFileString(path.join(cwd, `new-${index}.txt`), `content ${index}\n`),
+    { discard: true },
+  );
+  const commands: Array<ReadonlyArray<string>> = [];
+  let adds = 0;
+  let firstAddStopped = false;
+  const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+    Effect.provideService(HostProcess.Platform, options.platform ?? "linux"),
+    Effect.provideService(VcsProcess.VcsProcess, {
+      run: (input) => {
+        commands.push(input.args);
+        if (!input.args.includes("add") || adds++ > 0)
+          return Effect.andThen(options.before?.(input) ?? Effect.void, live.run(input));
+        if (options.platform !== undefined) return live.run(input);
+        // Longer than the server takes to look at the file system and count.
+        if (options.otherFileSystem)
+          return Effect.tap(live.run(input), () => Effect.sleep("1500 millis"));
+        return Effect.gen(function* () {
+          const index = path.join(cwd, ".git/hanging-add-index");
+          yield* fs.copyFile(input.env!.GIT_INDEX_FILE!, index).pipe(Effect.orDie);
+          yield* live.run({
+            ...input,
+            args: input.args.map((arg) =>
+              arg.startsWith("core.fsync=") ? "core.fsync=none" : arg,
+            ),
+            env: { ...input.env, GIT_INDEX_FILE: index },
+          });
+          return yield* Effect.never;
+        }).pipe(Effect.onInterrupt(() => Effect.sync(() => (firstAddStopped = true))));
+      },
+    }),
+  );
+  // The runner's temporary folder can be on any file system.
+  const { type } = yield* Effect.promise(() => NodeFSP.statfs(cwd));
+  const fileSystems = new Set(options.otherFileSystem ? [] : [type]);
+  const packs = fs
+    .readDirectory(path.join(cwd, ".git/objects/pack"))
+    .pipe(Effect.map((names) => names.map((name) => path.extname(name)).sort()));
+  return {
+    cwd,
+    git,
+    checkpointRef,
+    capture: driver.checkpoints
+      .captureCheckpoint({ cwd, checkpointRef })
+      .pipe(Effect.provideService(GitVcsDriver.LargeCaptureFileSystems, fileSystems)),
+    commands,
+    firstAddStopped: () => firstAddStopped,
+    packs,
+  };
+});
+const commandsNamed = (commands: ReadonlyArray<ReadonlyArray<string>>, name: string) =>
+  commands.filter((args) => args.includes(name));
+
+it.live.each(["sha1", "sha256"] as const)(
+  "a large %s checkpoint publishes one flushed pack before its ref",
+  (format) =>
+    Effect.gen(function* () {
+      const { cwd, git, checkpointRef, capture, commands, firstAddStopped, packs } =
+        yield* makeLargeCapture({ init: ["init", `--object-format=${format}`] });
+      const loose = Number((yield* git(["count-objects"])).stdout.split(" ")[0]);
+
+      yield* capture;
+
+      assert.isTrue(firstAddStopped());
+      const adds = commandsNamed(commands, "add");
+      assert.lengthOf(adds, 2);
+      assert.include(adds[0]!, "core.fsync=objects,reference");
+      for (const args of [
+        adds[1]!,
+        ...commandsNamed(commands, "write-tree"),
+        ...commandsNamed(commands, "commit-tree"),
+      ])
+        assert.include(args, "core.fsync=pack,pack-metadata,-loose-object");
+      const [pack] = commandsNamed(commands, "pack-objects");
+      const [ref] = commandsNamed(commands, "update-ref");
+      assert.include(pack!, "core.fsync=objects,reference");
+      assert.include(ref!, "core.fsync=objects,reference");
+      assert.isBelow(commands.indexOf(pack!), commands.indexOf(ref!));
+      // Nothing keeps later repacks away from it, and no loose object was published.
+      const extensions = yield* packs;
+      assert.include(extensions, ".pack");
+      assert.include(extensions, ".idx");
+      assert.notInclude(extensions, ".keep");
+      assert.lengthOf(
+        extensions.filter((name) => name === ".pack"),
+        1,
+      );
+      assert.strictEqual(Number((yield* git(["count-objects"])).stdout.split(" ")[0]), loose);
+      assert.strictEqual(
+        (yield* git(["ls-tree", "-r", "--name-only", checkpointRef])).stdout.trim().split("\n")
+          .length,
+        LARGE_CAPTURE_PATHS + 1,
+      );
+      yield* git(["fsck", "--full"]);
+      assert.isEmpty(
+        (yield* (yield* FileSystem.FileSystem).readDirectory(`${cwd}/.git/objects`)).filter(
+          (name) => name.startsWith("tmp_"),
+        ),
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.live.each(["darwin", "win32"] as const)(
+  "a large checkpoint on %s stages once with batched flushes",
+  (platform) =>
+    Effect.gen(function* () {
+      const { capture, commands, packs } = yield* makeLargeCapture({ platform });
+
+      yield* capture;
+
+      const adds = commandsNamed(commands, "add");
+      assert.lengthOf(adds, 1);
+      assert.include(adds[0]!, "core.fsyncMethod=batch");
+      assert.isEmpty(commandsNamed(commands, "pack-objects"));
+      assert.isEmpty(yield* packs);
+    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.live("a large checkpoint on an untested file system flushes each object", () =>
+  Effect.gen(function* () {
+    const { capture, commands, packs } = yield* makeLargeCapture({ otherFileSystem: true });
+
+    yield* capture;
+
+    const adds = commandsNamed(commands, "add");
+    assert.lengthOf(adds, 1);
+    assert.include(adds[0]!, "core.fsync=objects,reference");
+    assert.isEmpty(commandsNamed(commands, "pack-objects"));
+    assert.isEmpty(yield* packs);
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.live.each(["write-tree", "commit-tree", "pack-objects", "update-ref"] as const)(
+  "a large checkpoint starts over with a flush per object when %s fails",
+  (command) =>
+    Effect.gen(function* () {
+      let failed = false;
+      const { git, checkpointRef, capture, commands } = yield* makeLargeCapture({
+        before: (input) => {
+          if (failed || !input.args.includes(command)) return Effect.void;
+          failed = true;
+          return Effect.fail(
+            new VcsProcessExitError({
+              operation: input.operation,
+              command: "git",
+              cwd: input.cwd,
+              exitCode: 128,
+              detail: "No space left on device",
+            }),
+          );
+        },
+      });
+
+      yield* capture;
+
+      const adds = commandsNamed(commands, "add");
+      assert.lengthOf(adds, 3);
+      const again = commands.slice(commands.indexOf(adds[2]!));
+      for (const name of ["add", "write-tree", "commit-tree", "update-ref"])
+        assert.include(commandsNamed(again, name)[0]!, "core.fsync=objects,reference", name);
+      assert.isEmpty(commandsNamed(again, "pack-objects"));
+      assert.lengthOf(
+        (yield* git(["ls-tree", "-r", "--name-only", checkpointRef])).stdout.trim().split("\n"),
+        LARGE_CAPTURE_PATHS + 1,
+      );
+      yield* git(["fsck", "--full"]);
+    }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.effect("a capture clears only old .keep files that a killed large checkpoint left", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-checkpoint-keep-" });
+    const driver = yield* GitVcsDriver.makeVcsDriverShape();
+    const { checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+    yield* TestClock.setTime(1_900_000_000_000);
+    const packs = path.join(cwd, ".git/objects/pack");
+    const keep = Effect.fnUntraced(function* (name: string, contents: string, age: number) {
+      const file = path.join(packs, name);
+      yield* fs.writeFileString(file, contents);
+      const at = 1_900_000_000 - age;
+      yield* fs.utimes(file, at, at);
+    });
+    yield* keep("pack-old.keep", "t3 checkpoint\n", 2 * 3_600);
+    yield* keep("pack-live.keep", "t3 checkpoint\n", 60);
+    yield* keep("pack-user.keep", "", 2 * 3_600);
+
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+
+    assert.deepEqual(
+      (yield* fs.readDirectory(packs)).filter((name) => name.endsWith(".keep")).sort(),
+      ["pack-live.keep", "pack-user.keep"],
+    );
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.live("a repack before the ref exists keeps a large checkpoint's pack", () =>
+  Effect.gen(function* () {
+    const { git, checkpointRef, capture, packs } = yield* makeLargeCapture({
+      before: (input) =>
+        input.args.includes("update-ref")
+          ? runGit(input.cwd, ["repack", "-a", "-d", "-q"]).pipe(
+              Effect.provide(layerGitContract),
+              Effect.orDie,
+            )
+          : Effect.void,
+    });
+
+    yield* capture;
+
+    yield* git(["fsck", "--full"]);
+    yield* git(["rev-list", "--objects", checkpointRef]);
+    assert.notInclude(yield* packs, ".keep");
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.live("a large checkpoint whose ref cannot be written leaves its pack to Git's cleanup", () =>
+  Effect.gen(function* () {
+    const { git, capture, packs } = yield* makeLargeCapture({
+      before: (input) =>
+        input.args.includes("update-ref")
+          ? Effect.fail(
+              new VcsProcessTimeoutError({
+                operation: input.operation,
+                command: "git",
+                cwd: input.cwd,
+                timeoutMs: 30_000,
+              }),
+            )
+          : Effect.void,
+    });
+
+    const error = yield* Effect.flip(capture);
+
+    assert.strictEqual(error._tag, "VcsProcessTimeoutError");
+    assert.strictEqual((yield* git(["for-each-ref", "refs/t3"])).stdout, "");
+    assert.notInclude(yield* packs, ".keep");
+    yield* git(["gc", "--quiet", "--prune=now"]);
+    yield* git(["fsck", "--full"]);
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.live("a capture survives Git maintenance removing the empty object folders it makes", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-checkpoint-maintenance-" });
+    const { git, checkpointRef } = yield* makeCheckpointFixture(
+      yield* GitVcsDriver.makeVcsDriverShape(),
+      cwd,
+    );
+    // gc leaves one pack and no fanouts. Both later steps find new fanouts removed.
+    yield* git(["gc", "--quiet", "--prune=now"]);
+    const removed: Array<string> = [];
+    const pruneBefore = (step: string, fanout: string) =>
+      removed.some((entry) => entry.startsWith(step))
+        ? Effect.void
+        : git(["prune-packed"]).pipe(
+            Effect.andThen(fs.exists(fanout)),
+            Effect.tap((exists) =>
+              Effect.sync(() => {
+                if (!exists) removed.push(`${step} ${fanout}`);
+              }),
+            ),
+            Effect.orDie,
+          );
+    const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        chmod: (target, mode) =>
+          pruneBefore("chmod", target).pipe(Effect.andThen(fs.chmod(target, mode))),
+        link: (from, to) =>
+          (to.includes(".git/objects/")
+            ? pruneBefore("link", to.slice(0, to.lastIndexOf("/")))
+            : Effect.void
+          ).pipe(Effect.andThen(fs.link(from, to))),
+      }),
+    );
+
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+
+    for (const step of ["chmod", "link"])
+      assert.isTrue(
+        removed.some((entry) => entry.startsWith(step)),
+        step,
+      );
+    assert.strictEqual((yield* git(["show", `${checkpointRef}:file.txt`])).stdout, "unstaged\n");
+    yield* git(["fsck", "--full"]);
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );

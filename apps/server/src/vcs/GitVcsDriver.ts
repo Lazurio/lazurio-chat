@@ -670,11 +670,6 @@ export class GitVcsDriver extends Context.Service<
 >()("t3/vcs/GitVcsDriver") {}
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
-const FLAGGED_INDEX_ENTRIES_MAX_BYTES = 1024 * 1024;
-const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 64;
-const CHECKPOINT_RECOVERY_TIMEOUT = "5 seconds";
-const CHECKPOINT_PREPARATION_TIMEOUT_MS = 5 * 60_000;
-const STALE_CHECKPOINT_SCRATCH_MAX_AGE_MS = 60 * 60_000;
 /** A capture is large once it has written this many objects, divided by the seconds it stages. */
 const LARGE_CAPTURE_OBJECTS = 1_000;
 /**
@@ -695,6 +690,11 @@ const LOOSE_OBJECT = /^(?:[0-9a-f]{38}|[0-9a-f]{62})$/;
 class LargeCaptureFailed extends Schema.TaggedError<LargeCaptureFailed>()("LargeCaptureFailed", {
   cause: Schema.Defect(),
 }) {}
+const FLAGGED_INDEX_ENTRIES_MAX_BYTES = 1024 * 1024;
+const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 64;
+const CHECKPOINT_RECOVERY_TIMEOUT = "5 seconds";
+const CHECKPOINT_PREPARATION_TIMEOUT_MS = 5 * 60_000;
+const STALE_CHECKPOINT_SCRATCH_MAX_AGE_MS = 60 * 60_000;
 const CHECKPOINT_PUBLISH_RETRIES = 100;
 const CHECKPOINT_INDEX_PREFIX = "t3-checkpoint-index-t";
 const parseCheckpointIndexCreatedAt = (name: string): number | null => {
