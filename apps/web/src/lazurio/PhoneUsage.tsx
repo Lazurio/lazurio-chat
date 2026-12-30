@@ -69,7 +69,8 @@ export function PhoneUsageSpend({
       >
         {WINDOW_OPTIONS.map((option) => (
           <Toggle key={option.days} value={String(option.days)}>
-            {m(option.label)}
+            {/* "Past 24h" does not fit a quarter of a phone in every language. */}
+            {option.days === 1 ? gt`24 h` : m(option.label)}
           </Toggle>
         ))}
       </ToggleGroup>
