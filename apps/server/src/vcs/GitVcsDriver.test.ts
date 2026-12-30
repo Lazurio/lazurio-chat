@@ -643,9 +643,7 @@ const makeLargeCapture = Effect.fn("test.makeLargeCapture")(function* (
         if (options.platform !== undefined) return live.run(input);
         // Longer than the server takes to look at the file system and count.
         if (options.otherFileSystem)
-          return Effect.andThen(live.run(input), (result) =>
-            Effect.as(Effect.sleep("1500 millis"), result),
-          );
+          return Effect.tap(live.run(input), () => Effect.sleep("1500 millis"));
         return Effect.gen(function* () {
           const index = path.join(cwd, ".git/hanging-add-index");
           yield* fs.copyFile(input.env!.GIT_INDEX_FILE!, index).pipe(Effect.orDie);
