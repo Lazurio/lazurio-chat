@@ -602,6 +602,8 @@ export const layer = Layer.effect(
     const resolveWorkspaceStrategy = Effect.fn("ScheduledTaskService.resolveWorkspaceStrategy")(
       function* (projectId: ProjectId, strategy: ScheduledTask["workspaceStrategy"]) {
         if (strategy.type !== "worktree") return strategy;
+        // The managed Folder starts every thread in place.
+        if (folders !== undefined) return { type: "root" } as const;
         if (yield* managedFolders.isScratchProject(projectId)) return { type: "root" } as const;
         if ((strategy.repositories ?? []).length > 0) return strategy;
         if (!(yield* threadLaunch.isNonGitProject(projectId))) return strategy;

@@ -131,17 +131,27 @@ const NO_SEARCH_ITEMS: typeof SEARCH_ITEMS = [];
 /** Whether Settings has the Platform's sections: only with its panel, and a shell that draws them. */
 export const useLazurioSettings = () => use(ShellPanel) !== null && shellDrawsScreens();
 
+/** T3's section for the worktrees it makes. In a Lazurio Environment it makes none, see `workFolder.ts`. */
+const WORKTREES: SettingsPath = "/settings/worktrees";
+
 /**
  * T3's rows that mislead in a Lazurio Environment: its phone app does not pass the Environment's
  * sign-in, Getting started does what its Welcome page is for, and its privacy policy says how T3
  * handles data that an Environment does not send it.
  */
-const LEFT_OUT: ReadonlySet<string> = new Set(["mobile-app", "welcome-page", "privacy-policy"]);
+const LEFT_OUT: ReadonlySet<string> = new Set([
+  "mobile-app",
+  "welcome-page",
+  "privacy-policy",
+  // Where a new Chat starts.
+  "new-threads",
+]);
 
 /** Whether Settings and its search show a row of T3. */
 export function useShowsT3Row() {
   const withPlatform = useLazurioSettings();
-  return (id: string) => !withPlatform || !LEFT_OUT.has(id);
+  return (id: string, section?: SettingsPath) =>
+    !withPlatform || (section !== WORKTREES && !LEFT_OUT.has(id));
 }
 
 /**
@@ -234,7 +244,7 @@ export function listSettingsSections(
   const listed = new Set(groups.flatMap(({ paths }) => paths));
   return {
     groups,
-    advanced: t3Paths.filter((path) => !listed.has(path)),
+    advanced: t3Paths.filter((path) => !listed.has(path) && !(withPlatform && path === WORKTREES)),
   } satisfies SettingsSectionList;
 }
 

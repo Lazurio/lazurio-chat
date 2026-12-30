@@ -9,6 +9,7 @@ import { T, useGT, useMessages } from "gt-react";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { showsPermissions } from "../../lazurio/fullAccess";
+import { useShowsT3Row } from "../../lazurio/settings";
 import {
   defaultModelSelectionsAreMixed,
   getCustomModelOptionsByInstance,
@@ -54,6 +55,7 @@ function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules
 
 export function ProjectDefaultsSettings({ category }: { category: ProjectSettingsCategory }) {
   const searchableSetting = useSearchableSetting();
+  const showsRow = useShowsT3Row();
   const gt = useGT();
   const m = useMessages();
   const { scope, target, targets, connectedEnvironments } = useSettingsScope();
@@ -236,6 +238,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   );
   const workspaceRow = (
     <SettingsRow
+      hidden={!showsRow("new-threads")}
       serverScoped
       settingKeys={["defaultThreadEnvMode"]}
       mixed={mixedWorkspace}
