@@ -928,15 +928,13 @@ function ScheduledTaskRunTiles({ inFolder }: { readonly inFolder: boolean }) {
         title={gt`On schedule`}
         description={gt`The task starts at its time as long as the environment is running.`}
       />
-      <PageEmptyTile
-        icon={<GitBranchIcon />}
-        title={gt`In its workspace`}
-        description={
-          inFolder
-            ? gt`The Environment's Folder, with the model you chose.`
-            : gt`A project checkout or a fresh worktree, with the model you chose.`
-        }
-      />
+      {inFolder ? null : (
+        <PageEmptyTile
+          icon={<GitBranchIcon />}
+          title={gt`In its workspace`}
+          description={gt`A project checkout or a fresh worktree, with the model you chose.`}
+        />
+      )}
       <PageEmptyTile
         icon={<MessageSquareIcon />}
         title={gt`As a thread`}
@@ -1562,6 +1560,7 @@ function ScheduledTaskDestination({
   projectId,
   threadId,
   threadMode,
+  inFolder,
   disabled,
   onSelect,
   onThreadModeChange,
@@ -1570,6 +1569,7 @@ function ScheduledTaskDestination({
   readonly projectId: string;
   readonly threadId: ThreadId | null;
   readonly threadMode: ScheduledTaskThreadMode;
+  readonly inFolder: boolean;
   readonly disabled: boolean;
   readonly onSelect: (threadId: ThreadId) => void;
   /** Absent on servers that predate thread modes. */
@@ -1609,13 +1609,21 @@ function ScheduledTaskDestination({
   };
   const detail =
     threadMode === "new_thread"
-      ? gt`Each run starts a new thread with the workspace and model below.`
+      ? inFolder
+        ? gt`Each run starts a new thread with the model below.`
+        : gt`Each run starts a new thread with the workspace and model below.`
       : ref === null
         ? threadMode === "continue"
-          ? gt`The first run starts a thread with the workspace and model below. Later runs continue that conversation.`
-          : gt`The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.`
+          ? inFolder
+            ? gt`The first run starts a thread with the model below. Later runs continue that conversation.`
+            : gt`The first run starts a thread with the workspace and model below. Later runs continue that conversation.`
+          : inFolder
+            ? gt`The first run starts a thread with the model below. Later runs post there, each in a fresh session without earlier runs' context.`
+            : gt`The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.`
         : threadMode === "continue"
-          ? gt`Each run continues this conversation, in its workspace and with its current model.`
+          ? inFolder
+            ? gt`Each run continues this conversation, with its current model.`
+            : gt`Each run continues this conversation, in its workspace and with its current model.`
           : gt`Each run starts a fresh session in this thread, without earlier runs' context.`;
   return (
     <Field label={gt`Destination`} htmlFor="scheduled-task-destination">
@@ -2084,6 +2092,7 @@ function ScheduledTaskEditorForm({
             projectId={selectedProjectId}
             threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
             threadMode={draft.threadMode}
+            inFolder={inFolder}
             // Without thread modes there is no way back to a new thread each run, so stay read-only.
             disabled={saving || !connected || !offersThreadModes}
             onSelect={(threadId) => setDraft((current) => ({ ...current, threadId }))}

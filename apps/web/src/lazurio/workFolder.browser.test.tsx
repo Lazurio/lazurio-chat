@@ -105,9 +105,8 @@ it.each(places)("saves a new scheduled task $where", async (given) => {
   const form = page.getByRole("dialog", { name: "New task" });
   await expect.element(form.getByRole("combobox", { name: "Project" })).toHaveTextContent("render");
   if (given.asks) await expect.element(form.getByText("Create a new worktree")).toBeVisible();
-  else await expect.element(form.getByText("Workspace")).not.toBeInTheDocument();
-  // Neither the form nor the page behind it speaks of worktrees where nobody can choose one.
-  expect(/worktree/i.test(document.body.textContent)).toBe(given.asks);
+  // Neither the form nor the page behind it speaks of a workspace where nobody can choose one.
+  expect(/worktree|workspace/i.test(document.body.innerText)).toBe(given.asks);
 
   await userEvent.fill(form.getByRole("textbox", { name: "Name" }), "Daily note");
   await userEvent.fill(form.getByRole("textbox", { name: "Prompt" }), "Write the daily note");
