@@ -9,6 +9,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Ref from "effect/Ref";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
+import { withReadAhead } from "../lazurio/migrationReadAhead.ts";
 import {
   DATABASE_MIGRATIONS_FINISHED_MESSAGE,
   DATABASE_MIGRATIONS_STARTED_MESSAGE,
@@ -746,7 +747,9 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
         );
       }
       if (index === 0 && prefetch) yield* prefetch;
-      executedMigrations.push(...(yield* run({ loader: makeMigrationLoader(id) })));
+      executedMigrations.push(
+        ...(yield* withReadAhead(id, run({ loader: makeMigrationLoader(id) }))),
+      );
     }
   }).pipe(
     Effect.scoped,
