@@ -1,6 +1,8 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection, sign-in and the Platform script are fake, as in the other tests of the whole app.
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
+import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vite-plus/test";
@@ -42,7 +44,12 @@ const { shell } = vi.hoisted(() => ({
 }));
 vi.mock("./shellScript", () => ({ loadShell: () => shell.load() }));
 
-type Given = { readonly lazurio: boolean; readonly on: boolean; readonly shown: boolean };
+type Given = {
+  readonly lazurio: boolean;
+  readonly on: boolean;
+  readonly shown: boolean;
+  readonly keybindings?: ResolvedKeybindingsConfig;
+};
 const HIDDEN: Given = { lazurio: true, on: false, shown: false };
 const TURNED_ON: Given = { lazurio: true, on: true, shown: true };
 const OUTSIDE: Given = { lazurio: false, on: false, shown: true };
@@ -63,6 +70,7 @@ async function open(given: Given, path = `/${ENVIRONMENT_ID}/${CHAT.id}`, phone 
   stack.use(
     installFakeEnvironment([CHAT], {
       settings: { lazurioTerminal: given.on },
+      ...(given.keybindings ? { keybindings: given.keybindings } : {}),
       ...(given.lazurio ? { managed: { lazurioManagedFolder: "/workspace/render" } } : {}),
     }),
   );
@@ -160,13 +168,24 @@ it("is one switch in Settings, with its own settings behind it", async () => {
   }
 });
 
-it("lists its shortcuts in Settings only once turned on", async () => {
+it("lists its shortcuts in Settings, and lets them take keys, only once turned on", async () => {
   const settings = page.getByRole("dialog", { name: "Settings" });
+  // The later of two equal shortcuts wins.
+  const keybindings = compileResolvedKeybindingsConfig([
+    { command: "chat.new", key: "mod+j" },
+    { command: "terminal.toggle", key: "mod+j" },
+  ]);
   for (const given of [HIDDEN, TURNED_ON]) {
-    await using _app = await open(given, "/settings/keybindings");
+    await using _app = await open({ ...given, keybindings }, "/settings/keybindings");
     // All groups come at once, and this one is after the terminal's.
     await expect.element(settings.getByRole("heading", { name: "Preview & diff" })).toBeVisible();
     const shortcuts = settings.getByRole("heading", { name: /^Terminal: / });
     await settles(() => expect(shortcuts.elements().length > 0).toBe(given.shown));
+    await userEvent.click(settings.getByRole("button", { name: "Add keybinding" }));
+    const newChat = page
+      .getByRole("option")
+      .filter({ has: page.getByText("Chat: New", { exact: true }) });
+    await expect.element(newChat).toBeVisible();
+    expect(newChat.getByText("Ctrl+J").elements()).toHaveLength(given.shown ? 0 : 1);
   }
 });

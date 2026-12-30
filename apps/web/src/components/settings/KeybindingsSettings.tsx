@@ -1515,9 +1515,13 @@ function useKeybindingCatalog() {
   const m = useMessages();
   const showsRow = useShowsT3Row();
   const shows = (command: KeybindingCommand) => showsRow(keybindingSearchAnchorId(command));
-  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
+  // A hidden shortcut does not act, so it must not take the keys of a visible one either.
+  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []).filter(({ command }) =>
+    shows(command),
+  );
   return {
     commandOptions: buildKeybindingCommandOptions(merged, m).filter(shows),
+    // The rows bring back every command without a shortcut.
     allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m).filter(
       ({ command }) => shows(command),
     ),
