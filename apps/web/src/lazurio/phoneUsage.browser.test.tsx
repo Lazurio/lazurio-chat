@@ -10,7 +10,7 @@ import {
 } from "@t3tools/contracts/usage";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -199,6 +199,21 @@ it("shows a phone the reason instead of zeros when usage cannot be read", async 
   await expect.element(spend.getByText(/could not report usage/)).toBeVisible();
   expect(spend.getByRole("button", { name: "7 days" }).query()).toBeNull();
   expect(spend.element().textContent).not.toContain("$");
+});
+
+it("shows everything once a window with a choice of environments is as narrow as a phone", async () => {
+  const { app, dialog } = await openUsage(1280);
+  await using _app = app;
+  const filters = dialog.getByRole("navigation", { name: "Usage breadcrumb" });
+  await userEvent.click(filters.getByRole("button", { name: /environments/ }));
+  await userEvent.click(page.getByRole("menuitemcheckbox", { name: /^Render scenarios/ }));
+  await userEvent.keyboard("{Escape}");
+  await expect.element(dialog.getByText(/^Select an environment/)).toBeVisible();
+
+  await page.viewport(390, 844);
+  await expect.element(dialog.getByText(/70%/).first()).toBeVisible();
+  const spend = dialog.getByRole("region", { name: "Tokens and cost" });
+  await expect.element(spend.getByText("gpt-5.4")).toBeVisible();
 });
 
 it("leaves the page of a computer as T3 Code has it", async () => {
