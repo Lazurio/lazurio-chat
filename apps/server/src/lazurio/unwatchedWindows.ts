@@ -4,15 +4,19 @@ import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodePath from "node:path";
-import type { Page } from "playwright-core";
+import type { CDPSession, Page } from "playwright-core";
 
 /** How long the screen or the browser may take for one step. */
 const STEP_MS = 2_000;
+
+type Bounds = Awaited<ReturnType<typeof boundsOf>>["bounds"];
 
 interface Place {
   readonly left: number;
   readonly top: number;
 }
+
+const boundsOf = (session: CDPSession) => session.send("Browser.getWindowForTarget");
 
 const inTime = async (step: Promise<unknown>) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -238,22 +242,33 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
     const emulateFocus = (enabled: boolean) =>
       cdp.send("Emulation.setFocusEmulationEnabled", { enabled });
 
+    const windowAt = async (place: Place) => {
+      const [window, another] = await windowsAt(screen, place);
+      if (another !== undefined) throw new Error("Two windows are at the same place.");
+      return window;
+    };
     /** Finds the page's own window by moving it to where no other one is. */
-    const find = async (windowId: number) => {
-      let place: Place;
-      do {
-        lastPlace = (lastPlace % 500) + 1;
-        place = { left: lastPlace, top: 40 };
-      } while ((await windowsAt(screen, place)).length > 0);
-      await setWindow(windowId, place);
-      const deadline = Date.now() + STEP_MS;
-      while (Date.now() < deadline) {
-        const [window, another] = await windowsAt(screen, place);
-        if (another !== undefined) break;
-        if (window !== undefined) return window;
-        await new Promise((resolve) => setTimeout(resolve, 20));
+    const find = async (windowId: number, { windowState, left, top }: Bounds) => {
+      let window: number | undefined;
+      if (windowState === "minimized") {
+        // It does not move until what a server that crashed wrote on it is gone. That server has
+        // moved it already.
+        window = await windowAt({ left: left ?? 0, top: top ?? 0 });
+      } else {
+        let place: Place;
+        do {
+          lastPlace = (lastPlace % 500) + 1;
+          place = { left: lastPlace, top: 40 };
+        } while ((await windowsAt(screen, place)).length > 0);
+        await setWindow(windowId, place);
+        const deadline = Date.now() + STEP_MS;
+        while (window === undefined && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          window = await windowAt(place);
+        }
       }
-      throw new Error("The page's window is not on the screen.");
+      if (window === undefined) throw new Error("The page's window is not on the screen.");
+      return window;
     };
 
     /** Chat needs the page. */
@@ -307,11 +322,11 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
     };
 
     const stop = async () => {
-      const { windowId, bounds } = await cdp.send("Browser.getWindowForTarget");
+      const { windowId, bounds } = await boundsOf(cdp);
       // A window that drew again without the screen's help still calls itself minimized.
       if (bounds.windowState !== "normal" && bounds.windowState !== "minimized") return;
       if (own?.windowId !== windowId) {
-        const search = searching.catch(Function.constVoid).then(() => find(windowId));
+        const search = searching.catch(Function.constVoid).then(() => find(windowId, bounds));
         searching = search;
         own = { windowId, window: await search };
       }
@@ -345,7 +360,7 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
     };
 
     // The server that stopped this page has ended.
-    const { windowId, bounds } = await cdp.send("Browser.getWindowForTarget");
+    const { windowId, bounds } = await boundsOf(cdp);
     if (bounds.windowState === "minimized") await setWindow(windowId, { windowState: "normal" });
     page.once("close", () => release?.());
 
