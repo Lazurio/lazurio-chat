@@ -13,6 +13,10 @@ const decodePairing = Schema.decodeUnknownSync(
   { onExcessProperty: "error" },
 );
 
+// The Environment gets the pairing from two runs of its t3 command and gives each 15 seconds. Whoever
+// is let in has no token for the form Chat shows after giving up, so Chat waits for the whole answer.
+const PAIRING_TIMEOUT_MS = 30_000;
+
 // Only the gateway that admitted this page can pair it with its own T3 server.
 export async function requestWebPairing(
   externalOrigin: string | undefined,
@@ -35,7 +39,7 @@ export async function requestWebPairing(
       redirect: "error",
       cache: "no-store",
       headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(PAIRING_TIMEOUT_MS),
     });
     if (
       response.status !== 200 ||
