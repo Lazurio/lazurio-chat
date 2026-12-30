@@ -774,3 +774,23 @@ it.live("only incognito stays apart, and no profile's data can be cleared", () =
     }),
   ),
 );
+
+it.live("pages that nobody watches go on drawing unless the host has said otherwise", () =>
+  Effect.gen(function* () {
+    const options = { isOpen: () => Effect.succeed(true), runtimeDir: NodeOS.tmpdir() };
+    expect(yield* environmentBrowser(options)).not.toHaveProperty("pagePainting");
+    expect(yield* environmentBrowser({ ...options, stopUnwatched: true })).toHaveProperty(
+      "pagePainting",
+    );
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      Manager.layer.pipe(
+        Layer.provideMerge(
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-environment-browser-" }),
+        ),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
+  ),
+);

@@ -1,5 +1,6 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Runs a real browser and a scripted screen outside the Effect runtime.
 import * as NodeFSP from "node:fs/promises";
+import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -141,9 +142,17 @@ let launched: Browser;
 let browser: Browser;
 let screen: Screen;
 let folder: string;
+/** Localhost counts as secure, as nearly every site does. */
+let secureUrl: string;
+let site: NodeHttp.Server;
 let socketPath: string;
 
 beforeAll(async () => {
+  site = NodeHttp.createServer((_, response) => {
+    response.setHeader("content-type", "text/html").end("<title>Site</title><input>");
+  });
+  await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+  secureUrl = `http://127.0.0.1:${(site.address() as NodeNet.AddressInfo).port}/`;
   launched = await chromium.launch({ headless: true, args: ["--remote-debugging-port=0"] });
   const session = await launched.newBrowserCDPSession();
   const { commandLine } = await session.send("SystemInfo.getInfo");
@@ -160,6 +169,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser.close();
   await launched.close();
+  site.close();
 });
 
 beforeEach(async () => {
@@ -240,6 +250,32 @@ it("goes on drawing after someone else takes a picture, until Chat has used the 
   paint(true);
   paint(false);
   await becomes(page, "hidden");
+});
+
+it("draws as soon as someone uses the page over DevTools, or it loads another", async () => {
+  const { page, paint } = await controlled();
+  await page.goto(secureUrl);
+  const someone = await page.context().newCDPSession(page);
+  const move = { type: "mouseMoved", x: 50, y: 50 } as const;
+  const uses = [
+    () => someone.send("Input.dispatchMouseEvent", move),
+    () =>
+      someone.send("Input.dispatchMouseEvent", { ...move, type: "mousePressed", button: "left" }),
+    () => someone.send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", text: "a" }),
+  ];
+  for (const use of uses) {
+    paint(true);
+    paint(false);
+    await becomes(page, "hidden");
+    await settled(page);
+    await use();
+    await becomes(page, "visible");
+  }
+  paint(true);
+  paint(false);
+  await becomes(page, "hidden");
+  await page.reload();
+  await becomes(page, "visible");
 });
 
 it("leaves a page drawing that someone watches in Lazurio's own view", async () => {

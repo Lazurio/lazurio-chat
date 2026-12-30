@@ -220,6 +220,22 @@ class AgentPages {
   }
 }
 
+/** The world of `TELLS_OF_INPUT`, which the page cannot see, and what the script calls there. */
+const INPUT_WORLD = "lazurio-chat-input";
+const INPUT_BINDING = "lazurioChatInput";
+/**
+ * Runs in a stopped page and says when someone uses it over DevTools. A mouse move waits for a
+ * picture, and only `pointerrawupdate` comes before that. It is only there on a secure origin. Once
+ * the page draws, nothing of this is left in it.
+ */
+const TELLS_OF_INPUT = `if (document.visibilityState === "hidden") {
+  const listening = new AbortController();
+  const { signal } = listening;
+  for (const type of ["pointerrawupdate", "pointerdown", "keydown"])
+    addEventListener(type, () => ${INPUT_BINDING}(""), { capture: true, passive: true, signal });
+  document.addEventListener("visibilitychange", () => listening.abort(), { signal });
+}`;
+
 /**
  * Stops and starts the drawing of pages whose windows are on the Environment's screen, in place of
  * T3's `pagePainting`. A page stops only while nobody at all looks at it. Chrome says at once when
@@ -281,6 +297,8 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
     /** Its window says that it is minimized, or will in a moment. */
     let hidden = false;
     let release: (() => void) | undefined;
+    /** The `TELLS_OF_INPUT` of this stop. */
+    let script: string | undefined;
 
     let visible: boolean | undefined;
     let visibilityChanged: () => void = Function.constVoid;
@@ -288,10 +306,16 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
       visible = event.visible;
       visibilityChanged();
       // Lazurio's own view makes a page visible, and so does whoever takes a picture of it.
-      if (!visible || !stopped) return;
+      if (visible) share();
+    });
+    cdp.on("Runtime.bindingCalled", ({ name }) => {
+      if (name === INPUT_BINDING) share();
+    });
+    const share = () => {
+      if (!stopped) return;
       shared = true;
       draw();
-    });
+    };
     const becomes = (wanted: boolean) =>
       inTime(
         new Promise<void>((resolve) => {
@@ -314,6 +338,13 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
       release?.();
       release = undefined;
       void cdp.send("Page.stopScreencast").catch(Function.constVoid);
+      if (script !== undefined) {
+        const identifier = script;
+        script = undefined;
+        void cdp
+          .send("Page.removeScriptToEvaluateOnNewDocument", { identifier })
+          .catch(Function.constVoid);
+      }
       if (!hidden || !own) return;
       hidden = false;
       // Either of the two is enough. The first leaves at once and needs no screen.
@@ -353,16 +384,35 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
       stopped = await becomes(false);
       // Someone already looks at it.
       if (!stopped) shared = true;
+      const listens = cdp
+        .send("Page.addScriptToEvaluateOnNewDocument", {
+          source: TELLS_OF_INPUT,
+          worldName: INPUT_WORLD,
+          runImmediately: true,
+        })
+        .then(({ identifier }) => {
+          script = identifier;
+        });
       // Chrome can hide a window in the middle of a frame. The scripts of its page then wait for the
       // end of that frame until the window draws again.
-      const goOn = Promise.all(page.frames().map((frame) => frame.evaluate("0")));
-      if (!(await inTime(goOn))) stopped = false;
+      const goOn = page.frames().map((frame) => frame.evaluate("0"));
+      if (!(await inTime(Promise.all([listens, ...goOn])))) stopped = false;
     };
 
+    // Playwright has done so on its own session already, so the page notices nothing new.
+    await cdp.send("Runtime.enable");
+    await cdp.send("Runtime.addBinding", {
+      name: INPUT_BINDING,
+      executionContextName: INPUT_WORLD,
+    });
     // The server that stopped this page has ended.
     const { windowId, bounds } = await boundsOf(cdp);
     if (bounds.windowState === "minimized") await setWindow(windowId, { windowState: "normal" });
     page.once("close", () => release?.());
+    page.on("framenavigated", (frame) => {
+      // A new page may need a picture before it is ready, and tells of a mouse move only then.
+      if (frame === page.mainFrame() && release) draw();
+    });
 
     return (painting: boolean) => {
       needed = painting;
@@ -375,7 +425,9 @@ export const unwatchedWindows = (screen: string, runtimeDir: string) => {
       if (shared || stopping || stopped) return;
       stopping = true;
       void stop()
-        .catch(Function.constVoid)
+        .catch(() => {
+          stopped = false;
+        })
         .then(() => {
           stopping = false;
           if (!stopped || !release || needed) draw();

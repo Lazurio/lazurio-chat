@@ -34,6 +34,8 @@ const loadPlaywright = () =>
 const ENDPOINT = "http://127.0.0.1:9222";
 /** The screen that its windows are on. */
 const SCREEN = "/tmp/.X11-unix/X1";
+/** Off unless the host sets it to 1. */
+const STOP_UNWATCHED = process.env.T3CODE_LAZURIO_STOP_UNWATCHED === "1";
 /** A window until the panel gives its page a size. */
 const WINDOW_SIZE = { width: 1280, height: 900 };
 const OPEN_TIMEOUT_MS = 15_000;
@@ -344,6 +346,7 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
   isOpen,
   endpoint = ENDPOINT,
   screen = SCREEN,
+  stopUnwatched = STOP_UNWATCHED,
   runtimeDir = process.env.XDG_RUNTIME_DIR,
   // Where Lazurio has the browser write a download until it is complete.
   downloads = NodePath.join(NodeOS.homedir(), "Downloads", ".incoming"),
@@ -352,6 +355,8 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
   readonly isOpen: (threadId: ThreadId) => Effect.Effect<boolean>;
   readonly endpoint?: string;
   readonly screen?: string;
+  /** Whether pages that nobody watches stop drawing. */
+  readonly stopUnwatched?: boolean;
   readonly runtimeDir?: string | undefined;
   readonly downloads?: string;
 }) {
@@ -405,7 +410,7 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
   );
 
   // Without this folder nobody could say which pages the Environment's agents work in.
-  const windows = runtimeDir === undefined ? undefined : unwatchedWindows(screen, runtimeDir);
+  const windows = stopUnwatched && runtimeDir ? unwatchedWindows(screen, runtimeDir) : undefined;
 
   return {
     create: (options: ContextsOptions) =>
@@ -429,7 +434,7 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
     },
     // Sites must keep seeing the browser that people signed in with.
     presentAsChrome: async () => {},
-    pagePainting: async (page: Page) => windows?.pagePainting(page),
+    ...(windows && { pagePainting: windows.pagePainting }),
     clearCookies,
     keepPageSize,
   };
