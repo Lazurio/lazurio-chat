@@ -52,6 +52,7 @@ import { cn } from "../../lib/utils";
 import { serverEnvironment } from "../../state/server";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useClientSettings } from "../../hooks/useSettings";
+import { useShowsT3Row } from "../../lazurio/settings";
 import { Badge } from "../ui/badge";
 import { Skeleton } from "../ui/skeleton";
 import { Button } from "../ui/button";
@@ -1512,9 +1513,14 @@ function useKeybindingCatalog() {
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
   const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
   const m = useMessages();
-  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
+  const showsRow = useShowsT3Row();
+  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []).filter(({ command }) =>
+    showsRow(keybindingSearchAnchorId(command)),
+  );
   return {
-    commandOptions: buildKeybindingCommandOptions(merged, m),
+    commandOptions: buildKeybindingCommandOptions(merged, m).filter((command) =>
+      showsRow(keybindingSearchAnchorId(command)),
+    ),
     allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
   };
 }

@@ -20,6 +20,7 @@ import type {
 import { Sparks } from "./icons/drawings";
 import { shellDrawsScreens } from "./screens";
 import { ShellPanel } from "./shellPanelState";
+import { isTerminalSetting, TERMINAL_ITEM, useShowsTerminalSettings } from "./terminal";
 
 /** One route shows every section. T3's type names its static routes only. */
 const sectionPath = (section: string) => `/settings/lazurio/${section}` as SettingsPath;
@@ -124,6 +125,7 @@ const SEARCH_ITEMS: ReadonlyArray<SettingsSearchItem> = [
     title: CONNECTED_ENVIRONMENTS,
     to: "/settings/connections",
   },
+  TERMINAL_ITEM,
 ];
 const SEARCH_ITEMS_WITHOUT_SKILLS = SEARCH_ITEMS.filter(({ to }) => to !== SKILLS);
 const NO_SEARCH_ITEMS: typeof SEARCH_ITEMS = [];
@@ -150,8 +152,10 @@ const LEFT_OUT: ReadonlySet<string> = new Set([
 /** Whether Settings and its search show a row of T3. */
 export function useShowsT3Row() {
   const withPlatform = useLazurioSettings();
+  const withTerminal = useShowsTerminalSettings();
   return (id: string, section?: SettingsPath) =>
-    !withPlatform || (section !== WORKTREES && !LEFT_OUT.has(id));
+    (withTerminal || !isTerminalSetting(id)) &&
+    (!withPlatform || (section !== WORKTREES && !LEFT_OUT.has(id)));
 }
 
 /**
