@@ -3,7 +3,7 @@ import { ApprovalsError } from "@t3tools/contracts/lazurioApprovals";
 import { sentBody } from "@t3tools/shared/lazurioApprovals";
 import type * as Context from "effect/Context";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -389,6 +389,68 @@ describe("the entries of T3 Code it stands in for", () => {
     await entry("Approvals, 4 waiting");
     expect(button("Pull requests").query() !== null).toBe(shown);
     localStorage.removeItem(KEY);
+  });
+});
+
+describe("the open item beside the list", () => {
+  const pane = () =>
+    document
+      .querySelector("[data-approval-detail]")!
+      .closest<HTMLElement>("[style*='--resizable-width']")!;
+  const edge = () => page.getByRole("separator", { name: "Resize the open item" });
+  const drag = async (by: number) => {
+    const { left, top } = pane().getBoundingClientRect();
+    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y: top + 200,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    await mouse("mousePressed", left + 3);
+    await mouse("mouseMoved", left + 3 + by / 2);
+    await mouse("mouseMoved", left + 3 + by);
+    await mouse("mouseReleased", left + 3 + by);
+  };
+
+  it("is as wide as the person drags it, also the next time", async () => {
+    await using stack = await start();
+    stack.defer(() => localStorage.removeItem("lazurio.approvals.itemWidth"));
+    {
+      await using _screen = await openApp(REQUEST);
+      await expect.element(detail()).toBeVisible();
+      expect(pane().offsetWidth).toBe(452);
+      await drag(-200);
+      await vi.waitFor(() => expect(pane().offsetWidth).toBe(652));
+    }
+    await using _screen = await openApp(REVIEW);
+    await expect.element(detail()).toBeVisible();
+    expect(pane().offsetWidth).toBe(652);
+    // The list keeps enough to be read, and the item what it needs for its buttons.
+    await drag(-2000);
+    const list = pane().parentElement!.firstElementChild as HTMLElement;
+    await vi.waitFor(() => expect(list.offsetWidth).toBeGreaterThanOrEqual(359));
+    expect(list.offsetWidth).toBeLessThanOrEqual(361);
+    await drag(2000);
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(360));
+  });
+
+  it("goes by the keyboard too, and leaves nothing of it in a narrow view", async () => {
+    await using stack = await start();
+    stack.defer(() => localStorage.removeItem("lazurio.approvals.itemWidth"));
+    await using _screen = await openApp(REQUEST);
+    await expect.element(detail()).toBeVisible();
+    (edge().element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(484));
+    await expect.element(edge()).toHaveAttribute("aria-valuenow", "484");
+    await userEvent.keyboard("{ArrowRight}");
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(468));
+    await page.viewport(390, 844);
+    await expect.element(edge()).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(window.innerWidth));
   });
 });
 

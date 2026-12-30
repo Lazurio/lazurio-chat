@@ -471,7 +471,10 @@ function DetailBody({
           <>
             {/* Of a form that cannot be sent any more. */}
             {draft.form === null ? null : <Written text={draft.note} />}
-            <div className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-background py-4">
+            <div
+              data-approval-decision
+              className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-background py-4"
+            >
               {primary === "approve" ? (
                 <Button
                   data-approval-focus

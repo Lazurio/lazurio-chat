@@ -33,6 +33,7 @@ import { textDirection } from "~/textDirection";
 import styles from "./approvals.module.css";
 import { ApprovalAvatar } from "./ApprovalAvatar";
 import { ApprovalDetail } from "./ApprovalDetail";
+import { ApprovalPane } from "./ApprovalPane";
 import {
   approvalRows,
   EMPTY_DRAFT,
@@ -52,7 +53,6 @@ import {
   useApprovals,
 } from "./approvalsState";
 import { PageHeader } from "./PageHeader";
-import { PANEL_GROUND } from "./panelScreens";
 import { PhoneOption } from "./PhoneOptions";
 import { useApprovalTime } from "./approvalTime";
 import { isApprovalsError, useApprovalsFailureText } from "./useApprovalDecisions";
@@ -470,20 +470,13 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
           <Separator orientation="vertical" className="@max-3xl/approvals:hidden" />
         )}
         {selected === null ? null : (
-          // The ground is around the scrolling, which fades out under the header.
-          <div
-            key={draftKey}
-            className={cn(
-              PANEL_GROUND,
-              "flex min-h-0 min-w-0 flex-1 @3xl/approvals:w-[clamp(360px,40%,452px)] @3xl/approvals:flex-none",
-            )}
-          >
+          <ApprovalPane key={draftKey}>
             <ScrollArea>
               <section
                 tabIndex={-1}
                 data-approval-detail
                 aria-label={selected.item.title}
-                className="mx-auto min-h-full max-w-3xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className="mx-auto min-h-full max-w-3xl outline-none"
               >
                 <ApprovalDetail
                   row={selected}
@@ -501,7 +494,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
                 />
               </section>
             </ScrollArea>
-          </div>
+          </ApprovalPane>
         )}
       </div>
     </>

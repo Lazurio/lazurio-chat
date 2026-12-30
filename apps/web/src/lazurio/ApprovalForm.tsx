@@ -243,6 +243,7 @@ export function ApprovalForm({
   return (
     <form
       ref={form}
+      data-approval-decision
       aria-labelledby={headingId}
       className="flex flex-col gap-3 py-4"
       onSubmit={(event) => {
