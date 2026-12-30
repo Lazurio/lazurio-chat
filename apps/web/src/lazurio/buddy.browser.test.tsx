@@ -8,6 +8,8 @@ import "~/index.css";
 // The route loads ChatView lazily, and its first transform would count into the test's timeout.
 import "~/components/ChatView";
 import { shouldRefocusComposerOnWindowFocus } from "~/components/ChatView.logic";
+import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
+import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "~/previewStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
@@ -47,6 +49,7 @@ const settles = (check: () => void) => vi.waitFor(check, { timeout: 8000 });
 const COMPOSER = "[data-chat-composer-stack]";
 const TERMINAL = '[data-terminal-owner="drawer"]';
 const PANEL = '[data-preview-panel-mode="inline"]';
+const PREVIEW = "[data-preview-mini-player]";
 const ITEM = "[data-approval-detail]";
 const DECISION = "[data-approval-decision]";
 const SHEET = '[data-slot="sheet-viewport"]:not([hidden])';
@@ -164,6 +167,53 @@ it("moves out of the right panel's way and leaves while it covers the chat", asy
   await expectClear(COMPOSER, PANEL);
   act(() => useRightPanelStore.getState().close(thread.ref));
   await settles(() => expect(figure.element().getBoundingClientRect().right).toBe(right));
+});
+
+it.each([
+  ["computer", [1440, 900]],
+  ["phone", [390, 844]],
+] as const)("keeps off the floating preview of an agent's page on a %s", async (name, size) => {
+  fakeShell.defineBuddy();
+  await using thread = await openThread(`preview-${name}`, size);
+  using stack = new DisposableStack();
+  stack.defer(resetPreviewStateForTests);
+  const player = usePreviewMiniPlayerStore.getState();
+  stack.defer(() => player.removeThread(thread.ref));
+  await expectClear(COMPOSER);
+  const { right, bottom } = figure.element().getBoundingClientRect();
+
+  await act(() => {
+    applyPreviewServerSnapshot(thread.ref, {
+      threadId: thread.ref.threadId,
+      tabId: "form",
+      navStatus: { _tag: "Success", url: "https://example.com/", title: "A form" },
+      canGoBack: false,
+      canGoForward: false,
+      runtime: "server",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    player.open(thread.ref, browserMiniPlayerSource("form"));
+  });
+  await settles(() => expect(part(PREVIEW).width).toBeGreaterThan(100));
+  await expectClear(COMPOSER, PREVIEW);
+
+  // The person drags it, over him as well, and he makes room each time.
+  const chat = document.querySelector(PREVIEW)!.parentElement!.getBoundingClientRect();
+  const { width, height } = part(PREVIEW);
+  for (const [x, y] of [
+    [chat.width - width - 12, 12],
+    [chat.width - width - 12, (chat.height - height) / 2],
+    [12, 12],
+  ] as const) {
+    await act(() => player.move(thread.ref, "browser:form", { x, y }));
+    await settles(() => expect(part(PREVIEW).top - chat.top).toBeCloseTo(y, 0));
+    await expectClear(COMPOSER, PREVIEW);
+  }
+
+  await act(() => player.close(thread.ref));
+  await settles(() => {
+    expect(figure.element().getBoundingClientRect()).toMatchObject({ right, bottom });
+  });
 });
 
 it.each([
