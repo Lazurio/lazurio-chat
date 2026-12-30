@@ -2946,6 +2946,8 @@ describe("UsageService", () => {
       writes: 0,
       failWrites: false,
       unreadable: undefined as string | undefined,
+      /** Damage that leaves the size and time of the file as they were. */
+      mtime: Option.none<Date>(),
       stall: undefined as Deferred.Deferred<void> | undefined,
     };
     const stalled = yield* Deferred.make<void>();
@@ -2972,6 +2974,7 @@ describe("UsageService", () => {
               ? {
                   ...info,
                   size: ByteSize.bytes(ByteSize.toBigInt(info.size) + 20_000_000n),
+                  mtime: Option.orElse(disk.mtime, () => info.mtime),
                 }
               : info,
           ),
@@ -3010,6 +3013,7 @@ describe("UsageService", () => {
       yield* Effect.promise(() => NodeFSP.rm(transcript));
     });
     return {
+      fileSystem,
       service,
       disk,
       stalled,
@@ -3093,9 +3097,8 @@ describe("UsageService", () => {
 
   it.effect("keeps history while a scan runs whose caller has disconnected", () =>
     Effect.gen(function* () {
-      const { service, disk, stalled, read } = yield* makeReleasable();
-      yield* read;
-      yield* service.awaitPersisted;
+      const { service, disk, stalled, read, readAndLoseTranscript } = yield* makeReleasable();
+      yield* readAndLoseTranscript;
       const stall = yield* Deferred.make<void>();
       disk.stall = stall;
       const caller = yield* Effect.forkChild(service.readSummary(WINDOW));
@@ -3112,17 +3115,25 @@ describe("UsageService", () => {
 
   it.effect("keeps history that could not be saved", () =>
     Effect.gen(function* () {
-      const { service, disk, read, readAndLoseTranscript } = yield* makeReleasable();
+      const { service, disk, transcript, read } = yield* makeReleasable();
+      yield* read;
+      yield* service.awaitPersisted;
+      // An older save stays on disk, without the usage that follows.
       disk.failWrites = true;
-      yield* readAndLoseTranscript;
+      yield* Effect.promise(() =>
+        NodeFSP.appendFile(transcript, claudeLine(2, 7, "claude-unlisted")),
+      );
+      assert.strictEqual(yield* read, 12);
+      yield* service.awaitPersisted;
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
       yield* passMinutes(60);
-      assert.strictEqual(yield* read, 5);
+      assert.strictEqual(yield* read, 12);
       assert.strictEqual(disk.cacheReads, 1);
       // The save after the next read succeeds, and then it may go.
       disk.failWrites = false;
       yield* service.awaitPersisted;
       yield* passMinutes(60);
-      assert.strictEqual(yield* read, 5);
+      assert.strictEqual(yield* read, 12);
       assert.strictEqual(disk.cacheReads, 2);
     }),
   );
@@ -3142,17 +3153,31 @@ describe("UsageService", () => {
       }),
   );
 
+  it.effect("starts from the transcripts when someone removes the saved files of a release", () =>
+    Effect.gen(function* () {
+      const releasable = yield* makeReleasable();
+      yield* releasable.readAndLoseTranscript;
+      yield* passMinutes(40);
+      yield* Effect.promise(async () => {
+        await NodeFSP.rm(releasable.cachePath);
+        await NodeFSP.writeFile(releasable.transcript, claudeLine(2, 7, "claude-unlisted"));
+      });
+      const summary = yield* releasable.service.readSummary({ ...WINDOW, provisional: true });
+      assert.strictEqual(totalOutputTokens(summary), 7);
+    }),
+  );
+
   it.effect.each(["unreadable", "damaged", "missing an entry"] as const)(
     "does not write over a released history that comes back %s",
     (problem) =>
       Effect.gen(function* () {
         const releasable = yield* makeReleasable();
-        const { service, disk, transcript, cachePath, start, scope, read } = releasable;
+        const { service, disk, transcript, cachePath, fileSystem, start, scope, read } = releasable;
         yield* releasable.readAndLoseTranscript;
         yield* passMinutes(40);
 
         const saved = yield* Effect.promise(() => NodeFSP.readFile(cachePath, "utf8"));
-        const { mtime } = yield* Effect.promise(() => NodeFSP.stat(cachePath));
+        disk.mtime = (yield* fileSystem.stat(cachePath)).mtime;
         const broken = {
           unreadable: saved,
           damaged: `#${saved.slice(1)}`,
@@ -3161,7 +3186,6 @@ describe("UsageService", () => {
         }[problem];
         yield* Effect.promise(async () => {
           await NodeFSP.writeFile(cachePath, broken);
-          await NodeFSP.utimes(cachePath, mtime, mtime);
           await NodeFSP.writeFile(transcript, claudeLine(2, 7, "claude-unlisted"));
         });
         if (problem === "unreadable") disk.unreadable = cachePath;
