@@ -65,7 +65,8 @@ import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
-import { primaryServerKeybindingsAtom } from "~/state/server";
+import { environmentServerConfigsAtom, primaryServerKeybindingsAtom } from "~/state/server";
+import { worksInFolder } from "~/lazurio/workFolder";
 import {
   prepareDraftCheckout,
   usePullRequestDefaultMergeMethodResolver,
@@ -1110,6 +1111,11 @@ export function PullRequestDetailPanel({
   };
 
   const attachTarget = composerDraftTarget ?? null;
+  // A Chat in the managed Folder gets no checkout of its own: its agent makes one for the task.
+  const inFolder = useAtomValue(environmentServerConfigsAtom, (configs) =>
+    worksInFolder(configs.get(actingEnvironmentId)),
+  );
+  const makesCheckout = attachTarget !== null || inFolder;
   const canPrepareWorktree = prepareThread.isAllowed && canOperateThread;
   const canFixFindings = attachTarget !== null || canPrepareWorktree;
   const handoffLabels = pullRequestHandoffLabels(attachTarget !== null, resolve);
@@ -1236,6 +1242,28 @@ export function PullRequestDetailPanel({
         title: resolve(msg("Added to the composer")),
         description: resolve(msg("The task is in the composer. Read it over, then send.")),
       });
+      return;
+    }
+    if (inFolder && task !== null) {
+      setHandoff(kind);
+      const opened = await openThreadWithTask(
+        scopeProjectRef(actingEnvironmentId, acting?.projectId ?? handoffSummary.projectId),
+        task,
+      );
+      setHandoff(null);
+      toastManager.add(
+        opened === null
+          ? {
+              type: "error",
+              title: resolve(msg("Could not open a thread")),
+              description: resolve(msg("Try again from the project, or open a thread first.")),
+            }
+          : {
+              type: "success",
+              title: resolve(msg("Added to the composer")),
+              description: resolve(msg("The task is in the composer. Read it over, then send.")),
+            },
+      );
       return;
     }
     if (checkoutRoot === null) {
@@ -1518,7 +1546,7 @@ export function PullRequestDetailPanel({
         state: detail.state,
         isDraft: detail.isDraft,
         finding,
-        inThisThread: attachTarget !== null,
+        inThisThread: makesCheckout,
       }),
     );
   };
@@ -1548,7 +1576,7 @@ export function PullRequestDetailPanel({
         comments: loadedActivity.comments,
         checks: checksStale ? [] : detail.checks,
         commentsTruncated: loadedActivity.commentsTruncated,
-        inThisThread: attachTarget !== null,
+        inThisThread: makesCheckout,
       });
     if (activity !== null) {
       void startHandoff("findings", buildTask(activity));
@@ -1604,7 +1632,7 @@ export function PullRequestDetailPanel({
         url: handoffSummary.url,
         headBranch: handoffSummary.headBranch,
         baseBranch: handoffSummary.baseBranch,
-        inThisThread: attachTarget !== null,
+        inThisThread: makesCheckout,
       }),
     });
   };
@@ -1733,7 +1761,7 @@ export function PullRequestDetailPanel({
   const approvalAdvisory = detail?.viewerPermissions.approvalAdvisory === true;
 
   const checkoutControl =
-    context === "page" ? (
+    context === "page" && !inFolder ? (
       <PullRequestCheckoutMenu
         term={changeRequestTermKind(terminology)}
         handoff={handoff}
