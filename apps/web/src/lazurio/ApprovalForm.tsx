@@ -217,6 +217,11 @@ export function ApprovalForm({
       field: gt({ context: "a text field for what to change" })`Note`,
       send: gt`Send back for changes`,
     },
+    done: {
+      title: gt`Is the request done?`,
+      field: gt`Message (optional)`,
+      send: gt({ context: "verb, close a request that is done" })`Done`,
+    },
     author: {
       title: gt`Why are you returning the request?`,
       field: gt({ context: "a text field for why a request goes back" })`Reason`,
@@ -228,7 +233,12 @@ export function ApprovalForm({
       send: gt({ context: "verb, pass a task to a colleague" })`Hand over`,
     },
   }[kind];
-  const ready = kind === "approve" ? true : kind === "hand" ? to !== null : note.trim().length > 0;
+  const ready =
+    kind === "approve" || kind === "done"
+      ? true
+      : kind === "hand"
+        ? to !== null
+        : note.trim().length > 0;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- moves the DOM focus into the form that was just opened
   useEffect(() => {
@@ -272,6 +282,14 @@ export function ApprovalForm({
           )}
         </p>
       ) : null}
+      {kind === "done" ? (
+        <p className="text-sm text-muted-foreground">
+          <T>
+            The request closes on GitHub for everyone who has it. You can take it back until you
+            leave this page.
+          </T>
+        </p>
+      ) : null}
       {kind === "hand" ? (
         <PeoplePicker
           row={row}
@@ -287,7 +305,7 @@ export function ApprovalForm({
         <div className="flex flex-col gap-1.5">
           <Textarea
             {...(kind === "hand" ? {} : { "data-approval-field": true })}
-            rows={kind === "hand" ? 2 : 3}
+            rows={kind === "hand" || kind === "done" ? 2 : 3}
             maxLength={60_000}
             aria-label={say.field}
             aria-describedby={hintId}

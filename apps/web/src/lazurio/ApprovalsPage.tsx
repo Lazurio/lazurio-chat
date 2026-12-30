@@ -102,6 +102,8 @@ function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
         return gt`Sent back for changes`;
       case "passed":
         return gt`Handed over to ${{ name: personName(outcome.to) }}`;
+      case "finished":
+        return gt({ context: "the person closed a request as done" })`Done`;
     }
   })();
   return (
