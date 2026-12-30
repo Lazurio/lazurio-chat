@@ -1,4 +1,5 @@
 import * as NodeBuffer from "node:buffer";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- FileSystem has no statfs.
 import * as NodeFSP from "node:fs/promises";
 
 import * as Arr from "effect/Array";
@@ -2656,9 +2657,11 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
           const fileSystems = yield* LargeCaptureFileSystems;
           const outgrown = Effect.gen(function* () {
             yield* Effect.sleep("1 second");
-            const type = yield* Effect.tryPromise(() => NodeFSP.statfs(sharedObjects)).pipe(
-              Effect.map((stats) => stats.type),
-              Effect.orElseSucceed(() => 0),
+            const type = yield* Effect.promise(() =>
+              NodeFSP.statfs(sharedObjects).then(
+                (stats) => stats.type,
+                () => 0,
+              ),
             );
             if (!fileSystems.has(type)) return yield* Effect.never;
             // Fewer objects suffice on a slower disk: 1,000 after one second, 100 after ten.
