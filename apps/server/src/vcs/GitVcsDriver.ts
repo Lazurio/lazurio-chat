@@ -673,9 +673,8 @@ const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 64;
 const CHECKPOINT_RECOVERY_TIMEOUT = "5 seconds";
 const CHECKPOINT_PREPARATION_TIMEOUT_MS = 5 * 60_000;
 const STALE_CHECKPOINT_SCRATCH_MAX_AGE_MS = 60 * 60_000;
-/** Written objects that make a capture large, if it still stages after the first check. */
-const LARGE_CAPTURE_MIN_OBJECTS = 1_000;
-const LARGE_CAPTURE_CHECK_INTERVAL = "1 second";
+/** A capture is large once it has written this many objects, divided by the seconds it stages. */
+const LARGE_CAPTURE_OBJECTS = 1_000;
 /** Compressing a bigger object again for a pack takes longer than the flush it saves. */
 const PACKED_OBJECT_MAX_BYTES = 64 * 1024;
 /** Tells a checkpoint's .keep files from those other Git users wrote. */
@@ -2637,9 +2636,11 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         ) {
           if (!packsLargeCaptures || large || input.flushEachObject)
             return yield* addFilesOnce(exclusions, ignoreErrors);
-          const outgrown = Effect.sleep(LARGE_CAPTURE_CHECK_INTERVAL).pipe(
+          // Fewer objects suffice on a slower disk: 1,000 after one second, 100 after ten.
+          let seconds = 0;
+          const outgrown = Effect.sleep("1 second").pipe(
             Effect.andThen(countWrittenObjects),
-            Effect.repeat({ until: (count) => count >= LARGE_CAPTURE_MIN_OBJECTS }),
+            Effect.repeat({ until: (count) => count * ++seconds >= LARGE_CAPTURE_OBJECTS }),
           );
           const adding = yield* addFilesOnce(exclusions, ignoreErrors).pipe(Effect.forkChild);
           const added = yield* Effect.raceFirst(
