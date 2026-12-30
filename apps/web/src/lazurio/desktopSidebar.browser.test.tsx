@@ -82,6 +82,18 @@ async function open({ panel = true, provider = CODEX_PROVIDER as unknown } = {})
   await vi.waitFor(() => expect(button("Profile").query()).not.toBeNull(), { timeout: 60_000 });
 }
 
+it("has the panel of Lazurio from the first render", async () => {
+  let standalone = false;
+  const drawn = new MutationObserver(() => {
+    standalone ||= button("Settings").query() !== null;
+  });
+  drawn.observe(document.body, { childList: true, subtree: true });
+  await using _app = await open();
+  await expect.element(button("Profile")).toBeVisible();
+  drawn.disconnect();
+  expect(standalone).toBe(false);
+});
+
 it("ends with the profile and how much is left of the limit that comes first", async () => {
   await using app = await open({ provider: limited(20, 38) });
   const ring = button("Weekly limit · 62% left");

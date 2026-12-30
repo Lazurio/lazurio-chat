@@ -44,6 +44,7 @@ import { AppsLanguage } from "../lazurio/AppsLanguage";
 import { AppsTheme } from "../lazurio/AppsTheme";
 import { Buddy } from "../lazurio/Buddy";
 import { ShellPanelHost } from "../lazurio/ShellPanelHost";
+import { startShell } from "../lazurio/shellStart";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { DesktopHostRequestNotice } from "../components/cloud/HostRequests";
 import { ConnectDeviceApprovalCoordinator } from "../components/ConnectDeviceApprovalCoordinator";
@@ -114,6 +115,8 @@ export const Route = createRootRoute({
       };
     }
 
+    // Beside the sign-in check, so the first render knows both.
+    if (!isElectron && location.pathname !== "/pair") startShell();
     const authGateState = await resolveInitialServerAuthGateState();
     if (authGateState.status === "authenticated") {
       // Idempotent, so every navigation can ask for it.

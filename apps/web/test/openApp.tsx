@@ -3,6 +3,7 @@ import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 
 import { AppRoot } from "~/AppRoot";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { __resetShellForTests, whenShellAnswered } from "~/lazurio/shellStart";
 import { getRouter } from "~/router";
 import { render } from "./render";
 
@@ -17,8 +18,10 @@ export async function openApp(path: string, beforeRender?: (router: AppRouter) =
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
+  __resetShellForTests();
   const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
   await router.load();
+  await whenShellAnswered();
   beforeRender?.(router);
   // AppRoot brings its own router.
   return { ...(await render(<AppRoot router={router} />, { router: false })), router };
