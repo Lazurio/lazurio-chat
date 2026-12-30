@@ -1117,7 +1117,8 @@ export function PullRequestDetailPanel({
   );
   const makesCheckout = attachTarget !== null || inFolder;
   const canPrepareWorktree = prepareThread.isAllowed && canOperateThread;
-  const canFixFindings = attachTarget !== null || canPrepareWorktree;
+  const canFixFindings =
+    attachTarget !== null || (inFolder ? canOperateThread : canPrepareWorktree);
   const handoffLabels = pullRequestHandoffLabels(attachTarget !== null, resolve);
   const guideWriter = useReviewGuideWriter({
     environmentId,
@@ -1778,7 +1779,7 @@ export function PullRequestDetailPanel({
   const resolveConflictsControl = (
     <PullRequestResolveConflictsButton
       handoff={handoff}
-      unavailable={attachTarget === null && (checkoutRoot === null || !canPrepareWorktree)}
+      unavailable={!canFixFindings || (!makesCheckout && checkoutRoot === null)}
       onResolve={startResolveConflicts}
     />
   );

@@ -1,5 +1,6 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection is fake, as in the other tests of the whole app.
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { AuthSourceControlWriteScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
@@ -124,7 +125,11 @@ it.each(places)("hands a pull request's conflicts to a new Chat $where", async (
   const prepared: GitPreparePullRequestThreadInput[] = [];
   using github = fakeApprovals();
   github.detail = { ...github.detail, mergeability: "conflicting" };
-  using _environment = installFakeEnvironment([], given.environment);
+  // Without a checkout to prepare, the right to write to Git is not needed.
+  const scopes = AuthStandardClientScopes.filter(
+    (scope) => given.asks || scope !== AuthSourceControlWriteScope,
+  );
+  using _environment = installFakeEnvironment([], { ...given.environment, scopes });
   using _prepare = answerRpc(
     WS_METHODS.gitPreparePullRequestThread,
     (input: GitPreparePullRequestThreadInput) => {
@@ -143,7 +148,7 @@ it.each(places)("hands a pull request's conflicts to a new Chat $where", async (
   });
   await using app = await openApp(`/pull-requests?${search}`);
   const resolve = page.getByRole("button", { name: "Resolve conflicts" });
-  await expect.element(resolve).toBeVisible();
+  await expect.element(resolve).toBeEnabled();
   expect(page.getByRole("button", { name: "Check out", exact: true }).elements()).toHaveLength(
     given.asks ? 1 : 0,
   );
