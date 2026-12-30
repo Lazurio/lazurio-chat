@@ -62,6 +62,7 @@ import {
   ShellProfile,
   useShellFooter,
   useShellPhoneHeader,
+  useShellPlace,
 } from "~/lazurio/shellPanel";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
@@ -73,6 +74,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
   const shellPhone = useShellPhoneHeader();
+  const place = useShellPlace();
   const backdropVariant = resolveSidebarStageBackdropVariant(
     stageLabel,
     environmentIdentificationMode,
@@ -89,6 +91,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       className={cn(
         // The control that hides the sidebar sits over the end of the header.
         "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3 md:pr-12",
+        // The name of the Organization takes what is free next to that control.
+        place && "md:pr-10.5",
         isElectron && "drag-region",
       )}
     >
@@ -100,7 +104,12 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
           aria-label={gt`Toggle main sidebar`}
         />
       </div>
-      <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
+      <div
+        className={cn(
+          "relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5",
+          place && "h-11",
+        )}
+      >
         <div className="flex min-w-0 items-center gap-1">
           <SidebarBrand isElectron={isElectron} onBackdrop={backdropVariant !== null} />
           {isElectron ? (

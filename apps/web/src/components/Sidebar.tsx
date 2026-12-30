@@ -275,7 +275,7 @@ import { Button } from "./ui/button";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import { PhoneDrawerActions, PhoneDrawerTop } from "../lazurio/PhoneDrawer";
-import { ShellNavigation, useShellPhoneHeader } from "../lazurio/shellPanel";
+import { ShellNavigation, ShellProductSwitch, useShellPhoneHeader } from "../lazurio/shellPanel";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -3884,6 +3884,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   return (
     <SidebarFolderDrop>
       <SidebarChromeHeader isElectron={isElectron} />
+      <ShellProductSwitch />
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(

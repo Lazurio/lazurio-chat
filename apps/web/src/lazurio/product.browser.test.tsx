@@ -74,6 +74,42 @@ it("starts where the name started", async () => {
   expect(left).toBe(link("Lazurio Chat · Home").element().getBoundingClientRect().left);
 });
 
+it("says where the person is in its header, with its name and the switch under it", async () => {
+  fakeShell.defineProduct();
+  await using screen = await openLayout(BOTS);
+  await act(() => fakeShell.setShell({ place: true, ready: false }));
+  await act(() => fakeShell.setShell({ ready: true }));
+  const place = button("Sample Works · Ada, switch Environment");
+  await expect.element(place).toBeVisible();
+  const name = button("Lazurio Chat, switch");
+  // Both lines fit: nothing of the header cuts them.
+  const box = place.element().getBoundingClientRect();
+  const row = document.querySelector("lazurio-product")!.parentElement!.parentElement!;
+  expect(box.height).toBeGreaterThanOrEqual(40);
+  expect(row.getBoundingClientRect().top).toBeLessThanOrEqual(box.top);
+  expect(row.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(box.bottom);
+  const under = name.element().getBoundingClientRect();
+  expect(under.top).toBeGreaterThanOrEqual(box.bottom);
+  expect(under.left).toBe(box.left);
+
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.fill("unsent words");
+  await name.click();
+  await expect.element(link("Lazurio Bots")).toHaveAttribute("href", BOTS);
+  await link("Lazurio Chat").click();
+  await vi.waitFor(() => expect(screen.router!.state.location.pathname).toBe("/"));
+  await expect.element(message).toHaveValue("unsent words");
+
+  // Without Bots there is nothing to switch, and the line takes no room.
+  await act(() => fakeShell.setShell({ bots: null }));
+  await expect.element(name).not.toBeInTheDocument();
+  expect([...document.querySelectorAll("lazurio-product")].at(-1)!.clientHeight).toBe(0);
+
+  await act(() => fakeShell.setShell({ ready: false }));
+  expect(product()).toBeNull();
+  await expect.element(link("Lazurio Chat · Home")).toBeVisible();
+});
+
 it("has Bots among the tiles of a phone, which has no switch", async () => {
   fakeShell.defineProduct();
   await using _screen = await openLayout(BOTS, "phone");

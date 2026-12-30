@@ -16,6 +16,8 @@ interface ShellState {
   readonly tools: ReadonlyArray<readonly [label: string, href: string]>;
   /** The address of the Bots, null in an Environment without them. */
   readonly bots: string | null;
+  /** Whether it says where the person is, with the name of Chat apart. An older shell does not. */
+  readonly place: boolean;
   /** The newer version that a card above the account announces, null while there is none. */
   readonly newer: string | null;
 }
@@ -32,6 +34,7 @@ const initial: ShellState = {
     ["Integrations", "/fake-shell/integrations"],
   ],
   bots: null,
+  place: false,
   newer: null,
 };
 
@@ -161,14 +164,24 @@ const announce = (element: HTMLElement, name: string, detail: unknown) =>
     new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable: true }),
   );
 
-/** Chat's name, and with Bots a menu of both. */
+/** Chat's name, and with Bots a menu of both. A newer one says apart from it where the person is. */
 class Product extends ShellElement {
+  static get layouts() {
+    return state.place ? ["menu", "place", "switch"] : undefined;
+  }
   content() {
+    const layout = this.getAttribute("layout");
+    if (layout === "place") {
+      const place = make("button", { ariaLabel: "Sample Works · Ada, switch Environment" });
+      place.style.cssText = "display: grid; min-height: 40px";
+      place.append(...["Sample Works", "Ada"].map((textContent) => make("span", { textContent })));
+      return [place];
+    }
     const home = make("a", { textContent: "Lazurio Chat", href: "/" });
     home.addEventListener("click", (event) => {
       if (!announce(this, "lazurio-navigate", { href: "/" })) event.preventDefault();
     });
-    if (state.bots === null) return [home];
+    if (state.bots === null) return layout === "switch" ? [] : [home];
     const menu = make("div", { popover: "auto" }, home);
     menu.append(make("a", { textContent: "Lazurio Bots", href: state.bots }));
     const button = make("button", { textContent: "Lazurio Chat, switch" });

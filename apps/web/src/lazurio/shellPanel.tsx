@@ -90,7 +90,7 @@ export function ShellElement(props: {
     | "lazurio-product"
     | "lazurio-environment"
     | "lazurio-screen";
-  readonly layout?: "rows" | "tiles" | "row" | "icon" | "none";
+  readonly layout?: "rows" | "tiles" | "row" | "icon" | "none" | "place" | "switch" | undefined;
   readonly screens?: string | undefined;
   readonly current?: string | undefined;
   /** Chat has the switch to Lazurio Bots, so the tools need no row for them. */
@@ -167,9 +167,21 @@ export function ShellTools({
 /** Whether the loaded shell has the switch between Lazurio Chat and Lazurio Bots. */
 const shellSwitchesProducts = () => customElements.get("lazurio-product") !== undefined;
 
+/** Whether it also says where the person is, with the name of Chat apart. */
+const shellSaysPlace = () =>
+  (
+    customElements.get("lazurio-product") as
+      | { readonly layouts?: ReadonlyArray<string> }
+      | undefined
+  )?.layouts?.includes("place") === true;
+
+/** Whether the sidebar's header says so, which takes two lines. */
+export const useShellPlace = () => use(ShellPanel) !== null && shellSaysPlace();
+
 /**
- * The name in the sidebar's header, with the shell's switch to Lazurio Bots where the Environment has
- * them. Without the panel, or with an older shell, the given name of Chat stays.
+ * Where the person is, in the sidebar's header: the Organization and under it the Environment, whose
+ * press opens the list of Environments. An older shell has the name of Chat there, with a switch to
+ * Lazurio Bots. Without the panel the given name stays.
  */
 export function ShellProduct({
   onBackdrop,
@@ -186,15 +198,36 @@ export function ShellProduct({
     <ShellElement
       name="lazurio-product"
       active="chat"
+      layout={shellSaysPlace() ? "place" : undefined}
       className={className}
       {...(onBackdrop ? { style: BACKDROP_COLORS } : {})}
-      onlazurio-navigate={(event) => {
-        event.preventDefault();
-        // Home would replace itself with this same draft, leaving a duplicate Back stop.
-        if (!isHomeDraftOpen(router)) void router.navigate({ to: "/" });
-      }}
+      onlazurio-navigate={(event) => openHomeDraft(event, router)}
     />
   );
+}
+
+/** The name of Chat with the switch to Lazurio Bots, under where the person is. Without Bots it takes no room. */
+export function ShellProductSwitch() {
+  const router = useRouter();
+  const { isMobile } = useSidebarMobile();
+  const place = useShellPlace();
+  // A phone has the Bots under More.
+  if (!place || isMobile) return null;
+  return (
+    <ShellElement
+      name="lazurio-product"
+      active="chat"
+      layout="switch"
+      className="mx-4.5 block shrink-0"
+      onlazurio-navigate={(event) => openHomeDraft(event, router)}
+    />
+  );
+}
+
+function openHomeDraft(event: ShellNavigateEvent, router: ReturnType<typeof useRouter>) {
+  event.preventDefault();
+  // Home would replace itself with this same draft, leaving a duplicate Back stop.
+  if (!isHomeDraftOpen(router)) void router.navigate({ to: "/" });
 }
 
 /** Whether the phone has its bottom navigation here, and More open over the page. */
