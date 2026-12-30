@@ -86,13 +86,12 @@ export function resolveVersionMismatch(
 export function resolveServerConfigVersionMismatch(
   serverConfig: Pick<ServerConfig, "environment"> | null | undefined,
   resolve: MessageResolver = mSource,
-  targetVersion: string = APP_VERSION,
-  /** The T3 Code version under the target, known only for this client's own release. */
-  t3CodeVersion: string | null = targetVersion === APP_VERSION ? T3_CODE_VERSION : null,
+  clientVersion: string = APP_VERSION,
+  t3CodeVersion: string | null = T3_CODE_VERSION,
 ): VersionMismatch | null {
   const environment = serverConfig?.environment;
   if (!environment || t3CodeVersion === null) {
-    return resolveVersionMismatch(environment?.serverVersion, targetVersion, resolve);
+    return resolveVersionMismatch(environment?.serverVersion, clientVersion, resolve);
   }
   // Lazurio numbers its releases itself, so only the T3 Code versions under them say whether the
   // two fit. The result still names the releases: that is what people see and an update installs.
@@ -101,13 +100,7 @@ export function resolveServerConfigVersionMismatch(
     t3CodeVersion,
     resolve,
   );
-  return (
-    mismatch && {
-      ...mismatch,
-      clientVersion: targetVersion,
-      serverVersion: environment.serverVersion,
-    }
-  );
+  return mismatch && { ...mismatch, clientVersion, serverVersion: environment.serverVersion };
 }
 
 export function resolveServerSelfUpdateCapability(
