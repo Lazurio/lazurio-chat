@@ -1,3 +1,4 @@
+import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -611,6 +612,7 @@ const makeLargeCapture = Effect.fn("test.makeLargeCapture")(function* (
     readonly platform?: NodeJS.Platform;
     readonly init?: ReadonlyArray<string>;
     readonly before?: (input: VcsProcess.VcsProcessInput) => Effect.Effect<void, VcsError>;
+    readonly otherFileSystem?: true;
   } = {},
 ) {
   const fs = yield* FileSystem.FileSystem;
@@ -638,6 +640,11 @@ const makeLargeCapture = Effect.fn("test.makeLargeCapture")(function* (
         if (!input.args.includes("add") || adds++ > 0)
           return Effect.andThen(options.before?.(input) ?? Effect.void, live.run(input));
         if (options.platform !== undefined) return live.run(input);
+        // Longer than the server takes to look at the file system and count.
+        if (options.otherFileSystem)
+          return Effect.andThen(live.run(input), (result) =>
+            Effect.as(Effect.sleep("1500 millis"), result),
+          );
         return Effect.gen(function* () {
           const index = path.join(cwd, ".git/hanging-add-index");
           yield* fs.copyFile(input.env!.GIT_INDEX_FILE!, index).pipe(Effect.orDie);
@@ -653,6 +660,9 @@ const makeLargeCapture = Effect.fn("test.makeLargeCapture")(function* (
       },
     }),
   );
+  // The runner's temporary folder can be on any file system.
+  const { type } = yield* Effect.promise(() => NodeFSP.statfs(cwd));
+  const fileSystems = new Set(options.otherFileSystem ? [] : [type]);
   const packs = fs
     .readDirectory(path.join(cwd, ".git/objects/pack"))
     .pipe(Effect.map((names) => names.map((name) => path.extname(name)).sort()));
@@ -660,7 +670,9 @@ const makeLargeCapture = Effect.fn("test.makeLargeCapture")(function* (
     cwd,
     git,
     checkpointRef,
-    capture: driver.checkpoints.captureCheckpoint({ cwd, checkpointRef }),
+    capture: driver.checkpoints
+      .captureCheckpoint({ cwd, checkpointRef })
+      .pipe(Effect.provideService(GitVcsDriver.LargeCaptureFileSystems, fileSystems)),
     commands,
     firstAddStopped: () => firstAddStopped,
     packs,
@@ -732,6 +744,20 @@ it.live.each(["darwin", "win32"] as const)(
       assert.isEmpty(commandsNamed(commands, "pack-objects"));
       assert.isEmpty(yield* packs);
     }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
+it.live("a large checkpoint on an untested file system flushes each object", () =>
+  Effect.gen(function* () {
+    const { capture, commands, packs } = yield* makeLargeCapture({ otherFileSystem: true });
+
+    yield* capture;
+
+    const adds = commandsNamed(commands, "add");
+    assert.lengthOf(adds, 1);
+    assert.include(adds[0]!, "core.fsync=objects,reference");
+    assert.isEmpty(commandsNamed(commands, "pack-objects"));
+    assert.isEmpty(yield* packs);
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
 it.live.each(["write-tree", "commit-tree", "pack-objects", "update-ref"] as const)(

@@ -1,4 +1,5 @@
 import * as NodeBuffer from "node:buffer";
+import * as NodeFSP from "node:fs/promises";
 
 import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
@@ -675,6 +676,14 @@ const CHECKPOINT_PREPARATION_TIMEOUT_MS = 5 * 60_000;
 const STALE_CHECKPOINT_SCRATCH_MAX_AGE_MS = 60 * 60_000;
 /** A capture is large once it has written this many objects, divided by the seconds it stages. */
 const LARGE_CAPTURE_OBJECTS = 1_000;
+/**
+ * statfs types of ext4 (ext2 and ext3 share it), XFS and Btrfs. Simulated power cuts showed on these
+ * that a pack flushed this way outlives its ref. Captures elsewhere flush each object.
+ */
+export const LargeCaptureFileSystems = Context.Reference<ReadonlySet<number>>(
+  "t3/vcs/LargeCaptureFileSystems",
+  { defaultValue: () => new Set([0xef53, 0x58465342, 0x9123683e]) },
+);
 /** Compressing a bigger object again for a pack takes longer than the flush it saves. */
 const PACKED_OBJECT_MAX_BYTES = 64 * 1024;
 /** Tells a checkpoint's .keep files from those other Git users wrote. */
@@ -2644,12 +2653,20 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         ) {
           if (!packsLargeCaptures || large || input.flushEachObject)
             return yield* addFilesOnce(exclusions, ignoreErrors);
-          // Fewer objects suffice on a slower disk: 1,000 after one second, 100 after ten.
-          let seconds = 0;
-          const outgrown = Effect.sleep("1 second").pipe(
-            Effect.andThen(countWrittenObjects),
-            Effect.repeat({ until: (count) => count * ++seconds >= LARGE_CAPTURE_OBJECTS }),
-          );
+          const fileSystems = yield* LargeCaptureFileSystems;
+          const outgrown = Effect.gen(function* () {
+            yield* Effect.sleep("1 second");
+            const type = yield* Effect.tryPromise(() => NodeFSP.statfs(sharedObjects)).pipe(
+              Effect.map((stats) => stats.type),
+              Effect.orElseSucceed(() => 0),
+            );
+            if (!fileSystems.has(type)) return yield* Effect.never;
+            // Fewer objects suffice on a slower disk: 1,000 after one second, 100 after ten.
+            for (let seconds = 1; ; seconds++) {
+              if ((yield* countWrittenObjects) * seconds >= LARGE_CAPTURE_OBJECTS) return;
+              yield* Effect.sleep("1 second");
+            }
+          });
           const adding = yield* addFilesOnce(exclusions, ignoreErrors).pipe(Effect.forkChild);
           const added = yield* Effect.raceFirst(
             Fiber.join(adding),
