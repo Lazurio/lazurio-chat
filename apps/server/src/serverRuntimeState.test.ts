@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { CLI_RELEASES_PAGE_URL } from "@t3tools/shared/cliRelease";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -290,6 +291,8 @@ describe("server ownership", () => {
           assert.include(result.failure.message, t3Home);
           assert.include(result.failure.message, "t3 update");
           assert.include(result.failure.message, "t3 service restart");
+          assert.include(result.failure.message, CLI_RELEASES_PAGE_URL);
+          assert.notInclude(result.failure.message, "npx");
           assert.include(result.failure.message, "No server was stopped");
         }
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
