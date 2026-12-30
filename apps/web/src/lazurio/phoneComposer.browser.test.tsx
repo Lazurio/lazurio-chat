@@ -87,7 +87,8 @@ async function openPhone({ effort = true, mic = true, running = false, width = 3
   return stack.move();
 }
 
-const attach = page.getByRole("button", { name: "Attach files" });
+// "Attach files" is T3's button, which a tablet keeps.
+const attach = page.getByRole("button", { name: /^Attach( files)?$/ });
 const hint = page.getByRole("button", { name: "Expand composer" });
 const mic = page.getByRole("button", { name: "Record audio" });
 const send = page.getByRole("button", { name: /^(Send|Submit) message$/ });
@@ -182,6 +183,39 @@ it.each([390, 360])("rests in one row and opens for writing at %ipx", async (wid
       expect.objectContaining({ type: "message.dispatch", text: "Compare both offers" }),
     ),
   );
+});
+
+it("offers what to attach in a sheet from below, at rest and while writing", async () => {
+  await using _app = await openPhone();
+  const input = document.querySelector<HTMLInputElement>("[data-chat-composer-form] [type=file]")!;
+  const asked: Array<readonly unknown[]> = [];
+  vi.spyOn(input, "click").mockImplementation(() => {
+    // A browser opens the phone's picker only within the tap itself.
+    asked.push([input.accept, input.getAttribute("capture"), input.multiple]);
+    expect(navigator.userActivation.isActive).toBe(true);
+  });
+  const menu = page.getByRole("menu", { name: "Attach" });
+  const choose = async (name: RegExp) => {
+    await tap(attach);
+    await vi.waitFor(() => {
+      expect(box(menu)).toMatchObject({ left: 0, width: 390, bottom: 844 });
+    });
+    const item = menu.getByRole("menuitem", { name });
+    expect(box(item).height).toBeGreaterThanOrEqual(56);
+    await tap(item);
+    await expect.element(menu).not.toBeInTheDocument();
+  };
+  await choose(/^Camera/);
+  await choose(/^Photos/);
+  await tap(hint);
+  await expect.element(editor).toHaveFocus();
+  await choose(/^Files/);
+  expect(asked).toEqual([
+    ["image/*", "environment", false],
+    ["image/*,video/*", null, true],
+    ["", null, true],
+  ]);
+  await expect.element(model).toBeVisible();
 });
 
 it("keeps sending in the row where there is no voice input", async () => {
