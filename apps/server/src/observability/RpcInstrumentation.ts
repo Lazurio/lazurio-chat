@@ -189,6 +189,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.approvalsRequest]: "approvals",
   [WS_METHODS.approvalsColleagues]: "approvals",
   [WS_METHODS.approvalsReassign]: "approvals",
+  [WS_METHODS.approvalsFinish]: "approvals",
   [WS_METHODS.issuesList]: "issues",
   [WS_METHODS.issuesSummaries]: "issues",
   [WS_METHODS.issuesDetail]: "issues",

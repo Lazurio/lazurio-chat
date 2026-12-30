@@ -250,6 +250,12 @@ function Outcome({
           outcome.teamAsked ? gt`The request for a team stays, so it may stay in your list.` : null,
           outcome.message,
         ];
+      case "finished":
+        return [
+          gt({ context: "the person closed a request as done" })`Done`,
+          gt`The request is closed.`,
+          outcome.message,
+        ];
     }
   })();
   return (
@@ -275,18 +281,18 @@ function Outcome({
           {draft.problem}
         </p>
       )}
-      {passed === null ? null : (
+      {passed === null && !(canTakeBack && outcome.kind === "finished") ? null : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <Button
             size="sm-touch"
             variant="outline"
-            aria-describedby={passed.added ? undefined : keptId}
+            aria-describedby={passed === null || passed.added ? undefined : keptId}
             onClick={onTakeBack}
             disabled={draft.sending}
           >
             <T>Take back</T>
           </Button>
-          {passed.added ? null : (
+          {passed === null || passed.added ? null : (
             <span id={keptId} className="text-xs text-muted-foreground wrap-anywhere">
               {gt`If you take it back, ${{ name: personName(passed.to) }} keeps it too.`}
             </span>
@@ -392,6 +398,9 @@ function DetailBody({
       case "changes":
         void write(() => decisions.decide(form, note));
         return;
+      case "done":
+        void write(() => decisions.finish(note === "" ? null : note));
+        return;
       case "author":
       case "hand": {
         const to = form === "author" ? item.author : draft.to;
@@ -431,9 +440,10 @@ function DetailBody({
           <Outcome
             row={row}
             draft={draft}
-            canTakeBack={allowed.includes("hand")}
+            canTakeBack={allowed.includes(outcome?.kind === "finished" ? "done" : "hand")}
             onTakeBack={() => {
               if (outcome?.kind === "passed") void write(() => decisions.takeBack(outcome));
+              if (outcome?.kind === "finished") void write(decisions.reopen);
             }}
           />
         </div>
@@ -475,15 +485,17 @@ function DetailBody({
               data-approval-decision
               className="sticky bottom-0 mt-auto flex flex-col gap-2 bg-background py-4"
             >
-              {primary === "approve" ? (
+              {primary === "approve" || primary === "done" ? (
                 <Button
                   data-approval-focus
                   size="touch"
                   className="w-full"
-                  onClick={start("approve")}
+                  onClick={start(primary)}
                 >
                   <CheckIcon aria-hidden />
-                  {gt({ context: "verb, approve finished work" })`Approve`}
+                  {primary === "done"
+                    ? gt({ context: "verb, close a request that is done" })`Done`
+                    : gt({ context: "verb, approve finished work" })`Approve`}
                 </Button>
               ) : null}
               <div className="flex flex-wrap gap-2">
@@ -579,17 +591,20 @@ function RequestDetail(props: DetailProps) {
   const { data } = query;
   const outdated = isOutdated(row, query.dataUpdatedAt);
   const holders = data?.assignees ?? [];
+  const finished = outcome?.kind === "finished";
   const mine =
     data === null ||
-    (data.open &&
-      (outcome !== null ||
-        outdated ||
-        includesLogin(holders, account.login) ||
-        isSentTo(draft, holders)));
+    outdated ||
+    finished ||
+    (data.open
+      ? outcome !== null || includesLogin(holders, account.login) || isSentTo(draft, holders)
+      : // An attempt may have closed it already. The person can still finish that.
+        draft.form === "done" && draft.sent !== null);
   const allowed: ApprovalFormKind[] = [];
   if (data !== null && mine && canWrite) {
-    if (data.canReassign) allowed.push("hand");
-    if (data.canReturnToAuthor) allowed.push("author");
+    if (data.canFinish === true) allowed.push("done");
+    if (data.canReassign && !finished) allowed.push("hand");
+    if (data.canReturnToAuthor && !finished) allowed.push("author");
   }
   return (
     <DetailBody
