@@ -1691,6 +1691,8 @@ export const ServerSettings = Schema.Struct({
   backgroundCompactionEnabled: Schema.Boolean.pipe(
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
+  /** Whether people in a Lazurio Environment see the terminal. It does nothing anywhere else. */
+  lazurioTerminal: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   /** T3 Code's command servers that start with every session; the others start on first use. */
   eagerMcpServers: Schema.Array(Schema.String).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   /** MCP servers whose sign-in notice the user turned off; new threads no longer show it. */
@@ -2464,6 +2466,7 @@ export const ServerSettingsPatch = Schema.Struct({
   workflowSkippedRunsKept: Schema.optionalKey(WorkflowSkippedRunsKept),
   promptSuggestionsEnabled: Schema.optionalKey(Schema.Boolean),
   backgroundCompactionEnabled: Schema.optionalKey(Schema.Boolean),
+  lazurioTerminal: Schema.optionalKey(Schema.Boolean),
   eagerMcpServers: Schema.optionalKey(Schema.Array(Schema.String)),
   setMcpServerEager: Schema.optionalKey(
     Schema.Struct({ name: Schema.String, eager: Schema.Boolean }),

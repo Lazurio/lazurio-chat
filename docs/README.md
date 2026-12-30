@@ -16,6 +16,8 @@ Links between Environments go one way: Personal to Work to Team. The server refu
 
 The Browser panel and the agents' browser tools use the browser that the whole Environment shares, with its sign-ins; see [the Environment's browser in the panel](./internals/lazurio-environment-browser.md).
 
+The terminal is hidden, on a computer and on a phone, and with it project scripts, which run in it. One switch for the whole Environment shows it: Settings → General → For advanced users.
+
 On a phone the message composer has a layout of this project's own until upstream has a good one; see [the message composer on a phone](./internals/lazurio-phone-composer.md).
 
 Report a fault in [this repository's issues](https://github.com/Lazurio/lazurio-chat/issues), without names, conversations, addresses or tokens. Vulnerabilities go through the [security policy](../SECURITY.md).

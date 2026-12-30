@@ -76,6 +76,7 @@ import {
 import { useScopedModelDisabledReason } from "./useScopedModelAvailability";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { useShowsT3Row } from "../../lazurio/settings";
+import { TerminalSetting } from "../../lazurio/TerminalSetting";
 import { localSidebarRowLayoutSetAt } from "../../hooks/useDefaultTheme";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { ThreadTitleInstructionsSettings } from "./ThreadTitleInstructionsSettings";
@@ -880,6 +881,7 @@ function AutoSettleDaysInput({
 }
 
 export function GeneralSettingsPanel() {
+  const showsRow = useShowsT3Row();
   const gt = useGT();
   const m = useMessages();
   const setting = useSearchableSetting();
@@ -1142,6 +1144,7 @@ export function GeneralSettingsPanel() {
         />
         <SettingsRow
           {...setting("terminal-close-confirmation")}
+          hidden={!showsRow("terminal-close-confirmation")}
           description={<T>Ask before closing terminals and stopping their running processes.</T>}
           resetAction={
             settings.confirmTerminalClose !== DEFAULT_UNIFIED_SETTINGS.confirmTerminalClose ? (
@@ -1331,6 +1334,7 @@ export function GeneralSettingsPanel() {
       <SettingsSection id="privacy" title={gt`Privacy & telemetry`}>
         <TelemetrySettings />
       </SettingsSection>
+      <TerminalSetting />
     </SettingsPageContainer>
   );
 }

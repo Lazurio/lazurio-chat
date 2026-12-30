@@ -25,6 +25,7 @@ import {
   useEnvironmentScope,
   useEnvironmentsWithScope,
 } from "./session";
+import { useShowsTerminal } from "../lazurio/terminal";
 import { mSource, msg } from "gt-react";
 
 const EMPTY_KNOWN_TERMINAL_SESSIONS = Object.freeze<ReadonlyArray<KnownTerminalSession>>([]);
@@ -274,8 +275,9 @@ export function useThreadRunningTerminalIds(input: {
   readonly threadId: ThreadId | null;
 }): ReadonlyArray<string> {
   const canRead = useEnvironmentScope(input.environmentId, AuthTerminalReadScope);
+  const shown = useShowsTerminal(input.environmentId);
   const encoded = useAtomValue(
-    input.environmentId === null || !canRead
+    input.environmentId === null || !canRead || !shown
       ? NO_KNOWN_TERMINAL_SESSIONS_ATOM
       : knownTerminalSessionsAtom(input.environmentId, input.threadId),
     (sessions) => {

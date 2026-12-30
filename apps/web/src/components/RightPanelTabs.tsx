@@ -75,6 +75,7 @@ import { ScreenTabIcon, useOffersScreens } from "~/lazurio/PanelScreen";
 import { type OpenPanelScreen, panelScreenActions, screenTabLabel } from "~/lazurio/panelScreens";
 import { isNewTab, NEW_TAB } from "~/lazurio/screenSurface";
 import { TabClose } from "~/lazurio/TabClose";
+import { useShowsTerminal } from "~/lazurio/terminal";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
 import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
@@ -341,6 +342,7 @@ function RightPanelEmptyState(props: {
 }) {
   const messages = useMessages();
   const offersScreens = useOffersScreens();
+  const terminalShown = useShowsTerminal(props.environmentId);
 
   const actions = [
     ...panelScreenActions(offersScreens ? props.onAddScreen : undefined),
@@ -352,14 +354,18 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
       onClick: props.onAddBrowser,
     },
-    {
-      label: msg("Terminal"),
-      icon: TerminalSquare,
-      shortcut: "T",
-      available: props.terminalAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.terminal),
-      onClick: props.onAddTerminal,
-    },
+    ...(terminalShown
+      ? [
+          {
+            label: msg("Terminal"),
+            icon: TerminalSquare,
+            shortcut: "T",
+            available: props.terminalAvailable,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.terminal),
+            onClick: props.onAddTerminal,
+          },
+        ]
+      : []),
     {
       label: msg("Project files"),
       icon: Files,
