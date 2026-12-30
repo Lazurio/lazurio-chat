@@ -845,6 +845,54 @@ it.live("a large checkpoint whose ref cannot be written leaves its pack to Git's
   }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
 );
 
+it.live("a capture survives Git maintenance removing the empty object folders it makes", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-checkpoint-maintenance-" });
+    const { git, checkpointRef } = yield* makeCheckpointFixture(
+      yield* GitVcsDriver.makeVcsDriverShape(),
+      cwd,
+    );
+    // gc leaves one pack and no fanouts. Both later steps find new fanouts removed.
+    yield* git(["gc", "--quiet", "--prune=now"]);
+    const removed: Array<string> = [];
+    const pruneBefore = (step: string, fanout: string) =>
+      removed.some((entry) => entry.startsWith(step))
+        ? Effect.void
+        : git(["prune-packed"]).pipe(
+            Effect.andThen(fs.exists(fanout)),
+            Effect.tap((exists) =>
+              Effect.sync(() => {
+                if (!exists) removed.push(`${step} ${fanout}`);
+              }),
+            ),
+            Effect.orDie,
+          );
+    const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+      Effect.provideService(FileSystem.FileSystem, {
+        ...fs,
+        chmod: (target, mode) =>
+          pruneBefore("chmod", target).pipe(Effect.andThen(fs.chmod(target, mode))),
+        link: (from, to) =>
+          (to.includes(".git/objects/")
+            ? pruneBefore("link", to.slice(0, to.lastIndexOf("/")))
+            : Effect.void
+          ).pipe(Effect.andThen(fs.link(from, to))),
+      }),
+    );
+
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+
+    for (const step of ["chmod", "link"])
+      assert.isTrue(
+        removed.some((entry) => entry.startsWith(step)),
+        step,
+      );
+    assert.strictEqual((yield* git(["show", `${checkpointRef}:file.txt`])).stdout, "unstaged\n");
+    yield* git(["fsck", "--full"]);
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
 // A file no older than the index that recorded it is racy: Git must read it, not trust its stat.
 // 2100-01-01, in seconds.
 const racyFileTime = 4_102_444_800;
