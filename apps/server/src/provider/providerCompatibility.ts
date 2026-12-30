@@ -1,16 +1,15 @@
+import { TrimmedNonEmptyString } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError } from "@t3tools/contracts/providerSetup";
 import {
-  ProviderSetupError,
-  TrimmedNonEmptyString,
   ServerProviderCompatibilityStatus,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderCompatibilityAdvisory,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/server";
 import { brokenVersionDetail } from "@t3tools/provider-core/server/compatibility";
 import { satisfiesSemverRange } from "@t3tools/shared/semver";
 import * as Schema from "effect/Schema";
-import packageJson from "../../package.json" with { type: "json" };
+import { T3_CODE_VERSION } from "../lazurio/t3Version.ts";
 
 const StableVersion = TrimmedNonEmptyString.pipe(
   Schema.check(Schema.makeFilter((value) => /^\d+\.\d+\.\d+$/.test(value))),
@@ -74,7 +73,7 @@ export function resolveProviderCompatibility(
   policies: ReadonlyArray<ProviderCompatibilityPolicy> | undefined,
   driver: ProviderDriverKind,
   version: string | null,
-  t3CodeVersion = packageJson.version,
+  t3CodeVersion = T3_CODE_VERSION,
 ): ServerProviderCompatibilityAdvisory | undefined {
   const policy = policies?.find(
     (entry) => entry.driver === driver && satisfiesSemverRange(t3CodeVersion, entry.t3CodeRange),

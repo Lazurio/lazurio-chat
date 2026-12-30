@@ -1,7 +1,8 @@
 import { RegistryContext } from "@effect/atom-react";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import * as Effect from "effect/Effect";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
@@ -54,4 +55,20 @@ it("asks for a new URL when a remote icon's URL stops loading", async () => {
     URL.revokeObjectURL(freshUrl);
     registry.dispose();
   }
+});
+
+it("shows Lazurio's symbol for the project of that name and leaves the others as they were", async () => {
+  state.favicon = Atom.make<string | null>(null);
+  const project = (title: string): ProjectFaviconProject => ({
+    environmentId: EnvironmentId.make("test"),
+    workspaceRoot: `/${title}`,
+    title,
+    faviconPath: null,
+    projectIcon: null,
+  });
+  await using lazurio = await render(<ProjectFavicon project={project("Lazurio")} />);
+  expect(lazurio.container.querySelector("img")?.naturalWidth).not.toBe(0);
+  expect(lazurio.container.textContent).toBe("");
+  await using other = await render(<ProjectFavicon project={project("Lazurio notes")} />);
+  expect(other.container.querySelector("img")).toBeNull();
 });

@@ -1,5 +1,5 @@
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -126,7 +126,7 @@ it("stays on the screen and says so where no thread can take the message", async
   await using app = await openScreen({ sheet: onClose });
   vi.spyOn(app.router, "navigate").mockRejectedValue(new Error("The page did not load."));
   await compose.click();
-  await expect.element(page.getByText("T3 Code could not open a new thread.")).toBeVisible();
+  await expect.element(page.getByText("Lazurio Chat could not open a new thread.")).toBeVisible();
   expect(onClose).not.toHaveBeenCalled();
   expect(app.router.state.location.href).toBe(PLACE);
 });

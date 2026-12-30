@@ -8,6 +8,8 @@ import {
   sidebarMarkerId,
   type SidebarListMarker,
 } from "../Sidebar.logic";
+import { PhoneShelfHeading } from "~/lazurio/PhoneDrawer";
+import { useShellPhoneHeader } from "~/lazurio/shellPanel";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
@@ -120,12 +122,28 @@ export function SidebarSectionHeader(props: {
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
+  const shellPhone = useShellPhoneHeader();
   const shelf =
     props.marker === "working-header"
       ? "working"
       : props.marker === "snoozed-header"
         ? "snoozed"
         : "settled";
+  if (shellPhone) {
+    return (
+      <SortableSidebarMarker marker={props.marker} data-testid={`sidebar-${props.marker}`}>
+        {props.count > 0 ? (
+          <PhoneShelfHeading
+            data-sidebar-row={`shelf:${shelf}`}
+            data-testid={`sidebar-${shelf}-shelf-toggle`}
+            label={props.label}
+            count={props.count}
+            {...props.toggle}
+          />
+        ) : null}
+      </SortableSidebarMarker>
+    );
+  }
   return (
     <SortableSidebarMarker
       marker={props.marker}
@@ -133,11 +151,11 @@ export function SidebarSectionHeader(props: {
       className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
+        data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
+        onClick={props.count > 0 ? props.toggle.onToggle : undefined}
+        expanded={props.count > 0 ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
+        data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
         accessory={<span className="font-normal tabular-nums">{props.count}</span>}
       >
         {props.label}

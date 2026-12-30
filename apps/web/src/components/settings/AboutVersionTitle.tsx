@@ -3,6 +3,7 @@ import { msg, T, useGT, useMessages } from "gt-react";
 
 import { APP_VERSION } from "../../branding";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { T3_CODE_VERSION } from "../../lazurio/t3Version";
 import { InlineButton } from "../ui/button";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -28,7 +29,7 @@ export function AboutVersionTitle() {
   });
 
   return (
-    <span className="inline-flex items-baseline gap-2">
+    <span className="inline-flex flex-wrap items-baseline gap-x-2">
       <span>
         <T>Version</T>
       </span>
@@ -50,6 +51,11 @@ export function AboutVersionTitle() {
           }
         />
       </code>
+      {T3_CODE_VERSION === null ? null : (
+        <span className="font-normal text-2xs text-muted-foreground">
+          T3 Code {T3_CODE_VERSION}
+        </span>
+      )}
     </span>
   );
 }

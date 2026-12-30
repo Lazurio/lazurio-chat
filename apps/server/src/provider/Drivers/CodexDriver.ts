@@ -1,5 +1,6 @@
 import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
-import { CodexSettings, ProviderDriverKind } from "@t3tools/contracts";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { CodexSettings } from "@t3tools/contracts/settings";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -16,8 +17,9 @@ import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { HttpClient, HttpClientResponse } from "effect/http";
-import { ChildProcessSpawner } from "effect/process";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import type * as CodexUsageHistory from "../../usage/CodexUsageHistory.ts";
 import { makeCodexTextGeneration } from "../../textGeneration/CodexTextGeneration.ts";
@@ -31,6 +33,7 @@ import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/sel
 import {
   codexViewedIdlePolicy,
   CodexProviderCapabilities,
+  enabledSkillNames,
   type CodexAdapterDriverEnv,
 } from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { ProviderDriverError } from "../Errors.ts";
@@ -76,6 +79,7 @@ import {
   codexHomeLaunchArgs,
   materializeCodexShadowHome,
   resolveCodexHomeLayout,
+  withCodexSqliteHome,
 } from "./CodexHomeLayout.ts";
 import { makeManagedCodexProvider } from "./CodexManagedProvider.ts";
 import { makeCodexCliAuth } from "../CodexCliAuth.ts";
@@ -86,6 +90,16 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
+const decodeAuthFileAccount = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      OPENAI_API_KEY: Schema.optional(Schema.NullOr(Schema.String)),
+      tokens: Schema.optional(
+        Schema.NullOr(Schema.Struct({ account_id: Schema.optional(Schema.NullOr(Schema.String)) })),
+      ),
+    }),
+  ),
+);
 
 const DRIVER_KIND = ProviderDriverKind.make("codex");
 const CODEX_STANDALONE_HOME_PATTERN = /^(.*)\/packages\/standalone\//is;
@@ -230,15 +244,16 @@ export const CodexDriver: ProviderDriver<
     const installation = yield* CodexInstallation.CodexInstallation;
     const modelCatalog = yield* ModelCatalog.ModelCatalog;
     const currentCatalog = modelCatalog.current(DRIVER_KIND);
-    const processEnv = yield* withVendorCliInstallPath(
+    const instanceEnv = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment, yield* HostProcess.Environment),
     );
-    const environmentHome = processEnv.CODEX_HOME;
+    const environmentHome = instanceEnv.CODEX_HOME;
     const homeConfig =
       !config.homePath.trim() && environmentHome?.trim()
         ? { ...config, homePath: environmentHome }
         : config;
     const homeLayout = yield* resolveCodexHomeLayout(homeConfig);
+    const processEnv = withCodexSqliteHome(homeLayout, instanceEnv);
     let login = { changed: Deferred.makeUnsafe<void>(), account: "" };
     const continuationIdentity = codexContinuationIdentity(homeLayout);
     const stampInstance = withInstanceIdentity({
@@ -293,6 +308,23 @@ export const CodexDriver: ProviderDriver<
         Effect.map((capabilities) => withCodexNativeLatestVersion(capabilities, httpClient)),
       );
 
+    // The auth.json directory. Auth overlays use effectiveHomePath; the continuation key would
+    // conflate them with shared homes.
+    const accountKey = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
+    // A running app-server reloads auth.json only while its account ID stays the same. Its protocol
+    // reports neither that ID nor which API key it uses, so compare a digest of the saved one.
+    const digest = yield* Digest.Digest;
+    const loginAccount = fileSystem.readFileString(pathService.join(accountKey, "auth.json")).pipe(
+      Effect.flatMap((json) => {
+        const auth = Option.getOrUndefined(decodeAuthFileAccount(json));
+        const account = auth?.tokens?.account_id || auth?.OPENAI_API_KEY;
+        return account
+          ? digest.digestHex(Digest.sha256, new TextEncoder().encode(account))
+          : Effect.undefined;
+      }),
+      Effect.orElseSucceed(() => undefined),
+    );
+    const skillNamesByCwd = new Map<string, ReadonlySet<string>>();
     const orchestrationAdapter = yield* makeLazyProviderAdapter({
       instanceId,
       driver: DRIVER_KIND,
@@ -301,6 +333,7 @@ export const CodexDriver: ProviderDriver<
       viewedIdlePolicy: () => codexViewedIdlePolicy(Deferred.await(login.changed)),
       getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
       planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+      hasNeedsOwnTurn: true,
       loadModule: () => import("../../orchestration-v2/Adapters/CodexAdapter.ts"),
       create: ({ createCodexAdapter }) =>
         createCodexAdapter(
@@ -315,10 +348,12 @@ export const CodexDriver: ProviderDriver<
           {
             onUsageLimits: (update) => snapshot.applyUsageLimits(update),
             usageLogin: () => login,
+            loginAccount,
             models: Effect.suspend(() => snapshot.getSnapshot).pipe(
               Effect.map((value) => value.models),
             ),
             compatibility: installation.compatibility,
+            skillNamesByCwd,
           },
         ),
     });
@@ -395,9 +430,6 @@ export const CodexDriver: ProviderDriver<
           }),
       ),
     );
-    // The auth.json directory. Auth overlays use effectiveHomePath; the continuation key would
-    // conflate them with shared homes.
-    const accountKey = homeLayout.effectiveHomePath ?? homeLayout.sharedHomePath;
     const auth = yield* makeCodexCliAuth({
       instanceId,
       credentialKey: `codex:${accountKey}`,
@@ -431,7 +463,12 @@ export const CodexDriver: ProviderDriver<
               launchArgs: resolveCodexLaunchArgs(effectiveConfig.launchArgs, processEnv),
               cwd,
               environment: processEnv,
-            }).pipe(Effect.timeout(resolveProviderProbeTimeoutMs("codex", 20_000, processEnv))),
+            }).pipe(
+              Effect.timeout(resolveProviderProbeTimeoutMs("codex", 20_000, processEnv)),
+              Effect.tap((skills) =>
+                Effect.sync(() => skillNamesByCwd.set(cwd, enabledSkillNames(skills))),
+              ),
+            ),
           ]).pipe(
             Effect.map(([machineSnapshot, skills]) => ({ ...machineSnapshot, skills })),
             Effect.mapError(

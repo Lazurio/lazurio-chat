@@ -2,7 +2,7 @@
 import type {
   GitPreparePullRequestThreadResult,
   GitResolvePullRequestResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/git";
 import { expect } from "e2e";
 
 import { run } from "./shell.ts";
@@ -90,7 +90,8 @@ test(
     );
 
     await t3.open(previous);
-    await screen.getByRole("button", "New thread in Destination", { exact: true }).tap();
+    // The project's folder in the sidebar and the header both have it.
+    await screen.getByRole("button", "New thread in Destination", { exact: true }).first().tap();
     const picker = browser.locator("[data-draft-project-trigger]");
     await picker.tap();
     await screen.getByRole("option", "Source", { exact: true }).tap();

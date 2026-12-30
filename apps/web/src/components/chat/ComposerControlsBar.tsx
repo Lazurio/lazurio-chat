@@ -11,15 +11,14 @@ import {
   ComposerModelPicker,
   type RuntimeModeOption,
 } from "./ComposerFooterControls";
-import {
-  type EnvironmentId,
-  type ModelSelection,
-  type ProviderDriverKind,
-  type ProviderInstanceId,
-  type RuntimeMode,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
+import { showsPermissions } from "~/lazurio/fullAccess";
+import { usePhoneModelPicker } from "~/lazurio/PhoneComposer";
 import { cn } from "~/lib/utils";
 import { resolveComposerTraitsInput } from "./composerProviderState";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
@@ -29,6 +28,7 @@ import {
   ComposerPickerFooter,
   describeComposerEffort,
 } from "./ComposerModelEffort";
+import { getTriggerDisplayModelName } from "./providerIconUtils";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 
@@ -135,6 +135,7 @@ export function ComposerControlsBar(props: {
     getModelDisabledReason,
   } = props;
   const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
+  const permissionsShown = showsPermissions(compatibleRuntimeMode);
   const {
     accessDisplay,
     showModeBlock,
@@ -143,7 +144,7 @@ export function ComposerControlsBar(props: {
     overflowShowsPermissions,
     pickerOwnsModeShortcut,
   } = resolveComposerControlsOwnership({
-    matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,
+    matchesDefault: !permissionsShown || props.permissionsShownInStrip,
     collapsed: composerControlsCollapsed,
     measuredHiddenBlockCount,
   });
@@ -165,7 +166,17 @@ export function ComposerControlsBar(props: {
     promptUltrathink,
     onPromptEdit,
   });
-  const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
+  const phonePicker = usePhoneModelPicker({
+    traits: traitsInput,
+    several: multipleModelSelections !== null,
+    onPickerOpenChange: onModelPickerOpenChange,
+  });
+  const effort = describeComposerEffort(
+    traitsInput,
+    phonePicker.phone ? "label" : props.effortDisplay,
+    controlSize,
+    m,
+  );
   const restingBlockDefs = showModeBlock
     ? [
         {
@@ -184,6 +195,12 @@ export function ComposerControlsBar(props: {
         },
       ]
     : [];
+  const selectedModelOption = modelOptionsByInstance
+    .get(selectedInstanceId)
+    ?.find((option) => option.slug === selectedModelForPickerWithCustomFallback);
+  const selectedModelName = selectedModelOption
+    ? getTriggerDisplayModelName(selectedModelOption, selectedProvider)
+    : selectedModelForPickerWithCustomFallback;
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
   const composerModelPicker = (
     <ComposerModelPicker
@@ -223,17 +240,19 @@ export function ComposerControlsBar(props: {
       triggerSuffix={effort.suffix}
       triggerDetail={effort.detail}
       triggerShortcuts={
-        pickerOwnsModeShortcut ? "composer.effort composer.mode" : "composer.effort"
+        permissionsShown && pickerOwnsModeShortcut
+          ? "composer.effort composer.mode"
+          : "composer.effort"
       }
       effortColumn={<ComposerEffortColumn traits={traitsInput} />}
-      footer={
+      footer={phonePicker.sheet(
         <ComposerPickerFooter
           traits={traitsInput}
           runtimeMode={compatibleRuntimeMode}
           runtimeModeOptions={compatibleRuntimeModeOptions}
           onRuntimeModeChange={handleRuntimeModeChange}
-        />
-      }
+        />,
+      )}
       terminalOpen={terminalOpen}
       open={modelPickerOpen}
       instanceIndicatorBackground={
@@ -244,7 +263,7 @@ export function ComposerControlsBar(props: {
       {...(modelPickerIconClassName
         ? { activeProviderIconClassName: modelPickerIconClassName }
         : {})}
-      onOpenChange={onModelPickerOpenChange}
+      onOpenChange={phonePicker.onPickerOpenChange}
       getModelDisabledReason={getModelDisabledReason}
       onOpenProviderSetup={onOpenProviderSetup}
       {...(onAddProvider ? { onAddProvider } : {})}
@@ -258,6 +277,7 @@ export function ComposerControlsBar(props: {
   ) : (
     <>
       {composerModelPicker}
+      {phonePicker.slider(selectedModelName)}
 
       <>
         {restingBlockDefs.map((def, index) => {

@@ -1,11 +1,11 @@
 import { mSource, useMessages, T, msg, useGT } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { MessageResolver } from "~/i18n/messages";
-import {
-  type OrchestrationV2LimitRecovery,
-  type OrchestrationV2LimitRecoveryUpdate,
-  type RunId,
-} from "@t3tools/contracts";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2LimitRecovery,
+  OrchestrationV2LimitRecoveryUpdate,
+} from "@t3tools/contracts/orchestrationV2";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
 import { deadlineStore } from "@t3tools/client-runtime/clock";
 import { limitRecoveryOwnsSnooze } from "@t3tools/client-runtime/state/thread-execution";
@@ -28,10 +28,13 @@ type RecoveryProps = {
   runId: RunId;
   errorCode: string | null;
   resetAt: string | null;
+  isRetry: boolean;
   stoppedAt: string;
   settled: boolean;
   requestPending: boolean;
   snoozedUntil: string | null;
+  /** The main Chat cannot be snoozed. */
+  canSnooze: boolean;
   recovery: OrchestrationV2LimitRecovery | null;
   timestampFormat: TimestampFormat;
   resetPassed?: boolean;
@@ -106,13 +109,15 @@ function usageLimitRecoveryBannerItem(
     ? formatUpcomingTimestamp(shownAt, timestampFormat, undefined, undefined, resolve)
     : null;
   const resetDescription =
-    formattedTime !== null
-      ? resumesUpcoming
-        ? resolve(msg`Resumes ${{ time: formattedTime }}`)
-        : resetPassed
-          ? resolve(msg`Reset ${{ time: formattedTime }}`)
-          : resolve(msg`Resets ${{ time: formattedTime }}`)
-      : resolve(msg("Reset time unavailable; retry manually"));
+    props.isRetry && displayPassed
+      ? resolve(msg("Waiting to retry"))
+      : formattedTime !== null
+        ? resumesUpcoming
+          ? resolve(msg`Resumes ${{ time: formattedTime }}`)
+          : resetPassed
+            ? resolve(msg`Reset ${{ time: formattedTime }}`)
+            : resolve(msg`Resets ${{ time: formattedTime }}`)
+        : resolve(msg("Reset time unavailable; retry manually"));
   if (!chatGptLimit) {
     return {
       id: `usage-limit-recovery:${runId}`,
@@ -138,6 +143,9 @@ function usageLimitRecoveryBannerItem(
       : resetDescription,
     actions: (
       <>
+        {workspaceLimit && props.isRetry && resumes ? (
+          <span className="text-muted-foreground">{resetDescription}</span>
+        ) : null}
         {recoveryActions}
         {workspaceLimit ? (
           <Button size="xs" variant="ghost" onClick={copyAdminRequest}>
@@ -151,7 +159,14 @@ function usageLimitRecoveryBannerItem(
   };
 }
 
-function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: RecoveryProps) {
+function RecoveryActions({
+  runId,
+  resetAt,
+  recovery,
+  snoozedUntil,
+  canSnooze,
+  onChange,
+}: RecoveryProps) {
   const m = useMessages();
   const gt = useGT();
   const [pendingAction, setPendingAction] = useState<"resume" | "snooze" | null>(null);
@@ -207,17 +222,19 @@ function RecoveryActions({ runId, resetAt, recovery, snoozedUntil, onChange }: R
               ? gt`Resume now`
               : gt`Resume at reset`}
       </InlineButton>
-      <InlineButton
-        touchTarget="padded"
-        disabled={pending || (!snoozed && resetPassed)}
-        onClick={() => void toggle("snooze")}
-      >
-        {pendingAction === "snooze"
-          ? gt`Saving...`
-          : snoozed
-            ? gt`Wake now`
-            : gt`Snooze until reset`}
-      </InlineButton>
+      {canSnooze ? (
+        <InlineButton
+          touchTarget="padded"
+          disabled={pending || (!snoozed && resetPassed)}
+          onClick={() => void toggle("snooze")}
+        >
+          {pendingAction === "snooze"
+            ? gt`Saving...`
+            : snoozed
+              ? gt`Wake now`
+              : gt`Snooze until reset`}
+        </InlineButton>
+      ) : null}
     </span>
   );
 }

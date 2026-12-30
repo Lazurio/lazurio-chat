@@ -1,16 +1,26 @@
 import type {
+  ApprovalColleagues,
+  ApprovalColleaguesInput,
+  ApprovalReassignInput,
+  ApprovalReassignResult,
+  ApprovalRequest,
+  ApprovalRequestRef,
   ApprovalsError,
   ApprovalsResult,
+} from "@t3tools/contracts/lazurioApprovals";
+import type {
   SourceControlAppAccess,
   SourceControlProviderKind,
   SourceControlSignInError,
   SourceControlSignInPrompt,
   SourceControlSignInResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/sourceControl";
 import type * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
-import type { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import type * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientError from "effect/http/HttpClientError";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 import type * as Scope from "effect/Scope";
@@ -53,6 +63,20 @@ export interface SourceControlSignIn {
   ) => Effect.Effect<SourceControlAppAccess["status"]>;
 }
 
+/** What waits for the server's personal account across the whole host, and passing an issue on. */
+export interface SourceControlApprovals {
+  /** Requested reviews and assigned issues. */
+  readonly list: () => Effect.Effect<ApprovalsResult, ApprovalsError>;
+  readonly request: (input: ApprovalRequestRef) => Effect.Effect<ApprovalRequest, ApprovalsError>;
+  readonly colleagues: (
+    input: ApprovalColleaguesInput,
+  ) => Effect.Effect<ApprovalColleagues, ApprovalsError>;
+  /** Fails while nothing has changed; a step that fails later is in the result. */
+  readonly reassign: (
+    input: ApprovalReassignInput,
+  ) => Effect.Effect<ApprovalReassignResult, ApprovalsError>;
+}
+
 export interface SourceControlDriverInstance {
   readonly sourceControl: SourceControlProvider.SourceControlProvider["Service"];
   readonly discovery: SourceControlProviderDiscoverySpec;
@@ -62,7 +86,8 @@ export interface SourceControlDriverInstance {
   readonly issues?: IssueTrackerApi;
   /**
    * Fetches media the definition's `mediaUrl` claimed, with the credential the host serves it
-   * to. Null when the fetch went nowhere a response could come from, such as a redirect loop.
+   * to. Null when the server cannot fetch it, such as without a credential for its host or on a
+   * redirect loop; the client is then sent to the URL itself.
    */
   readonly fetchMedia?: (
     request: SourceControlMediaRequest,
@@ -72,8 +97,7 @@ export interface SourceControlDriverInstance {
     Scope.Scope
   >;
   readonly signIn?: SourceControlSignIn;
-  /** What waits for the server's account across the whole host, for reviews and assigned issues. */
-  readonly approvals?: () => Effect.Effect<ApprovalsResult, ApprovalsError>;
+  readonly approvals?: SourceControlApprovals;
   /** Whether the server's account on `host` starred `repository` (`owner/name`). */
   readonly isRepositoryStarred?: (host: string, repository: string) => Effect.Effect<boolean>;
   /** Stars `repository` as the server's account on `host`; false when the forge refused. */

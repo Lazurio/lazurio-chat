@@ -1,20 +1,21 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import {
-  DEFAULT_SERVER_SETTINGS,
   ManagedPolicyLimits,
   ManagedProviderInstance,
   ManagedProviderLimits,
   ManagedUpdatesPolicy,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/managedPolicy";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS, ServerSettings } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { ManagedPolicyFileError } from "@t3tools/shared/managedPolicyFile";
 
@@ -23,7 +24,9 @@ import * as ManagedPolicy from "./ManagedPolicy.ts";
 import { disallowedDriverReason, providerHostEnvironment } from "./managedProviders.ts";
 import { listManageableSettings } from "./managedSettings.ts";
 
-it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
+const layerPolicy = Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, FetchHttpClient.layer);
+
+it.layer(layerPolicy)("ManagedPolicy.load", (it) => {
   const loadFrom = (contents: string | undefined) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -51,16 +54,19 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
           settings: {
             "storageCleanup.logsAfterDays": { value: 30, locked: true },
             defaultRuntimeMode: { value: "approval-required", locked: false },
-            // Removed since; locked off, it carries over as the limit.
+            // Removed since; locked off, they carry over as limits.
             linkedEnvironmentsEnabled: { value: false, locked: true },
+            mcpGatewayEnabled: { value: false, locked: true },
+            // Removed since; locked off, it carries over as a locked empty list.
+            simlockDeviceHostsEnabled: { value: false, locked: true },
           },
         }),
       );
       assert.deepEqual(policy.summary, {
         organization: "Example Corp",
         supportUrl: "https://it.example/t3",
-        lockedSettings: ["storageCleanup.logsAfterDays"],
-        limits: { linkedEnvironments: false },
+        lockedSettings: ["storageCleanup.logsAfterDays", "simlockDeviceHosts"],
+        limits: { linkedEnvironments: false, mcpGateway: false },
       });
     }),
   );
@@ -407,6 +413,65 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
       }),
   );
 
+  it.effect("keeps additional CLI instances on the same home without rewriting user settings", () =>
+    Effect.gen(function* () {
+      const claude = ProviderDriverKind.make("claudeAgent");
+      const codex = ProviderDriverKind.make("codex");
+      const variable = (name: string, value: string) => ({ name, value, sensitive: false });
+      const binaryPath = "/opt/cli";
+      const environment = [{ name: "CODEX_HOME", value: "/shared" }];
+      for (const [driver, pin] of [
+        [claude, { binaryPath }],
+        [codex, { binaryPath }],
+        [codex, { environment }],
+      ] as const) {
+        const policy = yield* ManagedPolicy.fromDocument("/test/policy.json", {
+          schemaVersion: 1,
+          organization: "Example",
+          limits: { providers: { instances: { [driver]: { locked: true, ...pin } } } },
+        });
+        const pinsHome = "environment" in pin;
+        const id = ProviderInstanceId.make(driver + "_work");
+        const name = driver === claude ? "CLAUDE_CONFIG_DIR" : "CODEX_HOME";
+        const stored = {
+          driver,
+          config: { homePath: "/other", ...(driver === codex && { shadowHomePath: "/shadow" }) },
+          environment: [variable("EXTRA", "ok"), variable(name, "/other")],
+        };
+        const settings = { ...DEFAULT_SERVER_SETTINGS, providerInstances: { [id]: stored } };
+        const shown = policy.providers.applyLimits(settings);
+        const extra = shown.providerInstances[id]!;
+        const primary = shown.providerInstances[ProviderInstanceId.make(driver)]!;
+        assert.deepEqual(extra.config ?? {}, primary.config ?? {});
+        assert.deepEqual(extra.environment, [
+          variable("EXTRA", "ok"),
+          ...(primary.environment ?? []),
+        ]);
+        assert.deepEqual(primary.environment, pinsHome ? [variable(name, "/shared")] : undefined);
+        const saved = policy.providers.vetWrite(settings, shown);
+        assert.equal(saved._tag, "Allowed");
+        if (saved._tag === "Allowed")
+          assert.deepEqual(saved.settings.providerInstances[id], stored);
+        assert.equal(policy.providers.vetWrite(DEFAULT_SERVER_SETTINGS, settings)._tag, "Locked");
+        const created = policy.providers.vetWrite(DEFAULT_SERVER_SETTINGS, {
+          ...settings,
+          providerInstances: {
+            [id]: {
+              driver,
+              environment: pinsHome ? (extra.environment ?? []) : stored.environment,
+            },
+          },
+        });
+        assert.equal(created._tag, "Allowed");
+        if (created._tag === "Allowed")
+          assert.deepEqual(
+            policy.providers.applyLimits(created.settings).providerInstances[id]?.environment,
+            extra.environment,
+          );
+      }
+    }),
+  );
+
   it.effect("tells clients which drivers run and which instance fields are locked", () =>
     Effect.gen(function* () {
       // A provider the policy cannot name would also escape its launch-setting rules.
@@ -446,7 +511,11 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         providers: {
           allowedDrivers: ["claudeAgent", "codex"],
           lockedInstanceFields: {
-            claudeAgent: ["config.binaryPath", "environment.CLAUDE_CODE_USE_BEDROCK"],
+            claudeAgent: [
+              "config.binaryPath",
+              "config.homePath",
+              "environment.CLAUDE_CODE_USE_BEDROCK",
+            ],
           },
         },
       });
@@ -455,6 +524,35 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
         "Example Corp's policy does not allow the Grok Build provider.",
       );
       assert.isUndefined(disallowedDriverReason(policy.summary, ProviderDriverKind.make("codex")));
+    }),
+  );
+
+  it.effect("clears disallowed speech cleanup model selections under allowedDrivers", () =>
+    Effect.gen(function* () {
+      const policy = yield* loadFrom(
+        JSON.stringify({
+          schemaVersion: 1,
+          organization: "Example Corp",
+          limits: { providers: { allowedDrivers: ["codex"] } },
+        }),
+      );
+      const allowed = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4-mini" };
+      assert.isNull(
+        policy.providers.applyLimits({
+          ...DEFAULT_SERVER_SETTINGS,
+          speechPostProcessingModelSelection: {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            model: "claude-haiku-4-5",
+          },
+        }).speechPostProcessingModelSelection,
+      );
+      assert.deepEqual(
+        policy.providers.applyLimits({
+          ...DEFAULT_SERVER_SETTINGS,
+          speechPostProcessingModelSelection: allowed,
+        }).speechPostProcessingModelSelection,
+        allowed,
+      );
     }),
   );
 

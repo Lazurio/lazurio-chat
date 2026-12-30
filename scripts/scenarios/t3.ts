@@ -5,15 +5,12 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import { test as base, type Cookie } from "@e2e-dev/web";
-import {
-  type ClientSettings,
-  CommandId,
-  EnvironmentHttpApi,
-  ORCHESTRATION_PROTOCOL_VERSION,
-  type ProjectMutation,
-  ProjectId,
-  WsRpcGroup,
-} from "@t3tools/contracts";
+import { CommandId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import type { ProjectMutation } from "@t3tools/contracts/project";
+import { WsRpcGroup } from "@t3tools/contracts/rpc";
+import type { ClientSettings } from "@t3tools/contracts/settings";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -24,16 +21,15 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import {
-  Cookies,
-  FetchHttpClient,
-  HttpClient,
-  HttpClientError,
-  HttpClientRequest,
-  HttpClientResponse,
-} from "effect/http";
-import { RpcClient, RpcSerialization } from "effect/rpc";
-import { Socket } from "effect/socket";
+import * as Cookies from "effect/http/Cookies";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as Socket from "effect/socket/Socket";
 
 import { APP_DIR, T3_HOME } from "../e2e.config.ts";
 import { run, ScenarioError } from "./shell.ts";
@@ -357,6 +353,18 @@ export const test = base.extend<{ t3: T3 }>({
             JSON.stringify(settings),
           );
         }
+        // Lazurio Chat starts with the thread details closed; upstream's scenarios expect them open.
+        await browser.addInitScript(() => {
+          const key = "t3code:right-panel-state:v2";
+          if (localStorage.getItem(key) !== null) return;
+          const threadPanelVisibilityByThreadKey = {
+            "last-choice": { inlineOpen: true, popoverOpen: false },
+          };
+          localStorage.setItem(
+            key,
+            JSON.stringify({ state: { threadPanelVisibilityByThreadKey }, version: 17.1 }),
+          );
+        });
         const baseUrl = app.baseUrl ?? "";
         await browser.setCookies(await runPromise(signIn(baseUrl)));
         await app.open(

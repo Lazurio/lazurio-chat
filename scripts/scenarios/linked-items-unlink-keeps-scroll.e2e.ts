@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { CommandId, IssueTrackerKind, ProjectId, ThreadId } from "@t3tools/contracts";
+import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { IssueTrackerKind } from "@t3tools/contracts/issue";
 import { expect } from "e2e";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -71,7 +72,8 @@ test(
     await browser.setViewport({ width: 1440, height: 1180 });
     await t3.open(thread);
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByRole("button", "Linked items L", { exact: true }).tap();
+    await screen.getByRole("button", "More", { exact: true }).tap();
+    await screen.getByRole("menuitem", /^Linked items/).tap();
     await screen.getByText("Pull requests", { exact: true }).waitFor();
     await screen.getByText("Linked issue 5", { exact: true }).hover();
     for (let step = 0; step < 30; step++) await browser.mouse.wheel(0, 120);

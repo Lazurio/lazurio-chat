@@ -1,5 +1,9 @@
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  DEFAULT_CLIENT_SETTINGS,
+  type ClientSettings,
+} from "@t3tools/contracts/settings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const persistenceMocks = vi.hoisted(() => ({
@@ -162,6 +166,32 @@ describe("persistClientSettingsPatch", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("the project folders in the sidebar", () => {
+  const load = async (saved: ClientSettings | null) => {
+    persistenceMocks.getClientSettings.mockResolvedValue(saved);
+    await ensureClientSettingsHydrated();
+    return getClientSettings().boringSidebarEnabled;
+  };
+
+  it("are on for a new person and for settings saved with the old default", async () => {
+    expect(DEFAULT_CLIENT_SETTINGS.boringSidebarEnabled).toBe(true);
+    expect(await load(null)).toBe(true);
+    __resetClientSettingsPersistenceForTests();
+    expect(await load({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: false })).toBe(true);
+  });
+
+  it("stay off for a person who turned them off", async () => {
+    await load(null);
+    await persistClientSettingsPatch({ boringSidebarEnabled: false });
+    const saved = persistenceMocks.setClientSettings.mock.lastCall![0];
+    __resetClientSettingsPersistenceForTests();
+    expect(await load(saved)).toBe(false);
+    // Another change leaves the choice alone.
+    await persistClientSettingsPatch({ timestampFormat: "24-hour" });
+    expect(getClientSettings().boringSidebarEnabled).toBe(false);
   });
 });
 

@@ -16,7 +16,9 @@ import {
 import { Spinner } from "~/components/ui/spinner";
 import { toastManager } from "~/components/ui/toast";
 import { useDelayedStatus } from "~/hooks/useDelayedStatus";
+import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { dispatchSnapShotComposerFocus } from "~/lib/desktopSnapShot";
+import { cn } from "~/lib/utils";
 import { folderProjectAtom, openMessage } from "./compose";
 import { shellDrawsScreens } from "./screens";
 import { ShellElement, ShellTools, type ShellScreenEvent } from "./shellPanel";
@@ -29,23 +31,27 @@ const SHELL_WAIT_MS = 4_000;
 export function ScreenView({
   screen,
   at,
+  fit = false,
   ref,
   onNavigate,
 }: {
   /** Undefined for a name that Chat does not know. */
   readonly screen: string | undefined;
   readonly at: string | undefined;
+  /** One part of a page, as tall as what it shows. Otherwise it fills the place and scrolls. */
+  readonly fit?: boolean;
   readonly ref?: Ref<HTMLElement>;
   /** The screen asks to go to another place, empty for where it starts. */
   readonly onNavigate: (at: string) => void;
 }) {
   const gt = useGT();
   const router = useRouter();
+  const phone = useMediaQuery(PHONE_MEDIA_QUERY);
   const folder = useAtomValue(folderProjectAtom);
   const compose = async (text: string, element: EventTarget | null) => {
     const opened = folder && (await openMessage(router, folder, text));
     if (opened === false)
-      toastManager.add({ type: "error", title: gt`T3 Code could not open a new thread.` });
+      toastManager.add({ type: "error", title: gt`Lazurio Chat could not open a new thread.` });
     else if (opened && element instanceof HTMLElement && element.isConnected) {
       // The message went to the empty thread beside the screen. A sheet would cover it, and the
       // focus is still in the frame. A phone would open its keyboard over the message.
@@ -62,8 +68,10 @@ export function ScreenView({
       screen={screen}
       at={at}
       compose={folder !== null}
+      phone={phone}
+      fit={fit}
       {...(ref ? { ref } : {})}
-      className="block min-h-0 flex-1 outline-none"
+      className={cn("block outline-none", !fit && "min-h-0 flex-1")}
       onlazurio-screen={({ detail, currentTarget }: ShellScreenEvent) => {
         if (detail.kind === "navigate") onNavigate(detail.at);
         else if (detail.kind === "compose") void compose(detail.text, currentTarget);

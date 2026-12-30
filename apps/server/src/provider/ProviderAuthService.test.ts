@@ -3,24 +3,32 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   EventId,
   ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
   ProviderSessionId,
-  ProviderSetupError,
   ProviderThreadId,
   ThreadId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ProviderSession,
+} from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2ProviderSession,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  ProviderSetupError,
+  type ChatGptTransferredProfile,
   type ProviderAuthState,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerSetup";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
+import { ServerSettingsService } from "../serverSettings.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -28,6 +36,7 @@ import { AcpProviderCapabilities } from "@t3tools/provider-acp/server/adapter";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ProviderAuthService from "./ProviderAuthService.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
+import { makeProviderSession, makeThread } from "../../testkit/PersistenceFixtures.ts";
 
 const instanceId = ProviderInstanceId.make("antigravity-personal");
 const otherInstanceId = ProviderInstanceId.make("antigravity-work");
@@ -54,18 +63,47 @@ const waitingAuthState: ProviderAuthState = {
   expiresAt: "2026-09-02T00:05:00.000Z",
 };
 
-function makeInstance(input: {
+function makeProvider(status: ServerProvider["auth"]["status"]): ServerProvider {
+  return {
+    instanceId,
+    driver: driverKind,
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status },
+    checkedAt: now,
+    models: [],
+    slashCommands: [],
+    skills: [],
+  };
+}
+
+function makeInstance({
+  refreshed,
+  provider,
+  ...input
+}: {
   instanceId: ProviderInstanceId;
   enabled: boolean;
   auth?: ProviderAuthService.ProviderAuthController;
+  refreshed?: Effect.Effect<ServerProvider>;
+  provider?: SubscriptionRef.SubscriptionRef<ServerProvider>;
 }): ProviderInstance {
+  const notRefreshed = () => Effect.die("Auth routing must not refresh the provider snapshot.");
   return {
     ...input,
     driverKind,
     displayName: undefined,
     continuationIdentity: { driverKind, continuationKey: input.instanceId },
-    get snapshot(): never {
-      throw new Error("Auth routing must not refresh the provider snapshot.");
+    snapshot: {
+      resolveMaintenance: notRefreshed,
+      getSnapshot: provider
+        ? SubscriptionRef.get(provider)
+        : Effect.succeed(makeProvider("unauthenticated")),
+      refresh: refreshed ?? notRefreshed(),
+      streamChanges: provider ? SubscriptionRef.changes(provider) : Stream.empty,
+      applyUsageLimits: notRefreshed,
     },
     get orchestrationAdapter(): never {
       throw new Error("Auth routing must not start an adapter session.");
@@ -77,6 +115,7 @@ function makeInstance(input: {
 }
 
 const nowUtc = DateTime.makeUnsafe(now);
+const profile = {} as ChatGptTransferredProfile;
 
 const makeProjectionStoreLayer = () =>
   ProjectionStore.layer.pipe(
@@ -84,64 +123,40 @@ const makeProjectionStoreLayer = () =>
     Layer.provide(NodeCrypto.layerDigest),
   );
 
-function makeThread(
+function makeAuthThread(
   thread: string,
   input: { readonly providerInstanceId?: ProviderInstanceId; readonly active?: boolean } = {},
-): OrchestrationV2AppThread {
-  const id = ThreadId.make(thread);
-  const threadInstanceId = input.providerInstanceId ?? instanceId;
-  return {
-    id,
+) {
+  const providerInstanceId = input.providerInstanceId ?? instanceId;
+  return makeThread(ThreadId.make(thread), nowUtc, {
     projectId: ProjectId.make("project-provider-auth-test"),
     title: thread,
-    providerInstanceId: threadInstanceId,
-    modelSelection: { instanceId: threadInstanceId, model: "gemini-2.5-pro" },
+    providerInstanceId,
+    modelSelection: { instanceId: providerInstanceId, model: "gemini-2.5-pro" },
     runtimeMode: "approval-required",
-    interactionMode: "default",
-    branch: null,
-    worktreePath: null,
     activeProviderThreadId:
       input.active === false ? null : ProviderThreadId.make(`${thread}:native`),
-    lineage: {
-      parentThreadId: null,
-      relationshipToParent: null,
-      rootThreadId: id,
-    },
-    forkedFrom: null,
-    createdBy: "user",
-    creationSource: "web",
-    createdAt: nowUtc,
-    updatedAt: nowUtc,
-    archivedAt: null,
-    settledOverride: null,
-    settledAt: null,
-    lastVisitedAt: null,
-    deletedAt: null,
-  };
+  });
 }
 
 function makeSession(
   session: string,
   status: OrchestrationV2ProviderSession["status"] = "ready",
   providerInstanceId = instanceId,
-): OrchestrationV2ProviderSession {
-  return {
-    id: ProviderSessionId.make(session),
+) {
+  return makeProviderSession(ProviderSessionId.make(session), nowUtc, {
     driver: driverKind,
     providerInstanceId,
     status,
     cwd: "/workspace",
     model: null,
     capabilities: AcpProviderCapabilities,
-    createdAt: nowUtc,
-    updatedAt: nowUtc,
-    lastError: null,
-  };
+  });
 }
 
 function sessionThreads(list: ReadonlyArray<OrchestrationV2ProviderSession>) {
   return {
-    threads: list.map((session) => makeThread(session.id)),
+    threads: list.map((session) => makeAuthThread(session.id)),
     sessions: new Map(list.map((session) => [ThreadId.make(session.id), [session]])),
   };
 }
@@ -153,6 +168,9 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
     stopError?: boolean;
     sharedCredentials?: boolean;
     sharedBusy?: boolean;
+    refreshed?: Effect.Effect<ServerProvider>;
+    provider?: SubscriptionRef.SubscriptionRef<ServerProvider>;
+    lockedDriver?: ProviderDriverKind;
   } = {},
 ) {
   const actions: string[] = [];
@@ -220,12 +238,25 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
       flowOwner = undefined;
       return state;
     }),
+    importProfile: Effect.fn(function* (_profile, stopSessions) {
+      gateClosed = true;
+      actions.push("close-gate");
+      yield* stopSessions;
+      actions.push("import-profile");
+      return { ...idle, phase: "succeeded" };
+    }),
     subscribe: (ownerSessionId) =>
       Stream.fromEffect(Effect.sync(() => (ownerSessionId === flowOwner ? state : idle))),
     isLogoutPrompt: (text, hasAttachments) => !hasAttachments && text.trim() === "/logout",
   };
   const instances = [
-    makeInstance({ instanceId, enabled: true, auth }),
+    makeInstance({
+      instanceId,
+      enabled: true,
+      auth,
+      ...(input.provider && { provider: input.provider }),
+      ...(input.refreshed && { refreshed: input.refreshed }),
+    }),
     makeInstance({ instanceId: unsupportedInstanceId, enabled: true }),
     ...(input.sharedCredentials
       ? [
@@ -312,6 +343,20 @@ const makeHarness = Effect.fn("ProviderAuthService.test.makeHarness")(function* 
     ).pipe(
       Layer.provide(
         Layer.mergeAll(
+          ServerSettingsService.layerTest(
+            {},
+            input.lockedDriver
+              ? {
+                  lockedSettings: [],
+                  organization: "Example",
+                  limits: {
+                    providers: {
+                      lockedInstanceFields: { [input.lockedDriver]: ["config.binaryPath"] },
+                    },
+                  },
+                }
+              : undefined,
+          ),
           Layer.succeed(
             ProviderInstanceRegistry.ProviderInstanceRegistry,
             ProviderInstanceRegistry.ProviderInstanceRegistry.of({
@@ -385,6 +430,7 @@ const makeSubscriptionHarness = Effect.fn("ProviderAuthService.test.makeSubscrip
               }),
             ),
             makeProjectionStoreLayer(),
+            ServerSettingsService.layerTest(),
           ),
         ),
       ),
@@ -414,6 +460,146 @@ const observeAuth = Effect.fn("ProviderAuthService.test.observeAuth")(function* 
 });
 
 describe("ProviderAuthService", () => {
+  it.effect("requires sign-out before any session or credential change on locked accounts", () =>
+    Effect.gen(function* () {
+      for (const kind of ["codex", "claudeAgent"]) {
+        const driver = ProviderDriverKind.make(kind);
+        const snapshot = (status: ServerProvider["auth"]["status"]) => ({
+          ...makeProvider(status),
+          driver,
+        });
+        const provider = yield* SubscriptionRef.make(snapshot("authenticated"));
+        const { service, actions } = yield* makeHarness({
+          lockedDriver: driver,
+          provider,
+          refreshed: SubscriptionRef.get(provider),
+          ...sessionThreads([makeSession("running")]),
+        });
+        const start = service.start({ instanceId }, owner);
+        const importProfile = service.importProfile({ instanceId, profile });
+        assert.include((yield* start.pipe(Effect.flip)).detail, "Sign out before");
+        assert.include((yield* importProfile.pipe(Effect.flip)).detail, "Sign out before");
+        assert.deepStrictEqual(actions, []);
+        yield* service.logout({ instanceId });
+        assert.include(actions, "native-logout");
+        yield* SubscriptionRef.set(provider, snapshot("unauthenticated"));
+        assert.equal((yield* importProfile).phase, "succeeded");
+        const waiting = yield* start;
+        const before = [...actions];
+        for (const [status, refusal] of [
+          ["unknown", "Could not check"],
+          ["authenticated", "Sign out before"],
+        ] as const) {
+          yield* SubscriptionRef.set(provider, snapshot(status));
+          assert.deepStrictEqual(yield* start, waiting);
+          // Only its owner's sign-in rejoins the running flow.
+          for (const other of [service.start({ instanceId }, otherOwner), importProfile])
+            assert.include((yield* other.pipe(Effect.flip)).detail, refusal);
+        }
+        assert.deepStrictEqual(actions, before);
+        yield* service.cancel({ instanceId, flowId }, owner);
+        yield* start.pipe(Effect.flip);
+        // The CLI signs out outside the app.
+        yield* SubscriptionRef.set(provider, snapshot("unauthenticated"));
+        assert.equal((yield* start).phase, "waiting");
+      }
+    }),
+  );
+
+  it.effect("signs a locked account in only when a new check finds nobody signed in", () =>
+    Effect.gen(function* () {
+      for (const kind of ["codex", "claudeAgent"]) {
+        const snapshot = (auth: ServerProvider["auth"]["status"]) => ({
+          ...makeProvider(auth),
+          driver: ProviderDriverKind.make(kind),
+        });
+        // The last check is pending, failed, or older than a sign-in from another instance.
+        for (const last of ["unknown", "unauthenticated"] as const)
+          for (const [found, answers, changes] of [
+            [snapshot("authenticated"), "Sign out before signing in with another account.", []],
+            [
+              { ...snapshot("unknown"), status: "error" },
+              "Could not check whether an account is already signed in. Try again.",
+              [],
+            ],
+            // Codex with a custom provider works, yet does not say whether an account is saved.
+            [
+              snapshot("unknown"),
+              "Could not check whether an account is already signed in. Try again.",
+              [],
+            ],
+            [snapshot("unauthenticated"), "done", ["start-sign-in", "import-profile"]],
+          ] as const) {
+            const { service, actions } = yield* makeHarness({
+              lockedDriver: snapshot(last).driver,
+              sharedCredentials: true,
+              provider: yield* SubscriptionRef.make(snapshot(last)),
+              refreshed: Effect.succeed(found),
+            });
+            for (const signIn of [
+              service.start({ instanceId }, owner),
+              service.importProfile({ instanceId, profile }),
+            ]) {
+              const answer = yield* signIn.pipe(
+                Effect.match({ onFailure: ({ detail }) => detail, onSuccess: () => "done" }),
+              );
+              assert.equal(answer, answers);
+            }
+            assert.deepStrictEqual(
+              actions.filter((action) => ["start-sign-in", "import-profile"].includes(action)),
+              [...changes],
+            );
+          }
+      }
+    }),
+  );
+
+  it.effect("keeps a locked account's sessions while its first check still runs", () =>
+    Effect.gen(function* () {
+      for (const change of ["start", "import"]) {
+        const snapshot = (status: ServerProvider["auth"]["status"]) => ({
+          ...makeProvider(status),
+          driver: ProviderDriverKind.make("codex"),
+        });
+        const firstCheck = yield* Deferred.make<ServerProvider>();
+        const asked = yield* Deferred.make<void>();
+        const { service, actions } = yield* makeHarness({
+          lockedDriver: snapshot("unknown").driver,
+          provider: yield* SubscriptionRef.make(snapshot("unknown")),
+          refreshed: Deferred.succeed(asked, undefined).pipe(
+            Effect.andThen(Deferred.await(firstCheck)),
+          ),
+          ...sessionThreads([makeSession("running")]),
+        });
+        const attempt = yield* (
+          change === "start"
+            ? service.start({ instanceId }, owner)
+            : service.importProfile({ instanceId, profile })
+        ).pipe(Effect.flip, Effect.forkScoped);
+        yield* Deferred.await(asked);
+        assert.deepStrictEqual(actions, []);
+        yield* Deferred.succeed(firstCheck, snapshot("authenticated"));
+        assert.include((yield* Fiber.join(attempt)).detail, "Sign out before");
+        assert.deepStrictEqual(actions, []);
+      }
+    }),
+  );
+
+  it.effect("keeps switching for unmanaged accounts and unrelated drivers", () =>
+    Effect.gen(function* () {
+      for (const kind of ["codex", "claudeAgent", "antigravity"]) {
+        const driver = ProviderDriverKind.make(kind);
+        const provider = yield* SubscriptionRef.make({ ...makeProvider("authenticated"), driver });
+        const { service } = yield* makeHarness({
+          provider,
+          ...(kind === "antigravity" && { lockedDriver: driver }),
+        });
+        assert.equal((yield* service.start({ instanceId }, owner)).phase, "waiting");
+        assert.equal((yield* service.importProfile({ instanceId, profile })).phase, "succeeded");
+      }
+    }),
+  );
+
   it.effect(
     "stops sessions sharing credentials and invalidates their processes before logout",
     () =>
@@ -503,14 +689,63 @@ describe("ProviderAuthService", () => {
     }),
   );
 
+  it.effect("drops a failed sign-in once the signed-out provider is verified as signed in", () =>
+    Effect.gen(function* () {
+      const provider = yield* SubscriptionRef.make(makeProvider("unauthenticated"));
+      const controller = yield* makeStreamingController(owner);
+      const attempt = (id: string) => ({ ...waitingAuthState, flowId: id });
+      let nextAttempt = attempt("signed-out-attempt");
+      const auth: ProviderAuthService.ProviderAuthController = {
+        ...controller.auth,
+        start: () => SubscriptionRef.setAndGet(controller.state, nextAttempt),
+      };
+      const { service } = yield* makeSubscriptionHarness(
+        makeInstance({ instanceId, enabled: true, auth, provider }),
+      );
+      const fail = SubscriptionRef.updateAndGet(controller.state, (state) => ({
+        ...state,
+        phase: "failed" as const,
+        message: "Sign-in expired. Start again.",
+      }));
+      const latest = service
+        .subscribe({ instanceId }, owner)
+        .pipe(Stream.take(1), Stream.runCollect);
+
+      yield* service.start({ instanceId }, owner);
+      const expired = yield* fail;
+      const client = yield* observeAuth(service.subscribe({ instanceId }, owner));
+      assert.deepStrictEqual(yield* Queue.take(client.states), expired);
+
+      yield* SubscriptionRef.set(provider, makeProvider("authenticated"));
+      const cleared = yield* Queue.take(client.states);
+      assert.strictEqual(cleared.phase, "idle");
+      assert.strictEqual(cleared.message, null);
+      assert.deepStrictEqual(yield* latest, [cleared]);
+
+      // The account is still signed in, so only this message says that changing it failed.
+      nextAttempt = attempt("change-account-attempt");
+      yield* service.start({ instanceId }, owner);
+      const changeFailed = yield* fail;
+      assert.deepStrictEqual(yield* latest, [changeFailed]);
+
+      // Before the first check, the attempt may be an account change too.
+      yield* SubscriptionRef.set(provider, makeProvider("unknown"));
+      nextAttempt = attempt("unchecked-attempt");
+      yield* service.start({ instanceId }, owner);
+      const uncheckedFailed = yield* fail;
+      yield* SubscriptionRef.set(provider, makeProvider("authenticated"));
+      assert.deepStrictEqual(yield* latest, [uncheckedFailed]);
+    }),
+  );
+
   it.effect("stops every live session on the instance before native logout", () =>
     Effect.gen(function* () {
       const { service, actions, released } = yield* makeHarness({
         threads: [
-          makeThread("running"),
-          makeThread("starting"),
-          makeThread("idle", { active: false }),
-          makeThread("other-instance", { providerInstanceId: otherInstanceId }),
+          makeAuthThread("running"),
+          makeAuthThread("starting"),
+          makeAuthThread("idle", { active: false }),
+          makeAuthThread("other-instance", { providerInstanceId: otherInstanceId }),
         ],
         sessions: new Map([
           [
@@ -556,8 +791,8 @@ describe("ProviderAuthService", () => {
         const shared = makeSession("shared-native-session");
         const { service, released } = yield* makeHarness({
           threads: [
-            makeThread("changed-selection", { providerInstanceId: otherInstanceId }),
-            makeThread("same-session"),
+            makeAuthThread("changed-selection", { providerInstanceId: otherInstanceId }),
+            makeAuthThread("same-session"),
           ],
           sessions: new Map([
             [ThreadId.make("changed-selection"), [shared]],
@@ -600,7 +835,7 @@ describe("ProviderAuthService", () => {
   it.effect("does not log out or consume the command when stopping a session fails", () =>
     Effect.gen(function* () {
       const { service, actions, released } = yield* makeHarness({
-        threads: [makeThread("active")],
+        threads: [makeAuthThread("active")],
         sessions: new Map([[ThreadId.make("active"), [makeSession("active-session")]]]),
         stopError: true,
       });

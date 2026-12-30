@@ -1,4 +1,5 @@
-import { CALM_HOST_PRESSURE, EnvironmentId, type HostPressure, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { CALM_HOST_PRESSURE, type HostPressure } from "@t3tools/contracts/resourceTelemetry";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -21,7 +22,9 @@ const state = vi.hoisted(() => ({
   hostPressureAtom: Symbol("hostPressureAtom"),
   shell: null as object | null,
   openHandoff: vi.fn(),
+  mainChat: false,
 }));
+vi.mock("../../lazurio/mainChat", () => ({ useIsMainChat: () => state.mainChat }));
 vi.mock("../../state/presentation", () => ({
   environmentPresentations: { presentationsAtom: state.presentationsAtom },
   environmentHostPressureAtom: state.hostPressureAtom,
@@ -140,6 +143,24 @@ describe("SidebarHostPressureWarning", () => {
       environmentId: "cups",
       threadId: "cups-thread",
     });
+  });
+
+  it("does not offer Move for the main Chat", async () => {
+    using _shell = {
+      [Symbol.dispose]: () => {
+        state.shell = null;
+        state.mainChat = false;
+      },
+    };
+    state.shell = { ...idleShell, source: {} };
+    state.mainChat = true;
+    setup({ cups: { memory: "severe" } });
+    await using screen = await render(<SidebarProvider>{warning}</SidebarProvider>);
+    await screen.getByRole("button", { name: "cups is low on memory" }).click();
+    await expect.element(page.getByText("Big build")).toBeVisible();
+    await expect
+      .element(page.getByRole("button", { name: "Move", exact: true }))
+      .not.toBeInTheDocument();
   });
 
   it.each([

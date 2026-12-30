@@ -1,4 +1,4 @@
-import { MessageId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { MessageId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { normalizeSearchText } from "@t3tools/shared/searchRanking";
 import { type CxOptions, cx } from "class-variance-authority";
@@ -12,7 +12,11 @@ import type { MessageResolver } from "../i18n/messages";
 // treat text-2xs or bg-composer-seam-below as colors.
 const twMerge = extendTailwindMerge({
   extend: {
-    theme: { text: ["2xs", "3xs", "4xs", "5xs"] },
+    theme: {
+      text: ["2xs", "3xs", "4xs", "5xs", "row", "brand", "greeting"],
+      "font-weight": ["brand", "lead", "greeting", "greeting-phone"],
+      radius: ["tile"],
+    },
     classGroups: { "bg-image": [{ bg: ["composer-seam-below", "composer-seam-above"] }] },
   },
 });

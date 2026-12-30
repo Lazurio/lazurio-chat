@@ -24,9 +24,15 @@ import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Argument, Command, Flag } from "effect/cli";
-import { HttpClient, HttpClientResponse, HttpServer, HttpServerResponse } from "effect/http";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { chromium, type Browser, type CDPSession, type Page } from "playwright-core";
 
 import { DOM_CENSUS, Census, ProbeReading, RENDER_PROBE, rendersOf } from "./probes.ts";
@@ -1092,13 +1098,12 @@ const INTERACTIONS: Record<InteractionCase, { readonly thread: ThreadName; reado
         steps: Step[],
       ) {
         for (const [step, label] of [
-          ["to-pull-request", "#1"],
-          ["to-diff", "Diff"],
+          ["to-pull-request", /^#1$/],
+          // An older checkout calls it Diff.
+          ["to-diff", /^(Changes|Diff)$/],
         ] as const) {
           const tab = h.page
-            .locator("[data-right-panel-tab-list] button", {
-              hasText: new RegExp(`^${label.replace("#", "\\#")}$`),
-            })
+            .locator("[data-right-panel-tab-list] button", { hasText: label })
             .first();
           yield* runStep(
             h,
@@ -1162,30 +1167,27 @@ const INTERACTIONS: Record<InteractionCase, { readonly thread: ThreadName; reado
 const threadOf = (name: Case): ThreadName =>
   isSwitchCase(name) ? name : INTERACTIONS[name].thread;
 
-const PANEL_LAUNCHERS: Partial<Record<ThreadName, string>> = {
-  diff: "Diff",
-  "pull-request": "Pull request",
-  browser: "Browser",
-  device: "Device",
-  surfaces: "Pull request",
+/** The letter that opens each surface from the empty panel. Unlike the label, it never changed. */
+const PANEL_KEYS: Partial<Record<ThreadName, string>> = {
+  diff: "d",
+  "pull-request": "p",
+  browser: "b",
+  device: "m",
+  surfaces: "p",
 };
 
 /** The threads whose right panel a case needs open. */
 const panelThreads = (cases: ReadonlyArray<Case>) => [
   ...new Set(
     cases.flatMap((name): ThreadName[] =>
-      name === "pr-tabs"
-        ? ["pull-request"]
-        : PANEL_LAUNCHERS[threadOf(name)]
-          ? [threadOf(name)]
-          : [],
+      name === "pr-tabs" ? ["pull-request"] : PANEL_KEYS[threadOf(name)] ? [threadOf(name)] : [],
     ),
   ),
 ];
 
 /**
  * Opens a thread's panel through the right panel launcher, as a person would. The surfaces thread
- * gets a Diff surface beside its pull request.
+ * gets its changes beside its pull request.
  */
 const openPanel = Effect.fn("clientMetrics.openPanel")(function* (
   h: Harness,
@@ -1194,7 +1196,7 @@ const openPanel = Effect.fn("clientMetrics.openPanel")(function* (
 ) {
   const path = yield* Path.Path;
   const { page, seeded } = h;
-  const label = PANEL_LAUNCHERS[name]!;
+  const key = PANEL_KEYS[name]!;
   yield* browserPromise(`open the ${name} panel`, async () => {
     await page.goto(`${seeded.origin}/${seeded.environmentId}/${seeded.threads[name]}`);
     await page.waitForSelector("[data-timeline-row-id]", { timeout: 60_000 });
@@ -1202,10 +1204,10 @@ const openPanel = Effect.fn("clientMetrics.openPanel")(function* (
       .getByRole("button", { name: /^Toggle right panel/ })
       .first()
       .click();
-    const launcher = page.locator('[aria-label="Open a surface"] button', {
-      hasText: new RegExp(`^${label}`),
-    });
-    await launcher.first().click({ timeout: 30_000 });
+    // The launcher lists the letters of the surfaces it can open now.
+    const launcher = page.locator(`[data-surface-launcher-keys*="${key}" i]`);
+    await launcher.waitFor({ timeout: 30_000 });
+    await page.keyboard.press(key);
     if (name === "browser") {
       const address = page.getByRole("textbox", { name: "Search or enter URL" });
       // Disabled until the server's headless shell is installed; the first run downloads it.
@@ -1215,8 +1217,13 @@ const openPanel = Effect.fn("clientMetrics.openPanel")(function* (
     }
     if (name === "surfaces") {
       await page.waitForTimeout(1_000);
-      await page.getByRole("button", { name: "Add panel surface" }).click();
-      await page.getByRole("menuitem", { name: /^Diff/ }).first().click({ timeout: 10_000 });
+      // An older checkout has a menu with Diff here.
+      await page.getByRole("button", { name: /^(New tab|Add panel surface)$/ }).click();
+      await page
+        .getByRole("button", { name: "Changes", exact: true })
+        .or(page.getByRole("menuitem", { name: /^Diff/ }))
+        .first()
+        .click({ timeout: 10_000 });
     }
     await page.waitForTimeout(3_000);
     if (artifacts !== undefined) {

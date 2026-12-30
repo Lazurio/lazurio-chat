@@ -18,6 +18,17 @@ function offersLanguage(shell: unknown): shell is ShellWithLanguage {
   );
 }
 
+/** Reports the language of Apps, null while it is unknown. Undefined for a missing or older shell. */
+export function followAppsLocale(
+  shell: unknown,
+  listener: (locale: "cs" | "en" | null) => void,
+): (() => void) | undefined {
+  if (!offersLanguage(shell)) return undefined;
+  return shell.subscribeAppsLocale((locale) =>
+    listener(locale === "cs" || locale === "en" ? locale : null),
+  );
+}
+
 /**
  * Shows Chat in the language of Apps to a person who has not chosen one in Chat. A missing or older
  * shell and an unknown language leave the browser's.
@@ -31,9 +42,9 @@ export function AppsLanguage({ load = loadShell }: { readonly load?: () => Promi
     let unsubscribe: (() => void) | undefined;
     void load().then(
       (shell) => {
-        if (stopped || !offersLanguage(shell)) return;
-        unsubscribe = shell.subscribeAppsLocale((locale) => {
-          if (!stopped) setHostLocale(locale === "cs" || locale === "en" ? locale : null);
+        if (stopped) return;
+        unsubscribe = followAppsLocale(shell, (locale) => {
+          if (!stopped) setHostLocale(locale);
         });
       },
       () => {

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { forgetShellAccessMark, shellAccessMark } from "./shellMore";
 import { ShellPanel } from "./shellPanelState";
 import { loadShell } from "./shellScript";
+import { loadedShell } from "./shellStart";
 
 /** The addition to the shell's interface version 1 that this layout waits for. */
 interface ShellWithPanel {
@@ -19,6 +20,26 @@ function offersPanel(shell: unknown): shell is ShellWithPanel {
   );
 }
 
+const drawsPanel = (ready: unknown): boolean =>
+  ready === true &&
+  customElements.get("lazurio-tools") !== undefined &&
+  customElements.get("lazurio-profile") !== undefined;
+
+/** The panel for the first render, from a shell that has already loaded. */
+function firstPanel(): string | null {
+  const shell = loadedShell();
+  if (!offersPanel(shell)) return null;
+  let ready = false;
+  try {
+    shell.subscribePanel((value) => {
+      ready = drawsPanel(value);
+    })();
+  } catch {
+    return null;
+  }
+  return ready ? shellAccessMark() : null;
+}
+
 /**
  * Follows the shell's readiness and switches the whole layout with it. A missing or older shell, a
  * failed load and anything but an explicit `true` leave the standalone layout.
@@ -33,7 +54,7 @@ export function ShellPanelHost({
   readonly children: ReactNode;
   readonly load?: () => Promise<unknown>;
 }) {
-  const [panel, setPanel] = useState<string | null>(null);
+  const [panel, setPanel] = useState(firstPanel);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the shell script, which loads after the app
   useEffect(() => {
@@ -47,18 +68,14 @@ export function ShellPanelHost({
     };
     const connect = () => {
       if (stopped || !shell || unsubscribe) return;
-      // Not ready before the first `true` is still loading. After it, access was lost.
-      let ready = false;
+      let ready: boolean | undefined;
       try {
         unsubscribe = shell.subscribePanel((value) => {
-          const next =
-            !stopped &&
-            value === true &&
-            customElements.get("lazurio-tools") !== undefined &&
-            customElements.get("lazurio-profile") !== undefined;
+          const next = !stopped && drawsPanel(value);
           if (next === ready) return;
+          // Not ready before the first `true` is still loading. After it, access was lost.
+          if (ready && !next) forgetShellAccessMark();
           ready = next;
-          if (!next) forgetShellAccessMark();
           setPanel(next ? shellAccessMark() : null);
         });
       } catch {

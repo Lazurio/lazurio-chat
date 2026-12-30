@@ -8,6 +8,8 @@ test(
   WEB,
   async ({ t3, app, screen, browser }) => {
     const workspace = await t3.project("demo", { "next/README.md": "" });
+    // A new Chat offers a choice only with more than one project.
+    await t3.project("other");
     await browser.addInitScript(() => {
       let creating: { requestId: string; projectId: string } | undefined;
       const reply = Promise.withResolvers<void>();

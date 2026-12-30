@@ -1,7 +1,9 @@
+import { forgetFailedModules } from "./lazurio/failedModules";
 import { showBootError } from "./lib/bootError";
 import { chunkLoadState, handleChunkLoadErrors } from "./lib/chunkReloadGuard";
 
 handleChunkLoadErrors();
+forgetFailedModules();
 
 // Safari has no Symbol.dispose, so a lowered `using` finds no disposer there and throws.
 for (const name of ["dispose", "asyncDispose"] as const) {

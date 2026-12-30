@@ -90,6 +90,7 @@ it("opens Files from the sidebar and keeps each folder in the address and the hi
   await expect.element(link("Files")).toHaveAttribute("aria-current", "page");
   await expect.element(link("Apps")).not.toHaveAttribute("aria-current");
   const element = screenElement();
+  expect(element!.hasAttribute("phone")).toBe(false);
 
   for (let round = 0; round < 10; round++) {
     await button(`Open ${NAMED}`).click();
@@ -142,7 +143,7 @@ it("goes back to the thread and leaves Escape and a dialog's close alone", async
   await button("Close").click();
   await userEvent.keyboard("{Escape}");
   await expect.element(folder("2026")).toBeVisible();
-  await button("Back to chat").click();
+  await button("Back to Chat").click();
   await expect.element(message).toBeVisible();
   expect(app.place()).toBe(THREAD);
 });
@@ -158,17 +159,17 @@ it("moves the focus to the screen on arrival only", async () => {
   expect(screenElement()!.shadowRoot!.activeElement?.textContent).toBe(`Open ${NAMED}`);
   // Out of the screen and back into it.
   await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-  await expect.element(button("Back to chat")).toHaveFocus();
+  await expect.element(button("Back to Chat")).toHaveFocus();
   await userEvent.keyboard("{Tab}");
   expect(screenElement()!.shadowRoot!.activeElement?.textContent).toBe(`Open ${NAMED}`);
-  (button("Back to chat").element() as HTMLElement).focus();
+  (button("Back to Chat").element() as HTMLElement).focus();
   await act(() =>
     screenElement()!.dispatchEvent(
       new CustomEvent("lazurio-screen", { detail: { kind: "navigate", at: "2026" } }),
     ),
   );
   await expect.element(folder("2026")).toBeVisible();
-  await expect.element(button("Back to chat")).toHaveFocus();
+  await expect.element(button("Back to Chat")).toHaveFocus();
 });
 
 it("removes the screen with the access and says so", async () => {
@@ -214,7 +215,9 @@ it("opens from More on a phone, returns there and goes home to the thread", asyn
   await expect.element(page.getByRole("region", { name: "More" })).not.toBeInTheDocument();
   await expect.element(more).toHaveAttribute("aria-current", "page");
   await expect.element(button("Toggle main sidebar")).toBeVisible();
-  await expect.element(button("Back to chat")).not.toBeInTheDocument();
+  await expect.element(button("Back to Chat")).not.toBeInTheDocument();
+  // The screen cannot tell a phone from a narrow frame, so Chat says it.
+  expect(screenElement()!.hasAttribute("phone")).toBe(true);
   expect(screenElement()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
     bottom.element().getBoundingClientRect().top,
   );

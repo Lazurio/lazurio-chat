@@ -1,7 +1,10 @@
 /// <reference lib="dom" />
-import type { EnvironmentId, ProjectSearchEntriesInput } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ProjectSearchEntriesInput } from "@t3tools/contracts/project";
 import { expect } from "e2e";
-import type { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
+import type * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 import { test, WEB } from "./t3.ts";
 
@@ -135,9 +138,11 @@ test(
       return null;
     });
     await app.screenshot("active-file-after-citation-search");
+    // A tab's name comes before the button that closes it.
     const activeFile = await browser.evaluate(
       () =>
-        document.querySelector('[data-active-tab="true"] button:last-of-type')?.textContent ?? null,
+        document.querySelector('[data-active-tab="true"] button:first-of-type')?.textContent ??
+        null,
     );
     expect(activeFile).toBe(PICKED);
   },

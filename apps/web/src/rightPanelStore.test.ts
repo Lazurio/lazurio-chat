@@ -1,12 +1,14 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useClosedViewStore } from "./closedViewStore";
+import { createMemoryStorage } from "./lib/storage";
 import {
   hostRightPanel,
   isPreviewFileSurface,
   migratePersistedRightPanelState,
+  openPanelInPlace,
   pullRequestSurface,
   pullRequestSurfaceId,
   withPullRequestUrlHost,
@@ -14,6 +16,8 @@ import {
   selectActiveRightPanelSurface,
   selectThreadPanelOpen,
   selectThreadRightPanelState,
+  showPanelOnPage,
+  startPanelOpen,
   useRightPanelStore,
 } from "./rightPanelStore";
 
@@ -42,6 +46,31 @@ async function reloadRightPanelStore() {
 }
 
 describe("rightPanelStore", () => {
+  it("puts what is opened from the New tab in its place and keeps the tab otherwise", () => {
+    const panels = useRightPanelStore.getState();
+    const ids = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.map(
+        ({ id }) => id,
+      );
+    panels.openScreen(refA, "new");
+    panels.open(refA, "diff");
+    expect(ids()).toEqual(["diff"]);
+    panels.openScreen(refA, "new");
+    panels.openTerminal(refA, "terminal-1");
+    panels.openScreen(refA, "new");
+    panels.moveSurface(refA, "lazurio:new", 0);
+    panels.openScreen(refA, "new");
+    expect(ids()).toEqual(["lazurio:new", "diff", "terminal:terminal-1"]);
+    // A tab that is open already is only shown.
+    panels.open(refA, "diff");
+    expect(ids()).toEqual(["diff", "terminal:terminal-1"]);
+    // Behind another tab the New tab stays.
+    panels.openScreen(refA, "new");
+    panels.activateSurface(refA, "diff");
+    panels.open(refA, "files");
+    expect(ids()).toEqual(["diff", "terminal:terminal-1", "lazurio:new", "files"]);
+  });
+
   it("keeps one tab per screen of the Platform, at its place in each thread, across a reload", async () => {
     const store = useRightPanelStore.getState();
     const screens = (ref: typeof refA) =>
@@ -98,6 +127,88 @@ describe("rightPanelStore", () => {
     expect(selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refB)?.id).toBe(
       "file:src/app.ts",
     );
+  });
+
+  it("shows a thread's page for what the user opens in its unseen panel, and only for that", () => {
+    const store = useRightPanelStore.getState();
+    const activeId = () =>
+      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA)?.id;
+    const startedOnThreadPage = startPanelOpen();
+    let shown = 0;
+    const stop = showPanelOnPage(refA, () => {
+      // The page reads the panel as it navigates, so the open is stored by now.
+      expect(activeId()).toBeDefined();
+      shown += 1;
+    });
+
+    store.openThread(refA, ThreadId.make("subagent"));
+    expect(shown).toBe(1);
+    // Asking for the tab that is already active still has to show it.
+    store.openThread(refA, ThreadId.make("subagent"));
+    expect(shown).toBe(2);
+    startPanelOpen()(() => store.openFile(refA, "src/late.ts"));
+    expect(shown).toBe(3);
+
+    store.openFile(refB, "src/other-thread.ts");
+    store.closeSurface(refA, "file:src/late.ts");
+    openPanelInPlace(() => store.openFile(refA, "src/reopened.ts"));
+    startedOnThreadPage(() => store.openFile(refA, "src/slow.ts"));
+    expect(activeId()).toBe("file:src/slow.ts");
+    expect(shown).toBe(3);
+
+    stop();
+    store.openFile(refA, "src/after.ts");
+    expect(shown).toBe(3);
+  });
+
+  it("keeps the panels another browser tab saved, closed or removed after this tab loaded", async () => {
+    const localStorage = createMemoryStorage();
+    vi.stubGlobal("window", { localStorage });
+    const openTab = async () => {
+      vi.resetModules();
+      return (await import("./rightPanelStore")).useRightPanelStore;
+    };
+    const refC = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-C"));
+    const saved = async () =>
+      Object.fromEntries(
+        Object.entries((await openTab()).getState().byThreadKey).map(([key, thread]) => [
+          key.slice("env-1:".length),
+          thread.surfaces.map((surface) => surface.id),
+        ]),
+      );
+    try {
+      (await openTab()).getState().openFile(refC, "src/shared.ts");
+      const first = await openTab();
+      const second = await openTab();
+
+      first.getState().openFile(refA, "src/a.ts");
+      first.getState().closeSurface(refC, "file:src/shared.ts");
+      second.getState().open(refB, "files");
+      expect(await saved()).toEqual({
+        "thread-A": ["file:src/a.ts"],
+        "thread-B": ["files"],
+      });
+
+      // Both tabs on one thread: the last change wins.
+      second.getState().open(refC, "diff");
+      expect((await saved())["thread-C"]).toEqual(["file:src/shared.ts", "diff"]);
+
+      using _failedRead = vi.spyOn(localStorage, "getItem").mockImplementationOnce(() => {
+        throw new Error("Storage temporarily unavailable");
+      });
+      second.getState().open(refB, "diff");
+      expect((await saved())["thread-B"]).toEqual(["files"]);
+
+      // Only the first tab ever held thread A's panel.
+      second.getState().removeThread(refA);
+      first.getState().open(refC, "files");
+      const after = await saved();
+      expect(after).not.toHaveProperty("thread-A");
+      expect(after["thread-B"]).toEqual(["files", "diff"]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 
   it("records single and bulk tab closes, newest first", () => {
@@ -406,6 +517,73 @@ describe("rightPanelStore", () => {
       false,
     );
     expect(activePanel()).toBeNull();
+  });
+
+  it("keeps thread details closed until the person opens them, then open in every thread left alone", async () => {
+    const store = useRightPanelStore.getState();
+    const detailsOpen = (ref: typeof refA) =>
+      selectThreadPanelOpen(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        ref,
+        "inline",
+      );
+    // A popover on a narrow window is a look, not a choice.
+    store.toggleThreadPanel(refB, "popover");
+    store.toggleThreadPanel(refB, "popover");
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([false, false]);
+
+    store.toggleThreadPanel(refA, "inline");
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, true]);
+    await reloadRightPanelStore();
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, true]);
+
+    store.toggleThreadPanel(refB, "inline");
+    await reloadRightPanelStore();
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, false]);
+  });
+
+  it("keeps a thread's own choice through a look at its popover", async () => {
+    const store = useRightPanelStore.getState();
+    const detailsOpen = (ref: typeof refA) =>
+      selectThreadPanelOpen(
+        useRightPanelStore.getState().threadPanelVisibilityByThreadKey,
+        ref,
+        "inline",
+      );
+    // Opened by choice, looked at on a narrow window, then closed in another thread.
+    store.toggleThreadPanel(refA, "inline");
+    store.toggleThreadPanel(refA, "popover");
+    store.toggleThreadPanel(refA, "popover");
+    store.toggleThreadPanel(refB, "inline");
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([true, false]);
+
+    // Closed by choice, saved while its popover is open, then opened in another thread.
+    store.toggleThreadPanel(refA, "inline");
+    store.toggleThreadPanel(refA, "popover");
+    store.toggleThreadPanel(refB, "inline");
+    await reloadRightPanelStore();
+    expect([detailsOpen(refA), detailsOpen(refB)]).toEqual([false, true]);
+  });
+
+  it("keeps details that turn inline with more room to their own thread", () => {
+    const store = useRightPanelStore.getState();
+    store.setThreadPanelOpen(refB, "popover", true);
+    store.setThreadPanelOpen(refB, "popover", false);
+    store.setThreadPanelOpen(refB, "inline", true);
+    const { threadPanelVisibilityByThreadKey: visibility } = useRightPanelStore.getState();
+    expect(selectThreadPanelOpen(visibility, refB, "inline")).toBe(true);
+    expect(selectThreadPanelOpen(visibility, refA, "inline")).toBe(false);
+  });
+
+  it("keeps a card closed that was closed back when cards opened on their own", () => {
+    const { threadPanelVisibilityByThreadKey: saved } = migratePersistedRightPanelState({
+      byThreadKey: {},
+      threadPanelVisibilityByThreadKey: { "env-1:thread-A": { inlineOpen: false } },
+    });
+    useRightPanelStore.setState({ threadPanelVisibilityByThreadKey: saved });
+    useRightPanelStore.getState().toggleThreadPanel(refB, "inline");
+    const { threadPanelVisibilityByThreadKey } = useRightPanelStore.getState();
+    expect(selectThreadPanelOpen(threadPanelVisibilityByThreadKey, refA, "inline")).toBe(false);
   });
 
   it("closes an open thread details popover when opening a thread tab while the panel is open", () => {

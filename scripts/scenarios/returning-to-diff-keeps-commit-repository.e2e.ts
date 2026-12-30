@@ -1,8 +1,9 @@
-import { CommandId, EnvironmentHttpApi } from "@t3tools/contracts";
+import { CommandId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { FetchHttpClient } from "effect/http";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import { T3_HOME } from "../e2e.config.ts";
@@ -74,9 +75,9 @@ test(
     await t3.open(thread);
 
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByRole("button", "Files F", { exact: true }).tap();
-    await screen.getByRole("button", "Add panel surface").tap();
-    await screen.getByRole("menuitem", /^Diff/).tap();
+    await screen.getByRole("button", "Project files", { exact: true }).tap();
+    await screen.getByRole("button", "New tab", { exact: true }).tap();
+    await screen.getByRole("button", "Changes", { exact: true }).tap();
     await screen.getByRole("button", /^Repository:/).tap();
     await screen.getByRole("menuitemradio", "api", { exact: true }).tap();
     await screen.getByRole("combobox", /^Change comparison target/).tap();
@@ -89,8 +90,8 @@ test(
     await screen.getByRole("button", "Diff scope: Add API notes", { exact: true }).waitFor();
     await file.waitFor();
 
-    await screen.getByRole("button", "Files", { exact: true }).tap();
-    await screen.getByRole("button", "Diff", { exact: true }).tap();
+    await screen.getByRole("button", "Project files", { exact: true }).tap();
+    await screen.getByRole("button", "Changes", { exact: true }).tap();
     await screen.getByRole("button", /^Repository:/).waitFor();
     await app.screenshot("commit-after-returning-to-diff");
     await expect(file).toBeVisible();

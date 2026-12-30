@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import indexHtml from "../index.html?raw";
+import { publishedTheme, SERVER_THEME_ID } from "./lazurio/palette";
 import {
   CUSTOM_THEMES_STORAGE_KEY,
   getThemeColorsForMode,
@@ -15,6 +16,7 @@ import {
   THEME_APPEARANCE_MODE_STORAGE_KEY,
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   toCanonicalThemeColor,
+  type ThemeDefinition,
 } from "./themePalette";
 
 const THEME_STORAGE_KEY = "t3code:theme";
@@ -220,6 +222,40 @@ describe("index.html boot script", () => {
         expect(boot.backgroundColor).toBe(colors!.chrome);
         expect(boot.metaContent).toBe(colors!.chrome);
       }
+    }
+  });
+
+  it("starts in the neutral colors from a server theme stored before them", () => {
+    const blue = {
+      ...ROSEWOOD_DUAL,
+      id: SERVER_THEME_ID,
+      colors: { canvas: "#f8fbff", chrome: "#f8fbff", text: "#10243d", accent: "#1318dc" },
+      variants: {
+        dark: { canvas: "#181e2b", chrome: "#181e2b", text: "#eef5ff", accent: "#779fff" },
+      },
+    };
+    const neutral = publishedTheme(blue as unknown as ThemeDefinition);
+    for (const mode of ["light", "dark"] as const) {
+      const storage = {
+        [THEME_STORAGE_KEY]: SERVER_THEME_ID,
+        [THEME_APPEARANCE_MODE_STORAGE_KEY]: mode,
+      };
+      const boot = runBootScript({
+        storage: { ...storage, "t3code:environment-themes:v1": JSON.stringify([blue]) },
+        prefersDark: false,
+      });
+      const colors = getThemeColorsForMode(neutral, mode)!;
+      expect(boot.metaContent).toBe(colors.chrome);
+      expect(boot.backgroundColor).toBe(colors.chrome);
+      expect(boot.bootVariables["--boot-background"]).toBe(colors.canvas);
+      expect(boot.bootVariables["--boot-foreground"]).toBe(colors.text);
+      expect(boot.bootVariables["--boot-accent"]).toBe(colors.accent);
+
+      const own = runBootScript({
+        storage: { ...storage, [CUSTOM_THEMES_STORAGE_KEY]: JSON.stringify([blue]) },
+        prefersDark: false,
+      });
+      expect(own.backgroundColor).toBe(mode === "light" ? "#f8fbff" : "#181e2b");
     }
   });
 });

@@ -103,11 +103,11 @@ test(
     const savedNotes = () =>
       runPromise(FileSystem.FileSystem.use((fs) => fs.readFileString(`${project}/notes.txt`)));
     try {
-      const diffTab = screen.getByText("Diff", { exact: true });
-      if (!(await diffTab.isVisible())) {
+      const changes = screen.getByRole("button", "Changes", { exact: true });
+      if (!(await changes.isVisible())) {
         await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
       }
-      await diffTab.tap();
+      await changes.tap();
       await screen.getByRole("button", "Refresh diff", { exact: true }).tap();
       await screen.getByRole("button", "Expand all files", { exact: true }).tap();
       await browser

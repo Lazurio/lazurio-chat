@@ -7,17 +7,32 @@ interface ShellState {
   readonly ready: boolean;
   /** The gateway's sign-out address, undefined where the shell has none. */
   readonly signOut: string | undefined;
+  /** Whether its tiles take Chat's into the same grid. An older shell has no such place. */
+  readonly tileSlot: boolean;
+  /** Whether the signed-in account names the person's Buddy. */
+  readonly buddy: boolean;
+  /** The sections of Settings that its screen names. An older shell names none. */
+  readonly settingsSections: ReadonlyArray<string> | undefined;
   readonly tools: ReadonlyArray<readonly [label: string, href: string]>;
+  /** The address of the Bots, null in an Environment without them. */
+  readonly bots: string | null;
+  /** The newer version that a card above the account announces, null while there is none. */
+  readonly newer: string | null;
 }
 
 const initial: ShellState = {
   ready: true,
   signOut: "/fake-gateway/sign-out",
+  tileSlot: false,
+  buddy: true,
+  settingsSections: undefined,
   tools: [
     ["Apps", "/fake-shell/apps"],
     ["Files", "/fake-shell/files"],
     ["Integrations", "/fake-shell/integrations"],
   ],
+  bots: null,
+  newer: null,
 };
 
 let state = initial;
@@ -49,6 +64,16 @@ export function defineScreen() {
     customElements.define("lazurio-screen", ScreenOfPlaces);
 }
 
+/** Adds the switch of products to the page's shell for good. Without it the shell stands for an older one. */
+export function defineProduct() {
+  if (!customElements.get("lazurio-product")) customElements.define("lazurio-product", Product);
+}
+
+/** Adds Buddy to the page's shell for good. Without him the shell stands for a missing one. */
+export function defineBuddy() {
+  if (!customElements.get("lazurio-buddy")) customElements.define("lazurio-buddy", Buddy);
+}
+
 const css = `
   :host { font-size: 14px; line-height: 20px; font-weight: 500; color: var(--lazurio-ink); }
   a, button { box-sizing: border-box; font: inherit; color: inherit; text-decoration: none;
@@ -57,6 +82,8 @@ const css = `
   :focus-visible { outline: 2px solid var(--lazurio-focus); outline-offset: -2px; }
   .rows a, .row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px;
     padding: 6px 10px; text-align: start; }
+  button.row { min-height: 55px; }
+  .card { min-height: 48px; margin: 5px calc(-1 * var(--lazurio-profile-aside, 0px)) 8px 0; }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .tiles a { min-height: 128px; padding: 16px; border: 1px solid var(--lazurio-line);
     border-radius: 22px; font-size: 18px; }
@@ -99,14 +126,22 @@ abstract class ShellElement extends HTMLElement {
 }
 
 class Tools extends ShellElement {
-  static readonly observedAttributes = ["screens", "current"];
+  static get supportsTileSlot() {
+    return state.tileSlot;
+  }
+  static readonly observedAttributes = ["screens", "current", "product", "layout"];
   attributeChangedCallback() {
     if (this.isConnected) this.draw();
   }
   content() {
     const className = this.getAttribute("layout") ?? "rows";
     const screens = JSON.parse(this.getAttribute("screens") ?? "{}") as Record<string, string>;
-    const links = state.tools.map(([textContent, shellHref]) => {
+    const product = this.hasAttribute("product");
+    const bots =
+      state.bots === null || (product && className === "rows")
+        ? []
+        : [[product ? "Lazurio Bots" : "Automate", state.bots] as const];
+    const links = [...state.tools, ...bots].map(([textContent, shellHref]) => {
       const name = textContent.toLowerCase();
       const href = screens[name] ?? shellHref;
       const link = make("a", { textContent, href });
@@ -116,7 +151,8 @@ class Tools extends ShellElement {
       });
       return link;
     });
-    return [make("nav", { className, ariaLabel: "Tools" }, ...links)];
+    const slot = className === "tiles" && state.tileSlot ? [make("slot")] : [];
+    return [make("nav", { className, ariaLabel: "Tools" }, ...links, ...slot)];
   }
 }
 
@@ -125,11 +161,30 @@ const announce = (element: HTMLElement, name: string, detail: unknown) =>
     new CustomEvent(name, { detail, bubbles: true, composed: true, cancelable: true }),
   );
 
+/** Chat's name, and with Bots a menu of both. */
+class Product extends ShellElement {
+  content() {
+    const home = make("a", { textContent: "Lazurio Chat", href: "/" });
+    home.addEventListener("click", (event) => {
+      if (!announce(this, "lazurio-navigate", { href: "/" })) event.preventDefault();
+    });
+    if (state.bots === null) return [home];
+    const menu = make("div", { popover: "auto" }, home);
+    menu.append(make("a", { textContent: "Lazurio Bots", href: state.bots }));
+    const button = make("button", { textContent: "Lazurio Chat, switch" });
+    button.popoverTargetElement = menu;
+    return [button, menu];
+  }
+}
+
 /** What a screen hands over for a new thread. */
 export const PREPARED = "A new app:\n\ttrips & places";
 
 /** A screen of nested places. `at` is the path, and only the page around it changes that. */
 class ScreenOfPlaces extends ShellElement {
+  static get settingsSections() {
+    return state.settingsSections;
+  }
   static readonly observedAttributes = ["screen", "at", "compose"];
   attributeChangedCallback() {
     if (this.isConnected) this.draw();
@@ -199,7 +254,11 @@ class Profile extends ShellElement {
     trigger.ariaHasPopup = "dialog";
     if (layout === "row") trigger.append("Sample Person");
     trigger.addEventListener("click", () => this.show());
-    return [trigger, this.#dialog, this.#picker];
+    const card =
+      layout === "row" && state.newer !== null
+        ? [make("div", { className: "card", textContent: `Newer: ${state.newer}` })]
+        : [];
+    return [...card, trigger, this.#dialog, this.#picker];
   }
   show() {
     this.#dialog?.showModal();
@@ -207,6 +266,66 @@ class Profile extends ShellElement {
   showEnvironments() {
     this.#picker.showModal();
     return true;
+  }
+}
+
+/** The figure and the window over it, where the shell's interface version 1 lets a host move them. */
+class Buddy extends ShellElement {
+  #figure: HTMLButtonElement | null = null;
+  #window: HTMLDialogElement | null = null;
+  /** Whether the window shows. Closing it from outside leaves the focus where it is. */
+  get open() {
+    return this.#window?.open === true;
+  }
+  set open(open: boolean) {
+    if (!this.#window || !this.#figure || open === this.open) return;
+    if (open) this.#window.show();
+    else this.#window.close();
+    this.#figure.ariaExpanded = String(open);
+    this.dispatchEvent(
+      new CustomEvent("lazurio-buddy", { detail: { open }, bubbles: true, composed: true }),
+    );
+  }
+  content() {
+    this.#figure = this.#window = null;
+    if (!state.buddy) return [];
+    const style = make("style", {
+      textContent: `
+        :host { display: contents; }
+        :host([hidden]) { display: none; }
+        .figure, .window { position: fixed; z-index: 45; right: var(--lazurio-buddy-right, 22px); }
+        .figure { bottom: var(--lazurio-buddy-bottom, 22px); width: 58px; height: 58px; }
+        .window { bottom: calc(var(--lazurio-buddy-bottom, 22px) + 70px); inset-inline-start: auto;
+          box-sizing: border-box; width: min(400px, 100vw - 44px); margin: 0; padding: 0;
+          height: min(600px, 100dvh - var(--lazurio-buddy-bottom, 22px) - 86px); }
+        iframe { width: 100%; height: 100%; border: 0; }`,
+    });
+    const frame = make("iframe", {
+      title: "Buddy's conversation",
+      srcdoc: "<input aria-label='Message for Buddy'>",
+    });
+    const window = make("dialog", { className: "window", ariaLabel: "Buddy", id: "window" }, frame);
+    const figure = make("button", { className: "figure", ariaLabel: "Buddy" });
+    figure.setAttribute("aria-controls", window.id);
+    figure.ariaExpanded = "false";
+    this.#figure = figure;
+    this.#window = window;
+    const close = () => {
+      this.open = false;
+      figure.focus({ preventScroll: true });
+    };
+    figure.addEventListener("click", () => {
+      if (this.open) return close();
+      this.open = true;
+      frame.focus({ preventScroll: true });
+    });
+    // His own page hears Escape and asks the shell to close the window.
+    frame.addEventListener("load", () =>
+      frame.contentDocument?.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") close();
+      }),
+    );
+    return [style, window, figure];
   }
 }
 

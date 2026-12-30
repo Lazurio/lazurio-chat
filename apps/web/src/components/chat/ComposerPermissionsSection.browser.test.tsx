@@ -1,4 +1,4 @@
-import { type RuntimeMode } from "@t3tools/contracts";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { expect, it, vi } from "vite-plus/test";
@@ -69,7 +69,7 @@ it("reaches Permissions with arrow keys, previews, and picks with Enter", async 
 });
 
 function ContextPermissions() {
-  const [mode, setMode] = useState<RuntimeMode>("full-access");
+  const [mode, setMode] = useState<RuntimeMode>("approval-required");
   return (
     <ComposerContextPermissions
       environmentId={null}
@@ -84,25 +84,20 @@ function ContextPermissions() {
 
 it("opens permissions directly from the context strip and applies a supported mode", async () => {
   await using screen = await render(<ContextPermissions />, { router: false }); // no routes involved
-  await userEvent.click(screen.getByRole("button", { name: "Permissions: Full access" }));
-  await expect
-    .element(page.getByRole("menuitemradio", { name: "Full access" }))
-    .toHaveAttribute("aria-checked", "true");
-  await expect
-    .element(page.getByRole("menuitemradio", { name: "Auto", exact: true }))
-    .not.toBeInTheDocument();
-  await userEvent.click(page.getByRole("menuitemradio", { name: "Supervised" }));
   const trigger = screen.getByRole("button", { name: "Permissions: Supervised" });
-  await expect.element(trigger).toBeVisible();
-  await expect
-    .element(page.getByRole("menuitemradio", { name: "Supervised" }))
-    .not.toBeInTheDocument();
   await userEvent.click(trigger);
   await expect
     .element(page.getByRole("menuitemradio", { name: "Supervised" }))
     .toHaveAttribute("aria-checked", "true");
+  await expect
+    .element(page.getByRole("menuitemradio", { name: "Auto", exact: true }))
+    .not.toBeInTheDocument();
   await userEvent.keyboard("{Escape}");
   await expect.element(trigger).toHaveFocus();
+  await userEvent.click(trigger);
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Full access" }));
+  // Full access needs no control.
+  await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });
 
 it("focuses the checked permission and navigates with Left and Right arrows in a thread pop-out", async () => {
