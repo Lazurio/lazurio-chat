@@ -19,6 +19,7 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
 import { isElectron } from "~/env";
 import { useTheme } from "~/hooks/useTheme";
+import { LazurioStone } from "~/lazurio/LazurioStone";
 import { cn } from "~/lib/utils";
 import { useRelayEnvironmentDiscovery } from "~/state/environments";
 import { relayEnvironmentDiscovery } from "~/state/relay";
@@ -31,7 +32,6 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useWrapped } from "../../state/wrapped";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
-import { ChatIcon } from "../ChatIcon";
 import { Button } from "../ui/button";
 import { ENDING } from "./slides";
 import { cssVars } from "./stage";
@@ -47,7 +47,7 @@ const START_CSS = `
 
 function Mark({ className }: { readonly className: string }) {
   return (
-    <ChatIcon
+    <LazurioStone
       className={cn("block size-[clamp(132px,33vh,420px)] max-w-full object-contain", className)}
     />
   );
