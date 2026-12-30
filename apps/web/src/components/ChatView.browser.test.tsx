@@ -630,7 +630,7 @@ it("a file picked after the phone composer collapses still attaches", async () =
   const editor = page.getByTestId("composer-editor");
   await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
   await userEvent.click(editor);
-  await expect.element(page.getByRole("button", { name: "Attach files" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Attach", exact: true })).toBeVisible();
   const input = document.querySelector<HTMLInputElement>(
     'form[data-chat-composer-form] input[type="file"]',
   );
@@ -642,7 +642,7 @@ it("a file picked after the phone composer collapses still attaches", async () =
     expect(document.querySelector("[data-chat-composer-mobile-collapsed=true]")).not.toBeNull(),
   );
   // Expanding here would unmount the attach menu before anyone could choose from it.
-  page.getByRole("button", { name: "Attach files" }).element().focus();
+  page.getByRole("button", { name: "Attach", exact: true }).element().focus();
   expect(document.querySelector("[data-chat-composer-mobile-collapsed=true]")).not.toBeNull();
   const files = new DataTransfer();
   files.items.add(new File([PNG], "picked.png", { type: "image/png" }));

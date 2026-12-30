@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import { useShowsT3Row } from "../../lazurio/settings";
 import { isMacPlatform } from "../../lib/utils";
 import { Input } from "../ui/input";
 import {
@@ -286,12 +287,13 @@ function WordWrapRow() {
 }
 
 function FontSettingsGroup() {
+  const showsRow = useShowsT3Row();
   return (
     <>
       <InterfaceFontRow />
       <PromptFontRow />
       <CodeFontRow />
-      <TerminalFontRow />
+      {showsRow("terminal-font") ? <TerminalFontRow /> : null}
     </>
   );
 }

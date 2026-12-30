@@ -358,6 +358,7 @@ import {
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "../../hooks/useMediaQuery";
+import { openAttachPicker } from "~/lazurio/PhoneAttach";
 import { keepComposerFocus, phoneComposerSlot, useFoldAfterPress } from "~/lazurio/PhoneComposer";
 import { Kbd } from "../ui/kbd";
 import { fillPendingSecretRequest } from "./SecretRequestCard";
@@ -5077,7 +5078,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerAttachButton =
     showComposerAttachAction && !speechInput.freezesEditor ? (
       <ComposerAttachButton
-        onOpenPicker={() => composerAttachInputRef.current?.click()}
+        onOpenPicker={(source) => openAttachPicker(composerAttachInputRef.current, source)}
         onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
         onAddSecret={
           canStorePastedSecrets && !requiresSelections ? () => openAddSecret() : undefined
