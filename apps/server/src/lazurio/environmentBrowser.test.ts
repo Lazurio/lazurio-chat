@@ -114,9 +114,11 @@ const environment = Effect.gen(function* () {
     ),
     (context) => Effect.promise(() => context.close()),
   );
-  const [port] = (yield* Effect.promise(() =>
-    NodeFSP.readFile(NodePath.join(profile, "DevToolsActivePort"), "utf8"),
-  )).split("\n");
+  // The browser writes it a moment after it has started.
+  const portFile = NodePath.join(profile, "DevToolsActivePort");
+  const readPort = () => NodeFSP.readFile(portFile, "utf8").catch(() => "");
+  yield* Effect.promise(() => expect.poll(readPort, { timeout: 10_000 }).toContain("/devtools/"));
+  const [port] = (yield* Effect.promise(readPort)).split("\n");
   const endpoint = `http://127.0.0.1:${port}`;
   // Lazurio's own service has the browser write a download under its GUID, and moves a complete one
   // into the person's folder under a free name.
