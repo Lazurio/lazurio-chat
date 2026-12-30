@@ -132,6 +132,19 @@ const NO_SEARCH_ITEMS: typeof SEARCH_ITEMS = [];
 export const useLazurioSettings = () => use(ShellPanel) !== null && shellDrawsScreens();
 
 /**
+ * T3's rows that mislead in a Lazurio Environment: its phone app does not pass the Environment's
+ * sign-in, Getting started does what its Welcome page is for, and its privacy policy says how T3
+ * handles data that an Environment does not send it.
+ */
+const LEFT_OUT: ReadonlySet<string> = new Set(["mobile-app", "welcome-page", "privacy-policy"]);
+
+/** Whether Settings and its search show a row of T3. */
+export function useShowsT3Row() {
+  const withPlatform = useLazurioSettings();
+  return (id: string) => !withPlatform || !LEFT_OUT.has(id);
+}
+
+/**
  * Whether the shell has skills to show here. Its screen says which sections it has; an older one
  * says nothing and has no skills in Settings.
  */

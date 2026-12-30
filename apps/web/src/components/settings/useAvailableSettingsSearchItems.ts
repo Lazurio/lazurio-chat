@@ -6,7 +6,7 @@ import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "~/env";
 import { hasLimitedDefault } from "~/lazurio/fullAccess";
-import { useLazurioSettingsSearchItems } from "~/lazurio/settings";
+import { useLazurioSettingsSearchItems, useShowsT3Row } from "~/lazurio/settings";
 import { browserSearchItems, browserSettingsFor } from "~/lazurio/sharedBrowser";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
 import { desktopWslStateAtom } from "~/state/desktopWslState";
@@ -93,6 +93,7 @@ export function useAvailableSettingsSearchItems() {
     isWslSettingsRowVisible({ state: desktopWsl.data, error: desktopWsl.error }) === true;
 
   const lazurioItems = useLazurioSettingsSearchItems();
+  const showsT3Row = useShowsT3Row();
   const sharedBrowser = browserSettingsFor(environments).shared === true;
   const browserProfiles = browserSettingsFor(environments).profiles === true;
 
@@ -114,6 +115,7 @@ export function useAvailableSettingsSearchItems() {
     hasSecretProvidersEnvironment,
   })
     .filter((item) => showsDefaultPermissions || item.id !== "default-permissions")
+    .filter((item) => showsT3Row(item.id))
     .concat(lazurioItems);
   return browserSearchItems(items, sharedBrowser, browserProfiles);
 }

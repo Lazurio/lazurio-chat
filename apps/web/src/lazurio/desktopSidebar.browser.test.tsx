@@ -72,6 +72,7 @@ async function open({ panel = true, provider = CODEX_PROVIDER as unknown } = {})
   const owned = stack.move();
   return {
     path: () => router.state.location.pathname,
+    go: (path: string) => router.history.push(path),
     [Symbol.asyncDispose]: () => owned.disposeAsync(),
   };
 }
@@ -144,6 +145,26 @@ it("counts the approvals in a row under the tools of Lazurio", async () => {
   await row.click();
   await vi.waitFor(() => expect(app.path()).toBe("/approvals"));
   await expect.element(row).toHaveAttribute("aria-current", "page");
+});
+
+it("leaves the way back to the header of Lazurio's pages", async () => {
+  await using app = await open();
+  await expect.element(button("Profile")).toBeVisible();
+  const footerTop = () =>
+    document.querySelector("[data-sidebar=footer]")!.getBoundingClientRect().top;
+  const inChat = footerTop();
+  for (const path of ["/lazurio/files", "/approvals"]) {
+    app.go(path);
+    await expect.element(button("Back to Chat")).toBeVisible();
+    await expect.element(button("Back")).not.toBeInTheDocument();
+    // So the list of threads keeps its height too.
+    expect(footerTop()).toBe(inChat);
+  }
+  // A page of T3 Code has no other way back.
+  app.go("/workflows");
+  await expect.element(button("Back")).toBeVisible();
+  await expect.element(button("Back to Chat")).not.toBeInTheDocument();
+  expect(footerTop()).toBeLessThan(inChat);
 });
 
 it("keeps the footer of T3 Code without the panel", async () => {
