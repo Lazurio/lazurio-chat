@@ -1,18 +1,16 @@
+import { GuestShareId, MessageId, RunId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import {
   GUEST_COMMAND_OUTPUT_ROUTE,
   GUEST_HISTORY_ROUTE,
   GUEST_RENDER_ROUTE,
-  GuestShareId,
-  GuestStreamEvent,
-  MessageId,
+} from "@t3tools/contracts/guestShare";
+import { GuestStreamEvent, type GuestShareView } from "@t3tools/contracts/guestStream";
+import {
   OrchestrationV2ThreadHistoryPage,
-  ProviderDriverKind,
-  RunId,
-  TurnItemId,
-  type GuestShareView,
   type OrchestrationV2Run,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -222,7 +220,7 @@ describe("GuestPage", () => {
         .getByRole("heading", { level: 3 })
         .elements()
         .map((heading) => heading.textContent),
-    ).toEqual(["Owner", "T3 Code", "T3 Code"]);
+    ).toEqual(["Owner", "Lazurio Chat", "Lazurio Chat"]);
     // A finished turn folds its work, as it does for the owner; the command is inside.
     await userEvent.click(screen.getByRole("button", { name: /Worked for/ }));
     await expect.element(screen.getByText("vp run check:changed")).toBeVisible();

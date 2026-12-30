@@ -2,9 +2,9 @@
 import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
+import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
 import { expect, it } from "@effect/vitest";
@@ -15,6 +15,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestConsole from "effect/testing/TestConsole";
 
 import { runCliWith } from "../binCli.ts";
+import { IdentityPath } from "../lazurio/linkDirection.ts";
 import { descriptorOf, servePeer } from "../peer/PeerLinks.testkit.ts";
 
 const layerCliRuntime = Layer.mergeAll(
@@ -22,6 +23,8 @@ const layerCliRuntime = Layer.mergeAll(
   NodeCrypto.layer,
   NetService.layer,
   FetchHttpClient.layer,
+  // Never the identity of the machine the tests run on.
+  Layer.succeed(IdentityPath, "/nonexistent/lazurio.machine.json"),
 );
 
 const runCli = (args: ReadonlyArray<string>) => runCliWith(args, { version: "0.0.0" });

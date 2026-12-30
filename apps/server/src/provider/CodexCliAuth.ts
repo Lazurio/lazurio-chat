@@ -1,8 +1,5 @@
-import {
-  ProviderSetupError,
-  type ProviderAuthMethod,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ProviderSetupError, type ProviderAuthMethod } from "@t3tools/contracts/providerSetup";
 import * as ProviderAuthFlow from "@t3tools/provider-core/server/providerAuthFlow";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -221,6 +218,8 @@ export const makeCodexCliAuth = Effect.fn("makeCodexCliAuth")(function* (options
     credentialBinding: { owner: "provider", key: options.credentialKey },
     methods: Effect.succeed(METHODS),
     defaultMethodId: "chatgpt",
+    timeoutMs: (method, mode) =>
+      method === "chatgpt" && mode !== "server" ? 15 * 60_000 : undefined,
     authenticate,
     logout,
   });

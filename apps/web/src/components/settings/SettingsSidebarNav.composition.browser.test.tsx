@@ -17,12 +17,16 @@ function setup(items: ReadonlyArray<SettingsSearchItem> = [THEME_ITEM]) {
 vi.mock("./useAvailableSettingsSearchItems", () => ({
   useAvailableSettingsSearchItems: () => settingsSearch.items,
   useHasSecretProvidersEnvironment: () => false,
-  useHasMcpGatewayEnvironment: () => false,
 }));
 vi.mock("../chat/GlobalVoiceInputIndicator", () => ({ GlobalVoiceInputIndicator: () => null }));
 
 it("ignores composing keys in the search", async () => {
   setup();
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(viewport.width, viewport.height),
+  };
+  await page.viewport(1280, 800);
   await using screen = await render(
     <SidebarProvider defaultOpen>
       <SettingsSidebarNav pathname="/settings/general" />
@@ -52,7 +56,7 @@ it("ignores composing keys in the search", async () => {
   await vi.waitFor(() =>
     expect(screen.router?.state.location.pathname).toBe("/settings/appearance"),
   );
-  await expect.element(search).toHaveValue("");
+  await expect.element(search).toHaveValue("theme");
 });
 
 it("keeps the query after opening a result on a wide layout and clears it when narrowed", async () => {
@@ -110,15 +114,16 @@ it("keeps the query after opening a result on a wide layout and clears it when n
   await search.fill("theme");
   await page.getByRole("option", { name: /Theme accent/ }).click();
   await page.viewport(640, 800);
+  await expect.element(search).not.toBeInTheDocument();
+  await userEvent.keyboard("/");
   await expect.element(search).toHaveValue("");
   await expect.element(page.getByRole("option", { name: /Theme accent/ })).not.toBeInTheDocument();
   await expect.element(page.getByRole("button", { name: "Appearance" })).toBeInTheDocument();
-  await page.getByRole("button", { name: "Search settings" }).click();
   await search.fill("theme");
   await expect.element(page.getByRole("option", { name: /Theme accent/ })).toBeVisible();
 });
 
-it("navigates from a section label in the compact search overlay and closes on blank space or Escape", async () => {
+it("opens a section from the list over a phone's page and closes the list on blank space or Escape", async () => {
   setup();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   await using _viewport = {
@@ -131,18 +136,20 @@ it("navigates from a section label in the compact search overlay and closes on b
     </SidebarProvider>,
     { router: "/settings/general" },
   );
-  await page.getByRole("button", { name: "Search settings" }).click();
-  await expect.element(page.getByRole("combobox", { name: "Search settings" })).toHaveFocus();
+  const search = page.getByRole("combobox", { name: "Search settings" });
+  await expect.element(search).not.toBeInTheDocument();
+  await userEvent.keyboard("/");
+  await expect.element(search).toHaveFocus();
 
-  await page.getByText("Appearance").click();
+  await page.getByRole("button", { name: "Appearance" }).click();
   await vi.waitFor(() =>
     expect(screen.router?.state.location.pathname).toBe("/settings/appearance"),
   );
-  await expect.element(page.getByRole("button", { name: "Search settings" })).toBeVisible();
+  await expect.element(search).not.toBeInTheDocument();
 
-  await page.getByRole("button", { name: "Search settings" }).click();
+  await userEvent.keyboard("/");
   await page.getByRole("heading", { name: "Agents" }).click();
-  await expect.element(page.getByRole("button", { name: "Search settings" })).toBeVisible();
+  await expect.element(search).not.toBeInTheDocument();
 
   let documentEscapes = 0;
   const countEscape = (event: KeyboardEvent) => {
@@ -152,14 +159,12 @@ it("navigates from a section label in the compact search overlay and closes on b
   using _listener = {
     [Symbol.dispose]: () => document.removeEventListener("keydown", countEscape),
   };
-  const searchButton = page.getByRole("button", { name: "Search settings" });
-  const search = page.getByRole("combobox", { name: "Search settings" });
-  await searchButton.click();
+  await userEvent.keyboard("/");
   await search.fill("theme");
   await userEvent.keyboard("{Escape}");
   await expect.element(search).toHaveValue("");
   await userEvent.keyboard("{Escape}");
-  await expect.element(searchButton).toHaveFocus();
+  await expect.element(search).not.toBeInTheDocument();
   expect(documentEscapes).toBe(0);
 
   await page.viewport(1280, 800);

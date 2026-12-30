@@ -1,12 +1,19 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  SettingsIcon,
+  GiftIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import { isHomeDraftOpen } from "../../homeDraft";
 import { shortcutLabelForCommand } from "../../keybindings";
 import {
   navigateHistory,
@@ -15,6 +22,7 @@ import {
 } from "../../navigationHistory";
 import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { useWrappedUnopened } from "../../state/wrappedNotice";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
 import { APP_BASE_NAME } from "../../branding";
@@ -46,7 +54,15 @@ import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ApprovalsSidebarItem } from "~/lazurio/ApprovalsSidebarItem";
-import { ShellProfile } from "~/lazurio/shellPanel";
+import { LazurioStone } from "~/lazurio/LazurioStone";
+import { PhoneDrawerFooter } from "~/lazurio/PhoneDrawer";
+import { hasPageHeader } from "~/lazurio/screens";
+import {
+  ShellProduct,
+  ShellProfile,
+  useShellFooter,
+  useShellPhoneHeader,
+} from "~/lazurio/shellPanel";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -56,6 +72,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   const stageLabel = useEnvironmentStageLabel();
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
+  const shellPhone = useShellPhoneHeader();
   const backdropVariant = resolveSidebarStageBackdropVariant(
     stageLabel,
     environmentIdentificationMode,
@@ -64,11 +81,14 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
     environmentIdentificationMode === "pill"
       ? resolveEnvironmentIdentificationPillLabel(stageLabel)
       : null;
+  // The phone's sidebar starts with its places instead (lazurio/PhoneDrawer.tsx).
+  if (shellPhone) return null;
 
   return (
     <div
       className={cn(
-        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
+        // The control that hides the sidebar sits over the end of the header.
+        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3 md:pr-12",
         isElectron && "drag-region",
       )}
     >
@@ -81,8 +101,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         />
       </div>
       <div className="relative z-10 flex h-8 min-w-0 flex-1 flex-wrap content-start items-center gap-x-2 overflow-hidden py-0.5">
-        <div className="flex shrink-0 items-center gap-1">
-          <SidebarBrand onBackdrop={backdropVariant !== null} />
+        <div className="flex min-w-0 items-center gap-1">
+          <SidebarBrand isElectron={isElectron} onBackdrop={backdropVariant !== null} />
           {isElectron ? (
             <div className="hidden items-center md:flex">
               <HistoryNavigationButton direction="back" onBackdrop={backdropVariant !== null} />
@@ -118,11 +138,11 @@ export function SidebarBrandWidthProbe({
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-3"
+      className="pointer-events-none invisible fixed top-0 left-0 flex w-max border-r border-transparent pr-12"
       ref={observeWidth}
     >
-      <div className="ml-[var(--workspace-titlebar-content-left)] flex gap-1">
-        <SidebarBrandMark />
+      <div className="ml-[calc(var(--workspace-controls-left)+0.5rem)] flex gap-1">
+        <SidebarBrandMark isElectron={isElectron} />
         {isElectron ? <div className="w-[calc(2*var(--workspace-titlebar-control-size))]" /> : null}
       </div>
     </div>
@@ -173,26 +193,46 @@ function HistoryNavigationButton({
   );
 }
 
-function SidebarBrand({ onBackdrop }: { onBackdrop: boolean }) {
+function SidebarBrand({ isElectron, onBackdrop }: { isElectron: boolean; onBackdrop: boolean }) {
   const gt = useGT();
-  return (
+  const router = useRouter();
+  const link = (
     <Link
       aria-label={`${APP_BASE_NAME} · ${gt`Home`}`}
       className={cn(
-        "relative z-10 ml-[var(--workspace-titlebar-content-left)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
+        "relative z-10 ml-[calc(var(--workspace-controls-left)+0.5rem)] hidden h-7 w-fit min-w-0 shrink-0 items-center overflow-hidden rounded-md outline-hidden ring-ring focus-visible:ring-2 focus-visible:ring-inset md:flex",
         onBackdrop ? "text-white" : "text-foreground",
       )}
+      onClick={(event) => {
+        // Modified clicks open another tab or window.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        // Home would replace itself with this same draft, leaving a duplicate Back stop.
+        if (isHomeDraftOpen(router)) event.preventDefault();
+      }}
       to="/"
     >
-      <SidebarBrandMark />
+      <SidebarBrandMark isElectron={isElectron} />
     </Link>
+  );
+  if (isElectron) return link;
+  return (
+    <ShellProduct
+      onBackdrop={onBackdrop}
+      className="relative z-10 ml-[calc(var(--workspace-controls-left)+0.5rem)] hidden min-w-0 md:block"
+    >
+      {link}
+    </ShellProduct>
   );
 }
 
-function SidebarBrandMark() {
+function SidebarBrandMark({ isElectron }: { isElectron: boolean }) {
   return (
-    <span className="min-w-0 truncate text-sm font-medium tracking-tight [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1">
-      {APP_BASE_NAME}
+    <span className="flex min-w-0 items-center gap-2">
+      {/* The desktop window needs the room for its own controls and the history buttons. */}
+      {isElectron ? null : <LazurioStone className="size-[1.375rem]" />}
+      <span className="min-w-0 truncate text-brand font-brand tracking-brand [text-box:trim-both_cap_alphabetic] supports-[text-box:trim-both_cap_alphabetic]:py-1">
+        {APP_BASE_NAME}
+      </span>
     </span>
   );
 }
@@ -207,7 +247,8 @@ function SidebarUtilityItem({
   onClick: () => void;
 }) {
   return (
-    <SidebarMenuItem className="shrink-0">
+    // Shrinks only when the footer row runs out of room.
+    <SidebarMenuItem className="min-w-0 *:max-w-full">
       <SharedTooltipTrigger
         render={
           <SidebarMenuButton aria-label={label} onClick={onClick} size="icon">
@@ -226,12 +267,15 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
+    select: ({ pathname }) => isSidebarUtilityPage(pathname) && !hasPageHeader(pathname),
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
+  const isWrappedUnopened = useWrappedUnopened();
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
+  // The panel's footer has Settings and Usage, and the command palette has Wrapped.
+  const shellFooter = useShellFooter();
   const closeMobileSidebar = () => {
     if (isMobile) {
       setOpenMobile(false);
@@ -260,6 +304,11 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     void navigate({ to: "/usage" });
   };
 
+  const handleWrappedClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/wrapped" });
+  };
+
   const handleBackClick = () => {
     closeMobileSidebar();
     void navigateToMainApp();
@@ -267,7 +316,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 
   return (
     // Keep room for undo and updates at the minimum sidebar width.
-    <SidebarMenu className="flex-row items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
+    <SidebarMenu className="flex-row items-center empty:hidden @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
       {isOnUtilityPage ? (
         <SidebarMenuItem className="min-w-0 flex-1">
           <SidebarMenuButton onClick={handleBackClick}>
@@ -279,21 +328,23 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
         </SidebarMenuItem>
       ) : (
         <>
-          <SidebarUtilityItem
-            icon={
-              <>
-                <SettingsIcon />
-                {hasMcpFailures ? (
-                  <span
-                    aria-hidden
-                    className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
-                  />
-                ) : null}
-              </>
-            }
-            label={gt`Settings`}
-            onClick={handleSettingsClick}
-          />
+          {!shellFooter || hasMcpFailures ? (
+            <SidebarUtilityItem
+              icon={
+                <>
+                  <SettingsIcon />
+                  {hasMcpFailures ? (
+                    <span
+                      aria-hidden
+                      className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                    />
+                  ) : null}
+                </>
+              }
+              label={gt`Settings`}
+              onClick={handleSettingsClick}
+            />
+          ) : null}
           <ApprovalsSidebarItem />
           {pullRequestsSupported && !hiddenEntries.includes("pullRequests") ? (
             <SidebarUtilityItem
@@ -309,18 +360,35 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleIssuesClick}
             />
           ) : null}
-          {!hiddenEntries.includes("usage") ? (
+          {!shellFooter && !hiddenEntries.includes("usage") ? (
             <SidebarUtilityItem
               icon={<ChartNoAxesColumnIcon />}
               label={gt`Usage`}
               onClick={handleUsageClick}
             />
           ) : null}
+          {shellFooter ? null : (
+            <SidebarUtilityItem
+              icon={
+                <>
+                  <GiftIcon />
+                  {isWrappedUnopened ? (
+                    <span
+                      aria-hidden
+                      className="absolute right-1 top-1 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+                    />
+                  ) : null}
+                </>
+              }
+              label={gt`Wrapped 2026`}
+              onClick={handleWrappedClick}
+            />
+          )}
         </>
       )}
       <SidebarThreadUndoNotice />
-      <SidebarUpdatePill />
       <SidebarHostPressureWarning />
+      <SidebarUpdatePill />
     </SidebarMenu>
   );
 });
@@ -329,9 +397,29 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
   children,
 }: {
-  children: ReactNode;
+  children?: ReactNode;
   isElectron: boolean;
 }) {
+  const shellPhone = useShellPhoneHeader();
+  if (shellPhone) {
+    return (
+      <PhoneDrawerFooter
+        notices={
+          <>
+            <SidebarProviderUpdatePill />
+            <SidebarUpdateArchitectureWarning />
+            <SidebarMenu className="flex-row flex-wrap items-center empty:hidden">
+              <SidebarThreadUndoNotice />
+              <SidebarHostPressureWarning />
+              <SidebarUpdatePill />
+            </SidebarMenu>
+          </>
+        }
+      >
+        {children}
+      </PhoneDrawerFooter>
+    );
+  }
   return (
     <SidebarFooter className="@container">
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}

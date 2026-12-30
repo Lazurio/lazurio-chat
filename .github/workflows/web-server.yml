@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.14.0"
+          node-version: "26.15.1"
           package-manager-cache: false
       - name: Install dependencies
         run: |
@@ -37,11 +37,61 @@ jobs:
         run: |
           pnpm --dir apps/web exec vp test run --project unit src/authBootstrap.test.ts src/branding.test.ts
           pnpm --dir apps/server run test src/auth/EnvironmentAuthPolicy.test.ts src/cli/config.test.ts
+      - name: Test the Lazurio parts of the web client and React Compiler coverage
+        run: pnpm --dir apps/web exec vp test run --project unit src/lazurio src/reactCompilerCoverage.test.ts
+      # As upstream's CI installs it. Some of the server's tests run a real browser.
+      - name: Install Chromium
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
+      # Upstream's own tests of what a managed Environment relies on, and ours. They
+      # run here because no other workflow of this repository runs the server's tests.
+      - name: Test the protections of a managed Environment
+        run: |
+          pnpm --dir apps/server run test src/lazurio src/policy src/preview/ServerBrowser.test.ts src/serverSettings.test.ts src/orchestration-v2/runtimeLayer.test.ts src/project/ManagedProjectFolders.test.ts src/cli/project.test.ts src/mcp/toolkits/project/handlers.test.ts src/peer/handoff/ThreadHandoff.test.ts src/provider/ProviderAuthService.test.ts src/telemetry/AnalyticsService.test.ts
+          pnpm --dir packages/ssh run test src/tunnel.test.ts
       - name: Build the server with its web client
         run: |
           pnpm exec vp run --filter t3 build
           test -s apps/server/dist/bin.mjs
           test -s apps/server/dist/client/index.html
+
+  # Builds the installable archive the way a release does and starts it in a
+  # sandbox without a network. Nothing is uploaded or published.
+  package:
+    if: >-
+      github.repository == 'Lazurio/lazurio-chat' &&
+      github.repository_id == '1506094744' &&
+      github.event.repository.visibility == 'public' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: web-server-package-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.1"
+          package-manager-cache: false
+      - name: Install what the archive and its sandbox need
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap patchelf python3-yaml
+          # Ubuntu 24.04 keeps user namespaces from bubblewrap.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm install --global --ignore-scripts --no-audit --no-fund pnpm@12.26.0
+          pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build the archive
+        run: |
+          version="$(node -p 'require("./apps/server/package.json").version')-preview.20000101.1"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          bash scripts/lazurio/linux-x64.sh "$version"
+      - name: Install and start the archive
+        run: |
+          bash scripts/lazurio/check-linux-x64.sh "$VERSION"
+          node scripts/smoke-cli-archive.ts --archive "release-cli/lazurio-chat-$VERSION-linux-x64.tar.gz" --expect-version "$VERSION"
 
   lint:
     if: >-
@@ -65,7 +115,7 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.14.0"
+          node-version: "26.15.1"
           package-manager-cache: false
       - name: Install dependencies
         run: |

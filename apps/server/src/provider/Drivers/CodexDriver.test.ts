@@ -5,7 +5,8 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProviderInstanceId, ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -19,6 +20,7 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -43,8 +45,10 @@ import {
 import { codexAppServerArgs } from "../codexLaunchArgs.ts";
 import { CodexDriver, CodexHomeParentWatcher } from "./CodexDriver.ts";
 import * as CodexAdapterSupport from "../../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import { makeFakeCodexClient } from "../../orchestration-v2/Adapters/CodexFakeClient.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as AdapterHarness from "@t3tools/provider-testing/adapterHarness";
 import * as PortScanner from "../../preview/PortScanner.ts";
 import * as ProviderCredentialStore from "../ProviderCredentialStore.ts";
 import * as ProviderHostLive from "../ProviderHostLive.ts";
@@ -116,6 +120,15 @@ const pathDelimiter = windowsHost ? ";" : ":";
 
 const noSpawn = ChildProcessSpawner.make(() =>
   Effect.die("Disabled Codex must not spawn a process"),
+);
+const noExecutable = ChildProcessSpawner.make(() =>
+  Effect.fail(
+    PlatformError.badArgument({
+      module: "ChildProcessSpawner",
+      method: "spawn",
+      description: "The fixture has no Codex executable",
+    }),
+  ),
 );
 const encodeCredentials = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
@@ -248,6 +261,10 @@ it.layer(layerTest)("CodexDriver", (it) => {
           Effect.forkScoped,
         );
         yield* Deferred.await(startupChecksInterrupted);
+        expect((yield* instance.snapshot.getSnapshot).auth).toMatchObject({
+          status: "unknown",
+          subscriptionSharing: true,
+        });
         const refresh = yield* instance.snapshot.refresh.pipe(Effect.forkChild);
         if (replacementTiming === "during-probe") {
           yield* Deferred.await(probeEntered);
@@ -770,6 +787,135 @@ it.layer(layerTest)("CodexDriver", (it) => {
 
       yield* Queue.take(probes);
       expect(invalidated.pollUnsafe()).toEqual(Exit.void);
+    }),
+  );
+
+  // regression: after `codex login` outside T3 Code, the running app-server kept the previous
+  // account and every later message failed with 401.
+  it.effect("the first message after another Codex login runs on the new account", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const codexHome = yield* fs.makeTempDirectoryScoped({ prefix: "t3-codex-account-" });
+      const authPath = path.join(codexHome, "auth.json");
+      const chatGpt = (accountId: string, token: string) =>
+        JSON.stringify({
+          auth_mode: "chatgpt",
+          OPENAI_API_KEY: null,
+          tokens: { access_token: token, account_id: accountId },
+        });
+      const apiKey = (key: string) =>
+        JSON.stringify({ auth_mode: "apikey", OPENAI_API_KEY: key, tokens: null });
+      const launchedWith: Array<string> = [];
+      let duringTurn: Effect.Effect<void> = Effect.void;
+      const instance = yield* CodexDriver.create({
+        instanceId: ProviderInstanceId.make("codex-account-change"),
+        displayName: "Codex account change",
+        enabled: true,
+        environment: [],
+        config: { ...CodexDriver.defaultConfig(), homePath: codexHome },
+      }).pipe(
+        Effect.provideService(CodexHomeParentWatcher, silentParentWatcher),
+        // The message is sent before any file event arrives.
+        Effect.provideService(FileSystem.FileSystem, { ...fs, watch: () => Stream.never }),
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noExecutable),
+        Effect.provideService(
+          CodexAdapterSupport.CodexAppServerClientFactory,
+          CodexAdapterSupport.CodexAppServerClientFactory.of({
+            open: () =>
+              Effect.gen(function* () {
+                // Like Codex, keep the login read at launch and take only its renewals.
+                const account = (auth: string) => {
+                  const { OPENAI_API_KEY, tokens } = JSON.parse(auth);
+                  return tokens?.account_id ?? OPENAI_API_KEY;
+                };
+                const launched = account(yield* fs.readFileString(authPath).pipe(Effect.orDie));
+                launchedWith.push(launched);
+                const { client } = yield* makeFakeCodexClient({
+                  onTurnStart: ({ threadId, turnId, controller }) =>
+                    Effect.gen(function* () {
+                      const saved = yield* fs.readFileString(authPath).pipe(Effect.option);
+                      const usable = Option.isNone(saved) || account(saved.value) === launched;
+                      yield* duringTurn;
+                      yield* controller.completeTurn({
+                        threadId,
+                        turnId,
+                        ...(usable
+                          ? { status: "completed" }
+                          : {
+                              status: "failed",
+                              error: {
+                                message:
+                                  "unexpected status 401 Unauthorized: Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again.",
+                                codexErrorInfo: "unauthorized",
+                              },
+                            }),
+                      });
+                    }),
+                });
+                return client;
+              }),
+          }),
+        ),
+      );
+
+      let open:
+        | { readonly harness: AdapterHarness.AdapterHarness; readonly scope: Scope.Closeable }
+        | undefined;
+      // The session manager replaces an idle session under the same rule.
+      const send = Effect.fnUntraced(function* () {
+        if (open && (yield* open.harness.session.programReplaced ?? Effect.succeed(false))) {
+          yield* Scope.close(open.scope, Exit.void);
+          open = undefined;
+        }
+        if (!open) {
+          const scope = yield* Effect.acquireRelease(Scope.make(), (scope) =>
+            Scope.close(scope, Exit.void),
+          );
+          const harness = yield* AdapterHarness.open(instance.orchestrationAdapter, {
+            model: "gpt-5.4",
+            cwd: codexHome,
+          }).pipe(Scope.provide(scope));
+          open = { harness, scope };
+        }
+        const { harness } = open;
+        const thread = yield* harness.ensureThread();
+        const { terminal } = yield* thread.turn("Continue.");
+        const notices = harness
+          .eventsOf("turn_item.updated")
+          .filter(({ turnItem }) => turnItem.type === "system_notice");
+        return { failure: terminal.failure?.message, notices: notices.length };
+      });
+      const answered = { failure: undefined, notices: 0 };
+
+      yield* fs.writeFileString(authPath, chatGpt("account-a", "first"));
+      expect(yield* send()).toEqual(answered);
+      yield* fs.writeFileString(authPath, chatGpt("account-b", "first"));
+      expect(yield* send()).toEqual(answered);
+      expect(launchedWith).toEqual(["account-a", "account-b"]);
+
+      // A renewal, a sign-out and a sign-in to the same account keep the process.
+      yield* fs.writeFileString(authPath, chatGpt("account-b", "renewed"));
+      expect(yield* send()).toEqual(answered);
+      yield* fs.remove(authPath);
+      expect(yield* send()).toEqual(answered);
+      yield* fs.writeFileString(authPath, chatGpt("account-b", "signed in again"));
+      expect(yield* send()).toEqual(answered);
+      expect(launchedWith).toHaveLength(2);
+
+      // The running turn ends as usual, without the notice about an updated Codex.
+      duringTurn = fs.writeFileString(authPath, chatGpt("account-c", "first")).pipe(Effect.orDie);
+      expect(yield* send()).toEqual(answered);
+      duringTurn = Effect.void;
+      expect(yield* send()).toEqual(answered);
+      expect(launchedWith.slice(2)).toEqual(["account-c"]);
+
+      for (const auth of [apiKey("key-1"), apiKey("key-2"), chatGpt("account-b", "back")]) {
+        yield* fs.writeFileString(authPath, auth);
+        expect(yield* send()).toEqual(answered);
+        expect(yield* send()).toEqual(answered);
+      }
+      expect(launchedWith.slice(3)).toEqual(["key-1", "key-2", "account-b"]);
     }),
   );
 

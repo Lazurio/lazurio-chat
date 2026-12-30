@@ -3,7 +3,8 @@ import {
   getProjectFaviconResourceKey,
   isProjectFaviconFallbackUrl,
 } from "@t3tools/shared/projectFavicon";
-import type { ProjectIconOverride, ThreadGroup } from "@t3tools/contracts";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import type { ProjectIconOverride } from "@t3tools/contracts/project";
 import { FolderCodeIcon, ListTreeIcon } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { createElement, lazy, Suspense, useState } from "react";
@@ -14,6 +15,8 @@ import { deriveProjectIdentity } from "../projectIdentity";
 import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
+import { LazurioStone } from "~/lazurio/LazurioStone";
+import { MainChatIcon } from "~/lazurio/MainChatIcon";
 import { cn } from "~/lib/utils";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
@@ -229,6 +232,8 @@ function ProjectFaviconFallback({
   readonly emoji?: string | undefined;
   readonly projectName?: string | undefined;
 }) {
+  if (projectName?.trim() === "Lazurio") return <LazurioStone className={className} />;
+  if (projectName?.trim() === "Coordinator") return <MainChatIcon className={className} />;
   if (projectName && projectName.trim().length > 0) {
     const identity = deriveProjectIdentity(projectName);
     return (

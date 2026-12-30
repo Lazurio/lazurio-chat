@@ -1,9 +1,9 @@
 import "~/index.css";
 
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { page } from "vite-plus/test/browser";
 
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import type { RightPanelSurface } from "~/rightPanelStore";
@@ -156,10 +156,10 @@ async function pressModT() {
   return event.defaultPrevented;
 }
 
-describe("add surface launcher", () => {
-  it("keeps menu focus and surface shortcuts working when Mod+T is pressed again while the Add menu is open", async () => {
+describe("New tab shortcut", () => {
+  it("opens the New tab on Mod+T, but not over an open menu", async () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    const onAddFiles = vi.fn();
+    const onAddScreen = vi.fn();
     await using _screen = await render(
       <RightPanelTabs
         {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
@@ -167,30 +167,19 @@ describe("add surface launcher", () => {
         surfaces={[]}
         activeSurfaceId={null}
         keybindings={DEFAULT_RESOLVED_KEYBINDINGS}
-        onAddFiles={onAddFiles}
+        onAddScreen={onAddScreen}
       >
         {null}
       </RightPanelTabs>,
     );
 
     expect(await pressModT()).toBe(true);
-    const menu = page.getByRole("menu");
-    await expect.element(menu).toBeVisible();
-    await vi.waitFor(() => {
-      expect(menu.element().contains(document.activeElement)).toBe(true);
-    });
+    expect(onAddScreen).toHaveBeenCalledExactlyOnceWith("new");
 
-    expect(await pressModT()).toBe(true);
-    await expect.element(menu).toBeVisible();
-    await vi.waitFor(() => {
-      expect(menu.element().contains(document.activeElement)).toBe(true);
-    });
-
-    await userEvent.keyboard("f");
-    await vi.waitFor(() => {
-      expect(onAddFiles).toHaveBeenCalledTimes(1);
-    });
-    await expect.element(menu).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "More" }).click();
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await pressModT();
+    expect(onAddScreen).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -278,7 +267,7 @@ it("closes the tab even when the pointer moves past the drag threshold", async (
   await using screen = await render(
     panel(BROWSER_SURFACE, undefined, { onCloseSurface, onMoveSurfaces }),
   );
-  const close = screen.getByRole("button", { name: "Close Diff" }).element();
+  const close = screen.getByRole("button", { name: "Close Changes" }).element();
   const pointer = (type: string, clientX: number) =>
     close.dispatchEvent(
       new PointerEvent(type, {

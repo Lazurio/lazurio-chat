@@ -8,6 +8,7 @@ import * as React from "react";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import { Input, type InputProps } from "~/components/ui/input";
+import { closeOpenPopups } from "~/components/ui/open-popups";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import {
   Sheet,
@@ -19,7 +20,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 import { useResizeDrag } from "~/hooks/useResizeDrag";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { useClientSettings } from "~/hooks/useSettings";
 import {
   getLocalStorageItem,
@@ -123,11 +124,8 @@ function useMobileSidebarSheetMounted() {
   return context !== null && context.isMobile && context.mobileSheetMounted;
 }
 
-// The `max-md` breakpoint, also read when a shortcut fires.
-const SIDEBAR_MOBILE_QUERY = "(max-width: 767px)";
-
 function isMobileViewport(): boolean {
-  return typeof window !== "undefined" && window.matchMedia(SIDEBAR_MOBILE_QUERY).matches;
+  return typeof window !== "undefined" && window.matchMedia(PHONE_MEDIA_QUERY).matches;
 }
 
 function readStoredSidebarOpen(storageKey: string | undefined): boolean | null {
@@ -182,7 +180,10 @@ function createSidebarOpenStore(defaultOpen: boolean, storageKey: string | undef
     if (storageKey) writeLocalStorageValue(storageKey, open, defaultOpen, Schema.Boolean);
   };
   const setOpenMobile = (openMobile: boolean) => {
-    if (openMobile !== state.openMobile) publish({ ...state, openMobile });
+    if (openMobile === state.openMobile) return;
+    // Popups stack above the sheet, and a keyboard shortcut gives them no outside press.
+    if (openMobile) closeOpenPopups();
+    publish({ ...state, openMobile });
   };
   return {
     subscribe: (listener: () => void) => {
@@ -215,7 +216,7 @@ function SidebarProvider({
   defaultOpen?: boolean;
   storageKey?: string;
 }) {
-  const isMobile = useMediaQuery(SIDEBAR_MOBILE_QUERY);
+  const isMobile = useMediaQuery(PHONE_MEDIA_QUERY);
   const m = useStableCallback(useMessages());
   const [store] = React.useState(() => createSidebarOpenStore(defaultOpen, storageKey, m));
   const { open, openMobile } = React.useSyncExternalStore(
@@ -302,10 +303,15 @@ function Sidebar({
   variant = "sidebar",
   collapsible = "offcanvas",
   resizable = false,
+  mobileSheet,
   className,
   children,
   ...props
 }: React.ComponentProps<"div"> & {
+  /** The sheet that holds the sidebar on a phone. */
+  mobileSheet?:
+    | (Pick<React.ComponentProps<typeof SheetPopup>, "finalFocus"> & { style: React.CSSProperties })
+    | undefined;
   side?: "left" | "right";
   variant?: "sidebar" | "floating" | "inset";
   collapsible?: "offcanvas" | "icon" | "none";
@@ -364,9 +370,11 @@ function Sidebar({
             data-slot="sidebar"
             showCloseButton={false}
             side={side}
+            finalFocus={mobileSheet?.finalFocus}
             style={
               {
                 "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+                ...mobileSheet?.style,
               } as React.CSSProperties
             }
           >
@@ -394,7 +402,7 @@ function Sidebar({
   return (
     <SidebarInstanceContext value={instanceContextValue}>
       <div
-        className="group peer hidden text-sidebar-foreground md:block"
+        className="group peer hidden text-sidebar-foreground not-phone:block"
         data-collapsible={state === "collapsed" ? collapsible : ""}
         data-collapsible-mode={collapsible}
         inert={offcanvasCollapsed}
@@ -417,7 +425,7 @@ function Sidebar({
         />
         <div
           className={cn(
-            "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) md:flex",
+            "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) not-phone:flex",
             "[[data-panel-animations=true]_&]:transition-[left,right,width] [[data-panel-animations=true]_&]:[transition-duration:var(--panel-animation-duration)] [[data-panel-animations=true]_&]:ease-out",
             side === "left"
               ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
@@ -768,7 +776,7 @@ function SidebarInput({ className, ...props }: Omit<InputProps, "unstyled" | "va
       className={cn(
         "[&_[data-slot=input]]:h-auto [&_[data-slot=input]]:p-0 [&_[data-slot=input]]:font-medium [&_[data-slot=input]]:text-sidebar-foreground [&_[data-slot=input]]:text-sm [&_[data-slot=input]]:leading-normal [&_[data-slot=input]]:placeholder:text-sidebar-muted-foreground",
         props.type === "search" &&
-          "max-md:[&_[data-slot=input]]:text-(length:--font-size-prompt-touch)",
+          "phone:[&_[data-slot=input]]:text-(length:--font-size-prompt-touch)",
         className,
       )}
       unstyled
@@ -782,7 +790,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
     <main
       className={cn(
         "relative flex min-w-0 w-full flex-1 flex-col bg-background surface-grain",
-        "md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-2 md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ms-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm/5",
+        "not-phone:peer-data-[variant=inset]:peer-data-[state=collapsed]:ms-2 not-phone:peer-data-[variant=inset]:m-2 not-phone:peer-data-[variant=inset]:ms-0 not-phone:peer-data-[variant=inset]:rounded-xl not-phone:peer-data-[variant=inset]:shadow-sm/5",
         className,
       )}
       data-slot="sidebar-inset"

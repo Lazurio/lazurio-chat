@@ -8,7 +8,9 @@ import { resolveServerBackedAppDisplayName, resolveWindowTitle } from "./brandin
 it("names the web tab and accessible splash before the app loads", () => {
   expect(indexHtml.match(/<title>([^<]+)<\/title>/)?.[1]).toBe("Lazurio Chat");
   expect(indexHtml).toMatch(/role="group"\s+aria-label="Lazurio Chat splash screen"/);
-  expect(indexHtml).toMatch(/<img[^>]+id="boot-shell-logo"[^>]+alt="Lazurio Chat"/);
+  expect(indexHtml).toMatch(
+    /<img[^>]+id="boot-shell-logo"[^>]+lazurio-symbol\.svg"[^>]+alt="Lazurio Chat"/,
+  );
 });
 
 it("uses the same name when the web app is installed", () => {

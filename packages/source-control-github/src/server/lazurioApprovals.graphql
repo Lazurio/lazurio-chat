@@ -9,6 +9,10 @@ fragment ApprovalAuthor on Actor {
 }
 
 query Approvals($pullRequests: String!, $issues: String!) {
+  viewer {
+    login
+    databaseId
+  }
   pullRequests: search(query: $pullRequests, type: ISSUE, first: 100) {
     pageInfo {
       hasNextPage
@@ -51,6 +55,25 @@ query Approvals($pullRequests: String!, $issues: String!) {
         author {
           ...ApprovalAuthor
         }
+      }
+    }
+  }
+}
+
+# `IssueCandidates` takes no search and stops at the first hundred people.
+query ApprovalColleagues($owner: String!, $name: String!, $query: String) {
+  viewer {
+    login
+  }
+  repository(owner: $owner, name: $name) {
+    assignableUsers(first: 100, query: $query) {
+      pageInfo {
+        hasNextPage
+      }
+      nodes {
+        login
+        name
+        avatarUrl
       }
     }
   }

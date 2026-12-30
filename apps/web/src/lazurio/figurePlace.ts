@@ -1,0 +1,131 @@
+import * as Atom from "effect/reactivity/Atom";
+
+import { observeResize } from "~/lib/observeResize";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+
+/** The size of Buddy's figure and its usual distance from the edges, as the shell draws them. */
+const FIGURE = 58;
+const EDGE = 22;
+const GAP = 8;
+
+type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+/** The figure's distance from the right and bottom edges of the window. */
+interface FigurePlace {
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/**
+ * The bottom right of the open chat: left of the right panel, over the terminal and, where the figure
+ * does not fit beside the composer, over that too. "low" when it fits nowhere, null when the panel
+ * covers the chat. `safe` is what the device's notch and home indicator take.
+ */
+export function figurePlaceIn(
+  chat: Box,
+  composer: Box,
+  view: { readonly width: number; readonly height: number },
+  safe: FigurePlace = { right: 0, bottom: 0 },
+): FigurePlace | "low" | null {
+  if (chat.right - chat.left < FIGURE + 2 * EDGE) return null;
+  const edge = Math.min(chat.right, view.width - safe.right) - EDGE;
+  const corner = Math.min(chat.bottom, view.height - safe.bottom) - EDGE - FIGURE;
+  const above = composer.top - GAP - FIGURE;
+  const beside = composer.right + GAP <= edge - FIGURE;
+  const under = composer.bottom + GAP <= corner;
+  const top = beside || under ? corner : Math.min(corner, above);
+  if (top < chat.top) return "low";
+  return { right: view.width - edge, bottom: view.height - top - FIGURE };
+}
+
+/** Where the figure stands in the open chat, undefined without one. */
+export const figurePlaceAtom = Atom.make<ReturnType<typeof figurePlaceIn> | undefined>(
+  undefined,
+).pipe(Atom.keepAlive, Atom.withLabel("lazurio-figure-place"));
+
+/** The offset from the page's top without transforms, so a composer on its way counts as arrived. */
+function layoutTop(element: HTMLElement) {
+  let top = 0;
+  for (let node: Element | null = element; node instanceof HTMLElement; node = node.offsetParent)
+    top += node.offsetTop;
+  return top;
+}
+
+/**
+ * A ref that starts with the shell's Buddy. Chat outside Lazurio never gets him, so nothing is
+ * measured or observed there.
+ */
+const onceBuddyExists =
+  (follow: (element: HTMLElement) => (() => void) | undefined) => (element: HTMLElement | null) => {
+    if (!element) return;
+    let left = false;
+    let stop: (() => void) | undefined;
+    void customElements.whenDefined("lazurio-buddy").then(() => {
+      if (!left) stop = follow(element);
+    });
+    return () => {
+      left = true;
+      stop?.();
+    };
+  };
+
+let latest: Element | undefined;
+
+/** Follows the chat that holds `mark` for as long as the mark is in the page. */
+export const followChat = onceBuddyExists((mark) => {
+  const chat = mark.parentElement;
+  const overlay = chat?.querySelector<HTMLElement>(":scope > [data-chat-composer-overlay]");
+  const composer = overlay?.querySelector<HTMLElement>("[data-chat-composer-stack]");
+  if (!chat || !overlay || !composer) return;
+  latest = mark;
+  const measure = () => {
+    if (latest !== mark) return;
+    const area = chat.getBoundingClientRect();
+    const { left, right } = composer.getBoundingClientRect();
+    const top = area.top + layoutTop(composer) - layoutTop(chat);
+    const safe = getComputedStyle(mark);
+    const place = figurePlaceIn(
+      area,
+      { left, right, top, bottom: top + composer.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+      { right: parseFloat(safe.paddingRight), bottom: parseFloat(safe.paddingBottom) },
+    );
+    const last = appAtomRegistry.get(figurePlaceAtom);
+    if (
+      typeof last === "object" &&
+      typeof place === "object" &&
+      last?.right === place?.right &&
+      last?.bottom === place?.bottom
+    )
+      return;
+    appAtomRegistry.set(figurePlaceAtom, place);
+  };
+  measure();
+  // The overlay fills a new chat and shrinks to the composer after the first message.
+  const stop = observeResize([chat, overlay, composer], measure);
+  window.addEventListener("resize", measure);
+  return () => {
+    stop();
+    window.removeEventListener("resize", measure);
+    if (latest !== mark) return;
+    latest = undefined;
+    appAtomRegistry.set(figurePlaceAtom, undefined);
+  };
+});
+
+/**
+ * Sets `data-under-sheet` on Buddy's layer while a sheet covers the page. The sheets' own state stays
+ * inside the layout, and a `:has()` on the body would restyle the page with every change.
+ */
+export const followSheets = onceBuddyExists((layer) => {
+  const follow = () =>
+    layer.toggleAttribute(
+      "data-under-sheet",
+      document.querySelector('[data-slot="sheet-viewport"]:not([hidden])') !== null,
+    );
+  const observer = new MutationObserver(follow);
+  // A sheet comes and goes with its portal, or stays in the page and only hides.
+  observer.observe(document.body, { childList: true });
+  observer.observe(document.documentElement, { subtree: true, attributeFilter: ["hidden"] });
+  follow();
+  return () => observer.disconnect();
+});

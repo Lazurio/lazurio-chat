@@ -41,3 +41,38 @@ export function forgetShellAccessMark() {
 export function closeShellMore(router: AnyRouter) {
   if (router.state.location.state.shellMore !== undefined) router.history.back();
 }
+
+const MORE_TILE = "lazurio:shell-more-tile";
+
+/** Keeps the tile that leaves More, with its place in the history. An app outside Chat reloads it. */
+export function rememberMoreTile(router: AnyRouter, tile: string) {
+  try {
+    const at = router.state.location.state.__TSR_index;
+    sessionStorage.setItem(MORE_TILE, JSON.stringify([at, tile]));
+  } catch {
+    // Without storage the focus starts at the top.
+  }
+}
+
+export function forgetMoreTile() {
+  try {
+    sessionStorage.removeItem(MORE_TILE);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** The tile that More was left by at this place in the history. It is given once. */
+export function takeMoreTile(router: AnyRouter): string | null {
+  try {
+    const kept: unknown = JSON.parse(sessionStorage.getItem(MORE_TILE) ?? "null");
+    forgetMoreTile();
+    return Array.isArray(kept) &&
+      kept[0] === router.state.location.state.__TSR_index &&
+      typeof kept[1] === "string"
+      ? kept[1]
+      : null;
+  } catch {
+    return null;
+  }
+}

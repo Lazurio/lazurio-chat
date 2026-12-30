@@ -4,7 +4,11 @@ import {
 } from "@t3tools/client-runtime/navigation-entries";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ChartNoAxesColumnIcon, ChevronDownIcon } from "lucide-react";
-import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import {
+  DEFAULT_HIDDEN_ENTRIES,
+  hiddenEntriesAreDefault,
+  useHiddenNavigationEntries,
+} from "../../hooks/useHiddenNavigationEntries";
 import { IssueGlyph } from "../issue/issuePresentation";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import { Button } from "../ui/button";
@@ -37,12 +41,12 @@ export function SidebarNavigationSettings() {
         </T>
       }
       resetAction={
-        hidden.length > 0 ? (
+        hiddenEntriesAreDefault(hidden) ? null : (
           <SettingResetButton
-            ariaLabel={gt`Show all navigation entries`}
-            onClick={() => setHidden([])}
+            ariaLabel={gt`Reset navigation entries to default`}
+            onClick={() => setHidden(DEFAULT_HIDDEN_ENTRIES)}
           />
-        ) : null
+        )
       }
       control={
         <Menu>

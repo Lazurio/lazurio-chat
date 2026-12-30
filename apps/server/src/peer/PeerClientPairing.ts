@@ -1,16 +1,15 @@
+import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentHttpApi } from "@t3tools/contracts/environmentHttp";
+import { managedCapabilityDenial } from "@t3tools/contracts/managedPolicy";
 import {
-  type AuthEnvironmentScope,
-  type AuthSessionId,
-  AuthStandardClientScopes,
-  EnvironmentHttpApi,
-  managedCapabilityDenial,
   type PeerLinkClientPairingCredential,
   type PeerLinkClientPairingInput,
   type PeerLinkClientPairingRequest,
   type PeerLinkClientPairingResult,
-  PeerLinkError,
   type PeerLinkLinkPairingInput,
-} from "@t3tools/contracts";
+  PeerLinkError,
+} from "@t3tools/contracts/peerLink";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -23,6 +22,7 @@ import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { LinkDirection } from "../lazurio/linkDirection.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as PeerLinks from "./PeerLinks.ts";
 
@@ -55,7 +55,9 @@ export class PeerClientPairingIssuer extends Context.Service<
       request: PeerLinkClientPairingRequest,
     ) => Effect.Effect<
       PeerLinkClientPairingCredential,
-      PeerClientPairingRefused | EnvironmentAuth.ServerAuthInternalError
+      | PeerClientPairingRefused
+      | EnvironmentAuth.ServerAuthInvalidCredentialError
+      | EnvironmentAuth.ServerAuthInternalError
     >;
   }
 >()("t3/peer/PeerClientPairing/PeerClientPairingIssuer") {}
@@ -90,6 +92,7 @@ const makeIssuer = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const maxRuntimeMode = serverSettings.managedPolicy?.limits?.maxRuntimeMode;
   const disabled = managedCapabilityDenial(serverSettings.managedPolicy, "linkedEnvironments");
+  const { throughRefused } = yield* LinkDirection;
 
   const issue: PeerClientPairingIssuer["Service"]["issue"] = Effect.fn(
     "PeerClientPairingIssuer.issue",
@@ -116,14 +119,17 @@ const makeIssuer = Effect.gen(function* () {
     const refusedByPolicy = (error: { readonly message: string }) =>
       Effect.fail(new PeerClientPairingRefused({ reason: "policy", message: error.message }));
     if (request.link !== undefined) {
+      if (throughRefused !== undefined) {
+        return yield* new PeerClientPairingRefused({ reason: "policy", message: throughRefused });
+      }
       // A link pairing code, as this machine's own Sharing & access would mint: the full-access
       // caller could mint it by running the CLI here, so no access level is more than it holds.
       const issued = yield* auth
-        .issuePairingCredential({
-          access: request.link.access,
-          purpose: "peer-link",
-          label: `Link · via ${via}`,
-        })
+        .issuePairingCredential(
+          { access: request.link.access, purpose: "peer-link", label: `Link · via ${via}` },
+          undefined,
+          caller.sessionId,
+        )
         .pipe(Effect.catchTags({ ManagedPolicyRefusedError: refusedByPolicy }));
       return { credential: issued.credential, expiresAt: issued.expiresAt };
     }
@@ -138,6 +144,7 @@ const makeIssuer = Effect.gen(function* () {
     const clientLabel = Array.from(request.clientLabel).slice(0, CLIENT_LABEL_MAX_LENGTH).join("");
     const issued = yield* auth
       .createPairingLink({
+        callerSessionId: caller.sessionId,
         scopes,
         ttl: CLIENT_PAIRING_TTL,
         label: `${clientLabel} · via ${via}`,
@@ -155,6 +162,7 @@ const make = Effect.gen(function* () {
   const links = yield* PeerLinks.PeerLinks;
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const httpClient = yield* HttpClient.HttpClient;
+  const { throughRefused } = yield* LinkDirection;
 
   /** What this environment's Connections calls the client that asked. */
   const clientLabelOf = (sessionId: AuthSessionId) =>
@@ -244,11 +252,13 @@ const make = Effect.gen(function* () {
     ask(input, client.sessionId, (clientLabel) => ({ scopes: client.scopes, clientLabel }));
 
   const requestForLink: PeerClientPairing["Service"]["requestForLink"] = (input, client) =>
-    ask(input, client.sessionId, (clientLabel) => ({
-      scopes: [],
-      clientLabel,
-      link: { access: input.access },
-    }));
+    throughRefused !== undefined
+      ? Effect.fail(new PeerLinkError({ reason: "disabled", message: throughRefused }))
+      : ask(input, client.sessionId, (clientLabel) => ({
+          scopes: [],
+          clientLabel,
+          link: { access: input.access },
+        }));
 
   return PeerClientPairing.of({ request, requestForLink });
 });

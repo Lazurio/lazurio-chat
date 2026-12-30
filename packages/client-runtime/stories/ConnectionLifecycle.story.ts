@@ -1,5 +1,5 @@
-import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts";
-import { describe, it } from "@effect/vitest";
+import { ORCHESTRATION_PROTOCOL_VERSION } from "@t3tools/contracts/environment";
+import { describe, expect, it } from "@effect/vitest";
 
 import * as Story from "../testkit/story/Story.ts";
 
@@ -845,6 +845,66 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
   );
 
   it.effect(
+    "keeps the relay session until a better LAN has connected, and reconnects over the last route",
+    () => {
+      const lan = "http://192.168.1.62:3773";
+      const relay = "https://relay-upgrade.example.test";
+      const box = Story.Host.define("env-relay-upgrade", {
+        label: "Relay Upgrade",
+        httpBaseUrl: relay,
+        aliasOrigins: [lan],
+        dpopEnabled: true,
+      });
+
+      return Story.make({
+        name: "relay-keeps-session-until-lan-connects",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [box],
+      })(
+        Story.Relay.linkHost(box, { httpBaseUrl: relay }),
+        Story.Client.registerRelay(box),
+        Story.Client.awaitConnected(box, { minGeneration: 1 }),
+
+        // The LAN answers its check, but its socket never opens.
+        Connection.setEndpoint(box, { origin: lan, failSocketOpen: true }),
+        Connection.watchPhases(box),
+        Connection.pushDiscovery(box, { directEndpoints: [{ httpBaseUrl: lan, kind: "lan" }] }),
+        Connection.stepUntil(box, { step: "100 millis", maxSteps: 20, preparedUrl: lan }),
+        Connection.expectEntry(box, { hasLearnedBearerRoute: true }),
+        Connection.expectState(box, { generation: 1, prepared: { httpBaseUrl: relay } }),
+
+        // Once it opens, the session moves without passing through a reconnect.
+        Connection.setEndpoint(box, { origin: lan, failSocketOpen: false }),
+        Connection.stepUntil(box, { step: "30 seconds", maxSteps: 20, preparedUrlIncludes: lan }),
+        Connection.expectState(box, { generation: 2, prepared: { httpBaseUrlContains: lan } }),
+        Connection.expectWatchedPhases(box, { all: "connected" }),
+
+        // Away from home, only the first reconnect waits for the LAN to answer.
+        Connection.setEndpoint(box, { origin: lan, httpSilent: true, socketSilent: true }),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        Connection.stepUntil(box, {
+          step: "100 millis",
+          maxSteps: 20,
+          preparedUrl: relay,
+          connected: true,
+        }),
+        Connection.expectState(box, { generation: 3, prepared: { httpBaseUrl: relay } }),
+        Story.advance("31 seconds"),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        Connection.stepUntil(box, {
+          step: "100 millis",
+          maxSteps: 3,
+          preparedUrl: relay,
+          connected: true,
+        }),
+        Connection.expectState(box, { generation: 4, prepared: { httpBaseUrl: relay } }),
+      );
+    },
+  );
+
+  it.effect(
     "ignores in-flight wakeups during hung setup, times out at 15s, and cancels cleanly on offline",
     () => {
       const setupTimeoutBox = Story.Host.define("env-setup-timeout", {
@@ -929,5 +989,251 @@ describe("Spec: Connection Lifecycle, Routing, Wakeups, and Registry", () => {
       }),
       Connection.expectState(approvalBox, { minAttempt: 4 }),
     );
+  });
+
+  it.effect(
+    "redials at once on a long wake while the interrupted retry's socket is opening",
+    () => {
+      const box = Story.Host.define("env-wake-socket-opening", {
+        label: "Workstation",
+        httpBaseUrl: "https://wake-socket-opening.example.test",
+        dpopEnabled: true,
+      });
+      const holdSocketOpen = (hold: boolean) =>
+        Story.Host.configure(box, `hold socket open: ${hold}`, (host) => {
+          host.endpointBehavior().socketOpenSilent = hold;
+        });
+      let socketsSoonAfterWake = 0;
+
+      return Story.make({
+        name: "long-wake-while-socket-opening",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [box],
+      })(
+        Story.Relay.linkHost(box),
+        Story.Client.registerRelay(box),
+        Story.Client.awaitConnected(box, { minGeneration: 1 }),
+        Auth.setRelayDpop(box, { expiresInMs: 3_000_000 }),
+
+        Auth.rememberCounts(box),
+        holdSocketOpen(true),
+        Story.Host.dropSockets(box),
+        Story.Client.awaitPhase(box, "backoff"),
+        Story.advance("400 millis"),
+        Auth.expectCounts(box, { socketsDelta: 1 }),
+
+        holdSocketOpen(false),
+        Story.Network.wakeup("application-active-long"),
+        Story.advance("100 millis"),
+        Story.Host.configure(box, "record sockets 100 ms after the wake", (host) => {
+          socketsSoonAfterWake = host.sockets.length;
+        }),
+        // Asserting while the old attempt still closes would hang teardown on the paused clock.
+        Story.advance("1 second"),
+        Story.Client.awaitConnected(box, { minGeneration: 2 }),
+        Story.do("the wake redialed within 100 ms", () => {
+          expect(socketsSoonAfterWake).toBe(3);
+        }),
+      );
+    },
+  );
+
+  describe("after a stable session drops", () => {
+    const DESCRIPTOR = "/.well-known/t3/environment";
+    const primary = Story.Host.define("env-restart", {
+      label: "Restarting Box",
+      httpBaseUrl: "http://127.0.0.1:3773",
+    });
+    type Outage = "ok" | "refused" | "silent" | 502 | 503 | 504 | 500 | 429 | 401;
+
+    const outage = (kind: Outage, host = primary) =>
+      Story.Host.configure(host, `answers ${kind}`, (fake) => {
+        const behavior = fake.endpointBehavior();
+        behavior.httpNetworkError = kind === "refused";
+        behavior.httpSilent = kind === "silent";
+        behavior.descriptorStatus = typeof kind === "number" ? kind : null;
+      });
+    const drop = (kind: Outage, host = primary) => [
+      outage(kind, host),
+      Story.Host.dropSockets(host, { code: 1012 }),
+    ];
+    // Requests settle on microtasks, so the clock moves in steps shorter than any retry.
+    const elapse = (seconds: number) =>
+      Array.from({ length: seconds * 4 }, () => [
+        Story.advance("250 millis"),
+        Story.settle(20),
+      ]).flat();
+    /** Counts the attempts made while `seconds` pass. */
+    const expectAttempts = (seconds: number, min: number, max: number, host = primary) => {
+      let before = 0;
+      const count = (fake: { readonly httpRequests: ReadonlyArray<{ pathname: string }> }) =>
+        fake.httpRequests.filter((request) => request.pathname === DESCRIPTOR).length;
+      return [
+        Story.Host.configure(host, "counts attempts", (fake) => {
+          before = count(fake);
+        }),
+        ...elapse(seconds),
+        Story.Host.configure(host, `made ${min}-${max} attempts in ${seconds}s`, (fake) => {
+          expect(count(fake) - before).toBeGreaterThanOrEqual(min);
+          expect(count(fake) - before).toBeLessThanOrEqual(max);
+        }),
+      ];
+    };
+    const connectStable = [
+      Story.Client.setPlatformPrimary(primary),
+      Story.Client.awaitConnected(primary, { minGeneration: 1 }),
+      ...elapse(31),
+    ];
+
+    for (const kind of ["refused", 502, 503, 504] as const) {
+      it.effect(`reconnects within about a second of a 12s restart (${kind})`, () =>
+        Story.make({ name: `restart-${kind}`, hosts: [primary] })(
+          ...connectStable,
+          ...drop(kind),
+          ...expectAttempts(12, 9, 25),
+          outage("ok"),
+          ...elapse(2),
+          Story.Client.expectConnected(primary, { generation: 2 }),
+        ),
+      );
+    }
+
+    it.effect("keeps the ladder for a session that never became stable", () =>
+      Story.make({ name: "flapping-server", hosts: [primary] })(
+        Story.Client.setPlatformPrimary(primary),
+        Story.Client.awaitConnected(primary, { minGeneration: 1 }),
+        ...elapse(5),
+        ...drop(502),
+        // 0.25s, 2-4s, 4-8s, 8-16s.
+        ...expectAttempts(12, 2, 4),
+      ),
+    );
+
+    it.effect("backs off from a server that keeps dropping new sessions", () =>
+      Story.make({ name: "crash-loop", hosts: [primary] })(
+        ...connectStable,
+        // Each drop of an unstable session waits longer: 0.25s, then 2-4s, then 4-8s.
+        Story.Host.dropSockets(primary, { code: 1012 }),
+        ...elapse(1),
+        Story.Client.expectConnected(primary, { generation: 2 }),
+        Story.Host.dropSockets(primary, { code: 1012 }),
+        ...elapse(1),
+        Story.Client.expectPhase(primary, "backoff"),
+        ...elapse(4),
+        Story.Client.expectConnected(primary, { generation: 3 }),
+        Story.Host.dropSockets(primary, { code: 1012 }),
+        ...elapse(3),
+        Story.Client.expectPhase(primary, "backoff"),
+      ),
+    );
+
+    it.effect("a brief reconnection keeps the original deadline for fast retries", () =>
+      Story.make({ name: "brief-reconnection", hosts: [primary] })(
+        ...connectStable,
+        ...drop(503),
+        ...elapse(60),
+        outage("ok"),
+        ...elapse(2),
+        Story.Client.expectConnected(primary, { generation: 2 }),
+        ...drop(502),
+        // The short session did not cancel the original window.
+        ...expectAttempts(20, 14, 42),
+        ...elapse(40),
+        // 122 s since the stable session ended, only 60 s since the brief one ended.
+        ...expectAttempts(30, 1, 4),
+      ),
+    );
+
+    it.effect("falls back to the ladder after two minutes, from its lowest step", () =>
+      Story.make({ name: "long-outage", hosts: [primary] })(
+        ...connectStable,
+        ...drop("refused"),
+        ...expectAttempts(119, 100, 245),
+        ...elapse(2),
+        // 2-4s, 4-8s, 8-16s, 16-32s, 32-64s.
+        ...expectAttempts(60, 3, 5),
+        ...expectAttempts(300, 2, 5),
+      ),
+    );
+
+    for (const kind of [429, 500, 401] as const) {
+      it.effect(`keeps the ladder when the server refuses with ${kind}`, () =>
+        Story.make({ name: `refusal-${kind}`, hosts: [primary] })(
+          ...connectStable,
+          ...drop(kind),
+          ...expectAttempts(30, 2, 5),
+        ),
+      );
+    }
+
+    it.effect("a request nobody answers times out before the next one starts", () =>
+      Story.make({ name: "black-hole", hosts: [primary] })(
+        ...connectStable,
+        ...drop("silent"),
+        // Each attempt sends one request, repeats it once after 2s, and gives up after 10s.
+        ...expectAttempts(60, 8, 14),
+      ),
+    );
+
+    it.effect("an offline report neither stops nor speeds up the retries", () =>
+      Story.make({ name: "offline-report", hosts: [primary] })(
+        ...connectStable,
+        ...drop("refused"),
+        ...elapse(3),
+        Story.Network.setStatus("offline"),
+        ...expectAttempts(10, 7, 21),
+        Story.Network.setStatus("online"),
+        ...expectAttempts(10, 7, 22),
+      ),
+    );
+
+    it.effect("a tab shown after the two minutes retries at once, then climbs the ladder", () =>
+      Story.make({ name: "hidden-tab", hosts: [primary] })(
+        ...connectStable,
+        ...drop("refused"),
+        ...elapse(300),
+        Story.Network.wakeup("application-active"),
+        // At once, then 1-2s, 2-4s, 4-8s, 8-16s.
+        ...expectAttempts(12, 3, 5),
+        outage("ok"),
+        Story.Network.wakeup("application-active"),
+        ...elapse(1),
+        Story.Client.expectConnected(primary, { generation: 2 }),
+      ),
+    );
+
+    it.effect("keeps the ladder for a saved remote environment and for T3 Connect", () => {
+      const direct = Story.Host.define("env-direct-restart", {
+        label: "Direct Box",
+        httpBaseUrl: "https://direct-restart.example.test",
+      });
+      const relayed = Story.Host.define("env-relay-restart", {
+        label: "Relay Box",
+        httpBaseUrl: "https://relay-restart.example.test",
+      });
+      return Story.make({
+        name: "remote-keeps-ladder",
+        initialCloudAccount: { accountId: "account-1" },
+        hosts: [direct, relayed],
+      })(
+        Story.Relay.linkHost(relayed),
+        Story.Client.registerBearer(direct),
+        Story.Client.registerRelay(relayed),
+        Story.Client.awaitConnected(direct, { minGeneration: 1 }),
+        Story.Client.awaitConnected(relayed, { minGeneration: 1 }),
+        ...elapse(31),
+        ...drop("refused", direct),
+        ...drop("refused", relayed),
+        ...elapse(20),
+        Connection.expectState(direct, { phase: "backoff" }),
+        Story.Host.configure(direct, "made few attempts", (fake) => {
+          const attempts = fake.httpRequests.filter((r) => r.pathname === DESCRIPTOR).length;
+          expect(attempts).toBeLessThanOrEqual(7);
+        }),
+        Story.Host.configure(relayed, "made few attempts", (fake) => {
+          expect(fake.httpRequests.length).toBeLessThanOrEqual(12);
+        }),
+      );
+    });
   });
 });

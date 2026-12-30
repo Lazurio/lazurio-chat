@@ -1,11 +1,6 @@
 /// <reference lib="dom" />
-import {
-  CommandId,
-  type ProjectId,
-  ThreadId,
-  type PullRequestActivity,
-  type PullRequestDetail,
-} from "@t3tools/contracts";
+import { CommandId, ThreadId, type ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { PullRequestActivity, PullRequestDetail } from "@t3tools/contracts/pullRequest";
 import { expect } from "e2e";
 import * as Effect from "effect/Effect";
 
@@ -161,7 +156,8 @@ test(
     await browser.setViewport({ width: 1440, height: 900 });
     await t3.open(thread);
     await screen.getByRole("button", "Toggle right panel", { exact: true }).tap();
-    await screen.getByRole("button", "Linked items L", { exact: true }).tap();
+    await screen.getByRole("button", "More", { exact: true }).tap();
+    await screen.getByRole("menuitem", /^Linked items/).tap();
     await screen.getByRole("link", new RegExp(`^#42 ${title}`)).tap();
     const mergedIcon = browser.locator('[data-active-tab="true"] svg.lucide-git-merge');
     await screen.getByText("Merged", { exact: true }).waitFor();

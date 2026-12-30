@@ -1,22 +1,19 @@
 import { pullRequestAuthorPriority } from "@t3tools/client-runtime/thread-pull-requests";
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  EnvironmentId,
-  PullRequestSummary,
-  OrchestrationV2PendingBackgroundTask,
-  PullRequestRef,
-  ScopedThreadRef,
-  ThreadPullRequestLink,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts/orchestrationV2";
+import type { PullRequestSummary, PullRequestRef } from "@t3tools/contracts/pullRequest";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { pullRequestWatchTaskId } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages, plural, part } from "gt-react";
 import { useState, type MouseEvent } from "react";
 
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useOpenPrLink } from "~/lib/openPullRequestLink";
-import { useProjects, useQuietThreadShell } from "~/state/entities";
+import { useAllProjects, useQuietThreadShell } from "~/state/entities";
 import {
   linkedThreadPullRequestReference,
   sharedPullRequestSummaryAtom,
@@ -184,7 +181,7 @@ export function WatchedPullRequests({
   const count = tasks.length;
   const remaining = count - WATCH_PREVIEW_LIMIT;
   const thread = useQuietThreadShell(threadRef);
-  const projects = useProjects();
+  const projects = useAllProjects();
   const openLink = useOpenPrLink(threadRef);
   const links = new Map(thread?.pullRequests?.map((link) => [pullRequestWatchTaskId(link), link]));
   const rows = tasks.map((task) => {

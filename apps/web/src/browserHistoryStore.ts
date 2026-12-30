@@ -3,13 +3,10 @@ import {
   scopedThreadKey,
   scopeProjectRef,
 } from "@t3tools/client-runtime/environment";
-import {
-  type EnvironmentId,
-  INCOGNITO_BROWSER_PROFILE_ID,
-  type PreviewSessionSnapshot,
-  type ScopedProjectRef,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { INCOGNITO_BROWSER_PROFILE_ID } from "@t3tools/contracts/browserProfile";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
@@ -23,10 +20,10 @@ import {
 } from "~/previewStateStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  readAllProjects,
   readProject,
-  readProjects,
   readThreadShell,
-  useProjects,
+  useAllProjects,
   useThreadWorkspace,
 } from "~/state/entities";
 import { readPrimaryEnvironmentId, usePrimaryEnvironmentId } from "~/state/environments";
@@ -609,7 +606,7 @@ function resolveThreadProjectKey(ref: ScopedThreadRef): string | undefined {
   if (!project) return registered;
   const projectKey = deriveHistoryProjectKey(
     project,
-    readProjects(),
+    readAllProjects(),
     selectProjectGroupingSettings(getClientSettings()),
     readPrimaryEnvironmentId(),
   );
@@ -734,7 +731,7 @@ function useThreadHistoryProjectKey(ref: ScopedThreadRef): string | null {
   const projectKey = shellProjectId
     ? scopedProjectKey(scopeProjectRef(ref.environmentId, shellProjectId))
     : draftProjectKey;
-  const projects = useProjects();
+  const projects = useAllProjects();
   const settings = useClientSettings(selectProjectGroupingSettings);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const registered = useBrowserHistoryStore(

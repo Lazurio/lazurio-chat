@@ -48,4 +48,14 @@ describe("ExecutionEnvironmentDescriptor", () => {
       ).toBeUndefined();
     }
   });
+
+  it("keeps a descriptor whose Lazurio tier is absent or not known here", () => {
+    expect(decodeDescriptor(descriptor)).not.toHaveProperty("lazurioEnvironmentTier");
+    expect(decodeDescriptor({ ...descriptor, lazurioEnvironmentTier: "team" })).toMatchObject({
+      lazurioEnvironmentTier: "team",
+    });
+    const future = decodeDescriptor({ ...descriptor, lazurioEnvironmentTier: "region" });
+    expect(future).not.toHaveProperty("lazurioEnvironmentTier");
+    expect(future.label).toBe("Local");
+  });
 });

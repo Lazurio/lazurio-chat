@@ -1,20 +1,13 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a directory junction needs no privilege on Windows.
 import * as NodeFSP from "node:fs/promises";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
-import {
-  EnvironmentId,
-  EventId,
-  ProjectId,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  RunId,
-  ThreadId,
-  type ModelSelection,
-  type OrchestrationV2ThreadShell,
-  type RuntimeMode,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { expect, it, vi } from "@effect/vitest";
+import { EnvironmentId, EventId, ProjectId, RunId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -22,6 +15,7 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 
 import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
+import * as Hosting from "../../../lazurio/folder.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -817,6 +811,63 @@ it.effect("a launch binds only an existing checkout that is one of the project's
     expect((yield* launchInto(worktree)).at(-1)?.result).toMatchObject({
       code: "invalid_request",
     });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("a managed Folder takes a moved thread only into itself", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const root = yield* fileSystem.realPath(
+      yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-managed-import-" }),
+    );
+    const { projectId, modelSelection, built, call } = yield* clientLaunchHarness({
+      runtimeModeCeiling: "auto",
+      launched: [],
+      linked: true,
+      workspaceRoot: root,
+    });
+    const move = (handoffId: string, bundle?: Readonly<Record<string, string>>) =>
+      call("t3_thread_import", {
+        source: {
+          environmentId: EnvironmentId.make("elsewhere"),
+          threadId: ThreadId.make("thread-there"),
+          handoffId,
+        },
+        projectId,
+        title: "Moved",
+        modelSelection,
+        messages: [],
+        ...(bundle === undefined ? {} : { bundle }),
+      }).pipe(Effect.map((results) => results.at(-1)?.result));
+    const imported = ThreadManagement.ThreadManagementService.pipe(
+      Effect.flatMap((threads) => threads.getShellSnapshot()),
+      Effect.map(({ threads }) => threads.length),
+      Effect.provideContext(built),
+    );
+    // The sender takes this code as proof that no thread landed, and keeps its own.
+    const refused = {
+      code: "thread_not_found",
+      message: "Only the managed Folder itself can continue a moved thread.",
+    };
+    const folders = vi.spyOn(Hosting, "folders", "get");
+    try {
+      folders.mockReturnValue({ root: `${root}-elsewhere`, buddy: undefined });
+      expect(yield* move("another-project")).toMatchObject(refused);
+      folders.mockReturnValue({ root, buddy: undefined });
+      expect(
+        yield* move("with-git-work", {
+          attachmentId: "pending-bundle",
+          branch: "fix/login",
+          tip: "a".repeat(40),
+          snapshot: "b".repeat(40),
+        }),
+      ).toMatchObject(refused);
+      expect(yield* imported).toBe(0);
+      expect(yield* move("folder")).toMatchObject({ projectId, created: true });
+      expect(yield* imported).toBe(1);
+    } finally {
+      folders.mockRestore();
+    }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

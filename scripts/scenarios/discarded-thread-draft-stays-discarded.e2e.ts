@@ -15,7 +15,8 @@ test(
     const project = await t3.project("demo");
     const source = await t3.thread({ project, title: "Screenshot work", messages: ["first"] });
     await t3.thread({ project, title: "Other work", messages: ["first"] });
-    await t3.open(source);
+    // Only a thread's card has the button that discards its draft.
+    await t3.open(source, { boringSidebarEnabled: false, boringSidebarChosen: true });
     await expect(screen.getByText("first fixture turn complete", { exact: false })).toBeVisible();
 
     const composer = screen.getByRole("textbox");

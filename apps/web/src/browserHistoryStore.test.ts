@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type BrowserProfileId,
-  EnvironmentId,
   INCOGNITO_BROWSER_PROFILE_ID,
-  type PreviewSessionSnapshot,
-  ProjectId,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/browserProfile";
+import type { PreviewSessionSnapshot } from "@t3tools/contracts/preview";
 
 const { readPreparedConnection, entities, settingsHydration } = vi.hoisted(() => ({
   readPreparedConnection: vi.fn<() => { httpBaseUrl: string } | null>(() => null),
@@ -28,8 +26,8 @@ vi.mock("~/state/entities", () => ({
     entities.projects.find(
       (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
     ) ?? null,
-  readProjects: () => entities.projects,
-  useProjects: () => entities.projects,
+  readAllProjects: () => entities.projects,
+  useAllProjects: () => entities.projects,
   useThreadWorkspace: () => null,
 }));
 vi.mock("./hooks/useSettings", async () => {

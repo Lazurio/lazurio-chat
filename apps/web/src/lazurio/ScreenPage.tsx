@@ -1,17 +1,10 @@
 import { useNavigate } from "@tanstack/react-router";
-import { T } from "gt-react";
-import { ArrowLeftIcon } from "lucide-react";
-import { useRef } from "react";
 
-import { useNavigateToMainApp } from "~/components/sidebar/mainAppLocation";
-import { Button } from "~/components/ui/button";
 import { SidebarInset } from "~/components/ui/sidebar";
-import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
-import { isElectron } from "~/env";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
+import { PageHeader } from "./PageHeader";
 import { isScreen } from "./screens";
 import { ScreenView } from "./ScreenView";
-import { ShellPhoneHeader, useShellPhoneHeader } from "./shellPanel";
 
 // Runs once per screen: moving inside one keeps the element and leaves the focus to it.
 const focusContent = (element: HTMLElement | null) => {
@@ -40,7 +33,7 @@ export function ScreenPage({
       className="h-dvh min-h-0 overflow-hidden overscroll-y-none"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background">
-        <ScreenHeader />
+        <PageHeader />
         <ScreenView
           screen={isScreen(screen) ? screen : undefined}
           at={at}
@@ -55,28 +48,5 @@ export function ScreenPage({
         />
       </div>
     </SidebarInset>
-  );
-}
-
-function ScreenHeader() {
-  const phone = useShellPhoneHeader();
-  const optionsRef = useRef<HTMLButtonElement>(null);
-  const navigateToMainApp = useNavigateToMainApp();
-  return (
-    <WorkspacePageHeader electron={isElectron} className="relative bg-background">
-      {phone ? (
-        <ShellPhoneHeader optionsRef={optionsRef} />
-      ) : (
-        <Button
-          size="sm"
-          variant="outline"
-          className="ml-auto [-webkit-app-region:no-drag]"
-          onClick={() => void navigateToMainApp()}
-        >
-          <ArrowLeftIcon />
-          <T>Back to chat</T>
-        </Button>
-      )}
-    </WorkspacePageHeader>
   );
 }

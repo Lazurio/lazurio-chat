@@ -10,6 +10,8 @@ interface Props {
   code: number;
   description: string;
   onReload: () => void;
+  /** While someone else controls the tab, such as an agent. */
+  reloadDisabled?: boolean;
   move?: { readonly label: string; readonly onMove: () => void };
 }
 
@@ -56,20 +58,28 @@ export function PreviewFileNotShown({
   );
 }
 
-export function PreviewUnreachable({ url, code, description, onReload, move }: Props) {
+export function PreviewUnreachable({
+  url,
+  code,
+  description,
+  onReload,
+  reloadDisabled = false,
+  move,
+}: Props) {
   const gt = useGT();
   const m = useMessages();
   const [showDetails, setShowDetails] = useState(false);
   const host = safeHost(url) ?? url;
   const friendly = describePreviewError(description, m);
   const errorLabel = description.length > 0 ? description : `ERR_${Math.abs(code) || "FAILED"}`;
+  const closed = description === "ERR_BROWSER_CLOSED";
 
   return (
     <div className="scrollbar-gutter-both relative flex h-full min-h-0 w-full overflow-y-auto bg-background">
       <div className="mx-auto flex w-full max-w-xl flex-1 flex-col px-8 py-12 sm:py-16">
         <ErrorIcon className="mb-6 size-12 text-muted-foreground/70" />
         <h1 className="mb-3 text-2xl font-semibold leading-tight text-foreground">
-          <T>This site can&rsquo;t be reached</T>
+          {closed ? <T>This page was closed</T> : <T>This site can&rsquo;t be reached</T>}
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
           <T>
@@ -109,21 +119,23 @@ export function PreviewUnreachable({ url, code, description, onReload, move }: P
         </div>
 
         <div className="mt-auto flex items-center gap-2 pt-8">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setShowDetails((value) => !value)}
-          >
-            {showDetails ? gt`Hide details` : gt`Details`}
-          </Button>
+          {closed ? null : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowDetails((value) => !value)}
+            >
+              {showDetails ? gt`Hide details` : gt`Details`}
+            </Button>
+          )}
           <div className="flex-1" />
           {move ? (
             <Button type="button" variant="outline" size="sm" onClick={move.onMove}>
               {move.label}
             </Button>
           ) : null}
-          <Button type="button" size="sm" onClick={onReload}>
+          <Button type="button" size="sm" disabled={reloadDisabled} onClick={onReload}>
             <T>Reload</T>
           </Button>
         </div>

@@ -6,6 +6,10 @@ export const PREVIEW_ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = Obj
   ERR_NAME_NOT_RESOLVED: msg("DNS address could not be found"),
   ERR_NAME_RESOLUTION_FAILED: msg("DNS address could not be found"),
   ERR_CONNECTION_REFUSED: msg("Connection refused"),
+  // A Lazurio Environment's browser outlives the server. A page that did not has no way back.
+  ERR_BROWSER_CLOSED: msg(
+    "The page closed while Chat was not running, so anything filled in there is gone",
+  ),
   // Another environment's localhost tab, when its tunnel or the port on that machine is unreachable.
   ERR_SOCKS_CONNECTION_FAILED: msg("Could not reach this port on the environment"),
   ERR_CONNECTION_RESET: msg("Connection was reset"),

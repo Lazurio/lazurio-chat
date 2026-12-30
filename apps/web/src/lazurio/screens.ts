@@ -10,6 +10,10 @@ const screenAddress = (screen: Screen) => `/lazurio/${screen}` as const;
 export const screenAt = (pathname: string) =>
   SCREENS.find((screen) => screenAddress(screen) === pathname.replace(/\/$/, ""));
 
+/** The pages with Lazurio's own header, which leads back to Chat (PageHeader). */
+export const hasPageHeader = (pathname: string) =>
+  pathname.startsWith("/lazurio/") || /^\/approvals\/?$/.test(pathname);
+
 /** Whether the loaded shell can draw a screen. An older one cannot. */
 export const shellDrawsScreens = () => customElements.get("lazurio-screen") !== undefined;
 

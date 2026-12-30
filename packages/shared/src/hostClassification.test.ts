@@ -58,4 +58,15 @@ describe("isPublicFaviconHost", () => {
       expect(isPublicFaviconHost(host), host).toBe(false);
     }
   });
+
+  it("keeps the addresses of Lazurio Environments private", () => {
+    for (const host of [
+      "launchpad.example.organization.lazurio.io",
+      "chat.example.lazurio.app",
+      "LAUNCHPAD.EXAMPLE.ORGANIZATION.LAZURIO.IO.",
+    ]) {
+      expect(isPublicFaviconHost(host), host).toBe(false);
+    }
+    expect(isPublicFaviconHost("notlazurio.io")).toBe(true);
+  });
 });

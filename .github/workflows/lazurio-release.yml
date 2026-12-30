@@ -1,26 +1,36 @@
 name: Lazurio Chat Linux release
 
-# Manually dispatched from main by the release owner. Builds and verifies the
-# Linux x64 CLI archive, then waits for independent approval in the
-# lazurio-chat-release environment before attesting, tagging, and publishing an
-# immutable GitHub Release. Nothing is ever overwritten.
-# Channels:
-# - 0.1.17-preview.YYYYMMDD.N -> tag chat-v0.1.17-preview.YYYYMMDD.N (pre-release, never latest)
-# - 0.1.17-lazurio.N          -> tag chat-v0.1.17-lazurio.N (stable, latest)
+# Manually dispatched from main by the release owner. From 1.0.0 on, a version is a
+# plain X.Y.Z of our own. Before that it is 0.Y.Z-lazurio.N, where 0.Y.Z is the
+# upstream version that the verify job pins. Each version is built once:
+# - preview: builds and verifies the Linux x64 CLI archive, waits for independent
+#   approval in the lazurio-chat-release environment, then attests it, creates the
+#   tag chat-v<version> and publishes an immutable GitHub pre-release that is
+#   never latest.
+# - stable: builds nothing. Verifies the published pre-release and its archive,
+#   waits for a new approval in the same environment, then marks that same release
+#   as stable and latest.
+# Nothing is ever overwritten. GitHub locks the tag and the assets of an immutable
+# release; only its text and its pre-release and latest marks can still change.
 
 on:
   workflow_dispatch:
     inputs:
+      channel:
+        description: preview builds and publishes a pre-release, stable marks a published pre-release as stable
+        required: true
+        type: choice
+        options: [preview, stable]
       version:
-        description: Stable 0.1.17-lazurio.N or preview 0.1.17-preview.YYYYMMDD.N (tag chat-v<version>)
+        description: X.Y.Z from 1.0.0 on, 0.Y.Z-lazurio.N before it (tag chat-v<version>)
         required: true
         type: string
       source_sha:
-        description: Exact 40-character commit at the tip of main
+        description: "Exact 40-character commit. preview: the tip of main; stable: the commit of the pre-release"
         required: true
         type: string
       upstream_tag:
-        description: Exact upstream stable tag the source is based on (v0.1.17)
+        description: Exact upstream stable tag the source is based on (vX.Y.Z)
         required: true
         type: string
       upstream_sha:
@@ -39,7 +49,7 @@ concurrency:
 # The reviewer reads the first run step's environment from the verify job log.
 env:
   VERSION: ${{ inputs.version }}
-  CHANNEL: ${{ contains(inputs.version, '-preview.') && 'preview' || 'stable' }}
+  CHANNEL: ${{ inputs.channel }}
   SOURCE_SHA: ${{ inputs.source_sha }}
   UPSTREAM_TAG: ${{ inputs.upstream_tag }}
   UPSTREAM_SHA: ${{ inputs.upstream_sha }}
@@ -51,34 +61,41 @@ jobs:
       github.repository == 'Lazurio/lazurio-chat' &&
       github.repository_id == '1506094744' && github.repository_owner_id == '309688040' &&
       github.event.repository.visibility == 'public' &&
-      github.ref == 'refs/heads/main' && inputs.source_sha == github.sha
+      github.ref == 'refs/heads/main' &&
+      (inputs.channel == 'stable' || inputs.source_sha == github.sha)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
     steps:
       - name: Match the dispatch to the reviewed source record
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^0\.1\.17-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
-          if [[ "$VERSION" == *-preview.* ]]; then
-            test "$CHANNEL" = preview
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$GITHUB_WORKFLOW_REF" = 'Lazurio/lazurio-chat/.github/workflows/lazurio-release.yml@refs/heads/main'
+          [[ "$VERSION" =~ ^(0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-lazurio\.[1-9][0-9]*|[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]
+          # Only the suffixed form carries the upstream version.
+          [[ "$VERSION" != *-* || "$VERSION" == "${UPSTREAM_TAG#v}-"* ]]
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$CHANNEL" == preview ]]; then
+            test "$SOURCE_SHA" = "$GITHUB_SHA"
+            test "$UPSTREAM_TAG" = v0.1.18
+            test "$UPSTREAM_SHA" = 54edf6af83e72fefa86c2977afdd762b9075101c
           else
+            # The evidence of the pre-release names its upstream, checked below.
             test "$CHANNEL" = stable
           fi
-          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$SOURCE_SHA" = "$GITHUB_SHA"
-          test "$UPSTREAM_TAG" = v0.1.17
-          test "$UPSTREAM_SHA" = 7d83e0cad934e53da313b1e4e410695d9706669d
-          [[ "$VERSION" == "${UPSTREAM_TAG#v}-"* ]]
       - &check_source
         name: Require current main, stable upstream and a new version
+        if: inputs.channel == 'preview'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$GITHUB_WORKFLOW_REF" = 'Lazurio/lazurio-chat/.github/workflows/lazurio-release.yml@refs/heads/main'
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$SOURCE_SHA"
           test "$(gh api "repos/pingdotgg/t3code/releases/tags/$UPSTREAM_TAG" \
             --jq 'select(.draft == false and .prerelease == false) | .tag_name')" = "$UPSTREAM_TAG"
@@ -91,51 +108,70 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' >> "$RUNNER_TEMP/prior"
           while IFS= read -r previous; do
             [[ -z "$previous" ]] && continue
-            [[ "$previous" =~ ^chat-v[0-9]+\.[0-9]+\.[0-9]+-(lazurio\.[1-9][0-9]*|preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
+            [[ "$previous" =~ ^chat-v(0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-lazurio\.[1-9][0-9]*|[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)|[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[1-9][0-9]*)$ ]]
             test "$previous" != "chat-v$VERSION"
-            if [[ "$CHANNEL" == preview ]]; then
-              previous_channel_re='^chat-v[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]{8}\.[1-9][0-9]*$'
-            else
-              previous_channel_re='^chat-v[0-9]+\.[0-9]+\.[0-9]+-lazurio\.[1-9][0-9]*$'
-            fi
-            if [[ "$previous" =~ $previous_channel_re ]]; then
-              printf '%s\n' "$previous" "chat-v$VERSION" | sort -VC
-            fi
+            # Versions up to 0.1.18-lazurio.4 had their previews under numbers of their own.
+            [[ "$previous" == *-preview.* ]] && continue
+            printf '%s\n' "$previous" "chat-v$VERSION" | sort -VC
           done < "$RUNNER_TEMP/prior"
-          if [[ "$CHANNEL" == stable ]]; then
-            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-              --jq '.[] | select(.draft == false and .prerelease == true) | .tag_name' > "$RUNNER_TEMP/preview_releases"
-            matched_preview=""
-            upstream_ver="${UPSTREAM_TAG#v}"
-            preview_re="^chat-v${upstream_ver//./\\.}-preview\.[0-9]{8}\.[1-9][0-9]*$"
-            while IFS= read -r ptag; do
-              [[ -z "$ptag" ]] && continue
-              [[ "$ptag" =~ $preview_re ]] || continue
-              psha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$ptag" --jq '.sha')
-              if [[ "$psha" == "$SOURCE_SHA" ]]; then
-                matched_preview="$ptag"
-                break
-              fi
-            done < "$RUNNER_TEMP/preview_releases"
-            if [[ -z "$matched_preview" ]]; then
-              echo "Stable release requires an already-published preview pre-release on the exact same commit $SOURCE_SHA." >&2
-              exit 1
-            fi
-            echo "Matched published preview pre-release $matched_preview on $SOURCE_SHA."
-          fi
+      - &check_release
+        name: Require the published pre-release
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: chat-v${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            --jq 'select(.draft == false and .prerelease == true and .immutable == true) | .tag_name' \
+            | grep -Fx "$TAG"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
+          # A pre-release is never latest, so the tags always differ.
+          printf '%s\n' "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" "$TAG" | sort -VC
+      - name: Verify the published archive and its evidence
+        if: inputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: chat-v${{ inputs.version }}
+          ASSET: lazurio-chat-${{ inputs.version }}-linux-x64.tar.gz
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/published"
+          cd "$RUNNER_TEMP/published"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
+          sha256sum --check SHA256SUMS
+          digest=$(sha256sum "$ASSET" | cut -d' ' -f1)
+          bytes=$(stat -c %s "$ASSET")
+          gh attestation verify "$ASSET" --repo "$GITHUB_REPOSITORY" --source-digest "$SOURCE_SHA" \
+            --source-ref refs/heads/main --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/lazurio-release.yml"
+          jq -e --arg source "$SOURCE_SHA" --arg tag "$TAG" --arg version "$VERSION" \
+            --arg upstream_tag "$UPSTREAM_TAG" --arg upstream_sha "$UPSTREAM_SHA" \
+            --arg asset "$ASSET" --arg sha256 "$digest" --argjson bytes "$bytes" \
+            '.source.commit == $source and .source.tag == $tag and .source.version == $version
+              and .source.upstream_release == $upstream_tag and .source.upstream_base == $upstream_sha
+              and .artifact.archives == [{name: $asset, sha256: $sha256, bytes: $bytes}]' release-evidence.json
+          printf '%s %s %s bytes %s\n' "$SOURCE_SHA" "$ASSET" "$bytes" "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.channel == 'preview'
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify ancestry in the project history
+      - name: Verify the recorded upstream and its ancestry in the project history
+        if: inputs.channel == 'preview'
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           git merge-base --is-ancestor "$UPSTREAM_SHA" "$SOURCE_SHA"
+          # The build shows people the T3 Code version of this record.
+          grep -Eq "^\| Stable release tag +\| \`${UPSTREAM_TAG//./\\.}\` +\|$" UPSTREAM.md
 
   build:
+    if: inputs.channel == 'preview'
     needs: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -154,7 +190,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26.14.0"
+          node-version: "26.15.1"
           package-manager-cache: false
       - name: Build and verify the runtime
         id: tested
@@ -193,6 +229,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: inputs.channel == 'preview'
     needs: [verify, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -203,19 +240,25 @@ jobs:
       attestations: write
       id-token: write
     steps:
-      - name: Require protected release configuration
+      - &check_control
+        name: Require protected release configuration
         env:
           RELEASE_CONTROL: ${{ vars.LAZURIO_CHAT_RELEASE_CONTROL }}
           APP_ID: ${{ vars.LAZURIO_RELEASE_APP_ID }}
           APP_KEY_PRESENT: ${{ secrets.LAZURIO_RELEASE_APP_PRIVATE_KEY != '' }}
-          ARTIFACT: ${{ needs.build.outputs.artifact }}
-          TESTED_BYTES: ${{ needs.build.outputs.bytes }}
         shell: bash
         run: |
           set -euo pipefail
           test "$RELEASE_CONTROL" = reviewed-v1
           [[ "$APP_ID" =~ ^[1-9][0-9]*$ ]]
           test "$APP_KEY_PRESENT" = true
+      - name: Require the output of the build
+        env:
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+          TESTED_BYTES: ${{ needs.build.outputs.bytes }}
+        shell: bash
+        run: |
+          set -euo pipefail
           [[ "$ARTIFACT" =~ ^[1-9][0-9]*$ ]]
           [[ "$TESTED_BYTES" =~ ^[1-9][0-9]*$ ]]
       - *check_source
@@ -272,7 +315,6 @@ jobs:
             --arg source "$SOURCE_SHA" \
             --arg tag "$TAG" \
             --arg version "$VERSION" \
-            --arg channel "$CHANNEL" \
             --arg upstream_tag "$UPSTREAM_TAG" \
             --arg upstream_sha "$UPSTREAM_SHA" \
             --arg asset "$ASSET" \
@@ -287,7 +329,6 @@ jobs:
                 commit: $source,
                 tag: $tag,
                 version: $version,
-                channel: $channel,
                 upstream_repository: "https://github.com/pingdotgg/t3code",
                 upstream_release: $upstream_tag,
                 upstream_base: $upstream_sha
@@ -308,12 +349,9 @@ jobs:
             echo "Lazurio Chat (Beta) ($TAG), an unofficial fork based on the T3 Code $UPSTREAM_TAG"
             echo "source code (not affiliated with or endorsed by T3 Tools, Inc.)."
             echo
-            if [[ "$CHANNEL" == preview ]]; then
-              echo "Preview release: published as a GitHub pre-release and never marked as latest."
-              echo "Use this signed package to verify installation, attestation, and cross-distribution"
-              echo "isolation before publishing a stable release."
-              echo
-            fi
+            echo "This version is built once. It starts as a GitHub pre-release for testing. Only the same"
+            echo "release, with the same archive, is later marked as stable."
+            echo
             echo "- Source: \`$SOURCE_SHA\`"
             echo "- Upstream base: \`$UPSTREAM_TAG\` at \`$UPSTREAM_SHA\`"
             echo "- Asset: \`$ASSET\` ($TESTED_BYTES bytes, SHA-256 \`$TESTED_SHA256\`)"
@@ -323,7 +361,8 @@ jobs:
             echo "Source code: https://github.com/$GH_REPO/tree/$SOURCE_SHA. Licensed under the MIT License"
             echo "(see LICENSE, LICENSE.node, NOTICE, and bundled component notices inside the archive)."
           } > "$RUNNER_TEMP/RELEASE_NOTES.md"
-      - id: publisher
+      - &publisher
+        id: publisher
         name: Mint the release App token
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
         with:
@@ -347,30 +386,43 @@ jobs:
           test "$(gh api "repos/$GH_REPO/branches/main" --jq .commit.sha)" = "$SOURCE_SHA"
           gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" > /dev/null
           test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE_SHA"
-          if [[ "$CHANNEL" == preview ]]; then
-            channel_flags=(--prerelease --latest=false)
-          else
-            channel_flags=(--latest)
-          fi
           gh release create "$TAG" \
             --repo "$GH_REPO" \
             --verify-tag \
             --title "Lazurio Chat (Beta) $TAG" \
             --notes-file "$RUNNER_TEMP/RELEASE_NOTES.md" \
-            "${channel_flags[@]}" \
+            --prerelease --latest=false \
             "$ASSET" SHA256SUMS release-evidence.json
-          expected_prerelease=$([[ "$CHANNEL" == preview ]] && echo true || echo false)
-          test "$(gh release view "$TAG" --repo "$GH_REPO" --json isDraft,isPrerelease --jq '[.isDraft, .isPrerelease] | @tsv')" = "$(printf 'false\t%s' "$expected_prerelease")"
-          if [[ "$CHANNEL" == preview ]]; then
-            latest_status=$(curl -sS -o "$RUNNER_TEMP/latest.json" -w '%{http_code}' \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$GH_REPO/releases/latest")
-            if [[ "$latest_status" == 200 ]]; then
-              test "$(jq -r .tag_name "$RUNNER_TEMP/latest.json")" != "$TAG"
-            else
-              test "$latest_status" = 404
-            fi
+          test "$(gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '[.draft, .prerelease, .immutable] | @tsv')" = $'false\ttrue\ttrue'
+          latest_status=$(curl -sS -o "$RUNNER_TEMP/latest.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GH_REPO/releases/latest")
+          if [[ "$latest_status" == 200 ]]; then
+            test "$(jq -r .tag_name "$RUNNER_TEMP/latest.json")" != "$TAG"
           else
-            test "$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)" = "$TAG"
+            test "$latest_status" = 404
           fi
+
+  promote:
+    name: Mark the pre-release as stable
+    if: inputs.channel == 'stable'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: lazurio-chat-release
+    steps:
+      - *check_control
+      - *check_release
+      - *publisher
+      - name: Mark the same release as stable and latest
+        env:
+          GH_TOKEN: ${{ steps.publisher.outputs.token }}
+          TAG: chat-v${{ inputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '[.draft, .prerelease, .immutable] | @tsv')" = $'false\tfalse\ttrue'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"

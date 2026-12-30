@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { EnvironmentId, ProjectId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   pullRequestLinkProject,
   resolveLinkPullRequestInput,
@@ -12,7 +13,7 @@ import { useRef, useState } from "react";
 
 import { usePullRequestPreviewTarget } from "~/lib/openPullRequestLink";
 import { cn } from "~/lib/utils";
-import { useProjects } from "~/state/entities";
+import { useAllProjects } from "~/state/entities";
 import { linkedPullRequestDetailAtom } from "~/state/pullRequests";
 import { environmentThreadShells } from "~/state/threads";
 import { useDebouncedValue } from "~/state/queries";
@@ -23,7 +24,7 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { textDirection } from "~/textDirection";
 import { threadPopoutWindow } from "~/threadPopoutStore";
 import { registerChatOverlay } from "../chat/threadOverlayRetention";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -152,7 +153,7 @@ function LinkPullRequestDialog({ open, threadRef, onOpenChange }: LinkPullReques
   const [submitError, setSubmitError] = useState<string | null>(null);
   const projectId =
     useAtomValue(environmentThreadShells.threadWorkspaceAtom(threadRef))?.projectId ?? null;
-  const projects = useProjects();
+  const projects = useAllProjects();
   const project = projects.find(
     (project) => project.environmentId === threadRef.environmentId && project.id === projectId,
   );

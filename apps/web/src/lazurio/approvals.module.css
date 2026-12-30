@@ -1,0 +1,56 @@
+/* Measurements specific to the Approvals board, outside the shared control scale. */
+.list {
+  padding: clamp(20px, 3.8vw, 52px) clamp(17px, 4vw, 60px) 76px;
+}
+.heading {
+  /* The shell declares the face for every page of the Environment. */
+  font-family: "Inter Tight Variable", var(--font-sans);
+  font-size: 30px;
+  line-height: 1.16;
+  font-weight: 585;
+  letter-spacing: -0.035em;
+}
+.groupTitle {
+  font-size: 13px;
+  letter-spacing: -0.03em;
+}
+.card {
+  border-radius: 14px;
+}
+.cardTitle {
+  font-weight: 560;
+  line-height: 1.4;
+}
+.meta {
+  line-height: 1.35;
+}
+.search {
+  border-radius: 11px;
+}
+.search input {
+  height: 100%;
+  padding: 0;
+  color: var(--color-foreground);
+}
+.filters {
+  border-radius: 9px;
+}
+.filters button {
+  border-radius: 7px;
+  font-weight: 450;
+}
+.detail {
+  padding-inline: 5%;
+}
+.detail h2 {
+  line-height: 1.4;
+  letter-spacing: -0.03em;
+}
+@container list (width <= 640px) {
+  .list {
+    padding: 20px 17px 40px;
+  }
+  .heading {
+    font-size: 26px;
+  }
+}

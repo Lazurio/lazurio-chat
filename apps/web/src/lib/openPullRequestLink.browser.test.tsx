@@ -1,6 +1,7 @@
-import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
@@ -21,8 +22,8 @@ vi.mock(import("../state/environments"), async (original) => ({
 }));
 vi.mock("../state/entities", async (original) => ({
   ...(await original<typeof import("../state/entities")>()),
-  readProjects: () => state.projects ?? [project],
-  useProjects: () => [project],
+  readAllProjects: () => state.projects ?? [project],
+  useAllProjects: () => [project],
   readProject: () => project,
   readThreadShell: (ref: ScopedThreadRef) =>
     state.threadShells?.[scopedThreadKey(ref)] ?? { projectId: "project", worktreePath: null },
