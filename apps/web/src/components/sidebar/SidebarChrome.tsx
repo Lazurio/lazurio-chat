@@ -56,6 +56,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ApprovalsSidebarItem } from "~/lazurio/ApprovalsSidebarItem";
 import { LazurioStone } from "~/lazurio/LazurioStone";
 import { PhoneDrawerFooter } from "~/lazurio/PhoneDrawer";
+import { hasPageHeader } from "~/lazurio/screens";
 import {
   ShellProduct,
   ShellProfile,
@@ -266,7 +267,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const gt = useGT();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
+    select: ({ pathname }) => isSidebarUtilityPage(pathname) && !hasPageHeader(pathname),
   });
   const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const isWrappedUnopened = useWrappedUnopened();
