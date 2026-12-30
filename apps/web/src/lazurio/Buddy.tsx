@@ -3,6 +3,7 @@ import { useLocation } from "@tanstack/react-router";
 import { useLocale } from "gt-react";
 import { createElement, type CSSProperties } from "react";
 
+import { useChatCanvas } from "~/components/chat/ChatCanvasContext";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { useBuddyWindowOpen } from "./buddyWindow";
@@ -49,5 +50,17 @@ export function Buddy() {
   );
 }
 
-/** Marks the chat whose composer, terminal and panel the figure keeps clear of. */
-export const FigureRoom = () => <span hidden className="pr-safe pb-safe" ref={followChat} />;
+/** Marks the chat whose composer, terminal, panel and floating preview the figure keeps clear of. */
+export function FigureRoom() {
+  const preview = useChatCanvas()?.layout.frame;
+  return (
+    <span
+      hidden
+      className="pr-safe pb-safe"
+      data-preview={
+        preview ? `${preview.x} ${preview.y} ${preview.width} ${preview.height}` : undefined
+      }
+      ref={followChat}
+    />
+  );
+}
