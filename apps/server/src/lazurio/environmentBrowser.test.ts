@@ -112,7 +112,8 @@ const environment = Effect.gen(function* () {
         args: ["--remote-debugging-port=0"],
       }),
     ),
-    (context) => Effect.promise(() => context.close()),
+    // A test may have ended the browser a moment ago, and closing it then fails.
+    (context) => Effect.promise(() => context.close().catch(Function.constVoid)),
   );
   // The browser writes it a moment after it has started.
   const portFile = NodePath.join(profile, "DevToolsActivePort");
@@ -126,7 +127,7 @@ const environment = Effect.gen(function* () {
   const kept = yield* Queue.unbounded<string>();
   const lazurio = yield* Effect.acquireRelease(
     Effect.promise(() => chromium.connectOverCDP(endpoint, { noDefaults: true })),
-    (browser) => Effect.promise(() => browser.close()),
+    (browser) => Effect.promise(() => browser.close().catch(Function.constVoid)),
   );
   const browserProcess = yield* Effect.promise(async () => {
     lazurio.contexts()[0]!.on("dialog", Function.constVoid);
