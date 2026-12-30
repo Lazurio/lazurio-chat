@@ -132,10 +132,11 @@ const NO_SEARCH_ITEMS: typeof SEARCH_ITEMS = [];
 export const useLazurioSettings = () => use(ShellPanel) !== null && shellDrawsScreens();
 
 /**
- * T3's rows that lead nowhere in a Lazurio Environment: its phone app does not pass the
- * Environment's sign-in, and Getting started does what its Welcome page is for.
+ * T3's rows that mislead in a Lazurio Environment: its phone app does not pass the Environment's
+ * sign-in, Getting started does what its Welcome page is for, and its privacy policy says how T3
+ * handles data that an Environment does not send it.
  */
-const LEFT_OUT: ReadonlySet<string> = new Set(["mobile-app", "welcome-page"]);
+const LEFT_OUT: ReadonlySet<string> = new Set(["mobile-app", "welcome-page", "privacy-policy"]);
 
 /** Whether Settings and its search show a row of T3. */
 export function useShowsT3Row() {

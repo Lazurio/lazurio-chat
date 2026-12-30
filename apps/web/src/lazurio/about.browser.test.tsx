@@ -59,23 +59,28 @@ async function openAbout(panel: boolean) {
   return stack.move();
 }
 
-it("offers neither T3's phone app nor its Welcome page in a Lazurio Environment", async () => {
+it("leaves T3's phone app, Welcome page and privacy policy out in a Lazurio Environment", async () => {
   await using _app = await openAbout(true);
   await expect.element(dialog.getByRole("button", { name: "Vault", exact: true })).toBeVisible();
   await expect.element(row("Mobile app")).not.toBeInTheDocument();
   await expect.element(row("Welcome page")).not.toBeInTheDocument();
+  await expect.element(row("Privacy policy")).not.toBeInTheDocument();
   await search.fill("onboarding");
   await expect.element(found(/^Getting started/)).toBeVisible();
   await expect.element(found(/^Welcome page/)).not.toBeInTheDocument();
   await search.fill("phone");
   await expect.element(found(/^Phone and computer/)).toBeVisible();
   await expect.element(found(/^Mobile app/)).not.toBeInTheDocument();
+  await search.fill("legal");
+  await expect.element(found(/^Open source licenses/)).toBeVisible();
+  await expect.element(found(/^Privacy policy/)).not.toBeInTheDocument();
 });
 
-it("leaves both in place outside Lazurio", async () => {
+it("leaves them in place outside Lazurio", async () => {
   await using _app = await openAbout(false);
   await expect.element(row("Mobile app")).toBeVisible();
   await expect.element(row("Welcome page")).toBeVisible();
+  await expect.element(row("Privacy policy")).toBeVisible();
   await search.fill("phone");
   await expect.element(found(/^Mobile app/)).toBeVisible();
 });
