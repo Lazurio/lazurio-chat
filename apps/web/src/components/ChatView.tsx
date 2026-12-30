@@ -234,6 +234,7 @@ import { FigureRoom } from "../lazurio/Buddy";
 import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
+import { worksInFolder } from "../lazurio/workFolder";
 import { copyActiveReference } from "../lib/copyThreadReference";
 import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
@@ -2765,14 +2766,17 @@ export default function ChatView(props: ChatViewProps) {
   const worktreeRepositoryChoices = useWorktreeRepositoryChoices(activeProject, {
     revalidateOnReturn: isLocalDraftThread || canOverrideServerThreadEnvMode,
   });
-  const workspaceModesOffered = offersWorkspaceModes({
-    isScratchProject: activeProjectIsScratch,
-    isGitRepo,
-    tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
-  });
+  const inFolder = worksInFolder(serverConfig);
+  const workspaceModesOffered =
+    !inFolder &&
+    offersWorkspaceModes({
+      isScratchProject: activeProjectIsScratch,
+      isGitRepo,
+      tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
+    });
   const rememberedWorktreeRepositories = useRememberedWorktreeRepositories(activeProject ?? null);
   const sendEnvMode = resolveSendEnvMode({
-    requestedEnvMode: envMode,
+    requestedEnvMode: inFolder ? "local" : envMode,
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
@@ -4566,6 +4570,7 @@ export default function ChatView(props: ChatViewProps) {
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
+                                  !inFolder &&
                                   serverConfig?.environment.capabilities
                                     .requiredWorktreeBootstrap === true
                                 }

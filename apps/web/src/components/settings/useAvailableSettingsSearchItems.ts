@@ -115,7 +115,7 @@ export function useAvailableSettingsSearchItems() {
     hasSecretProvidersEnvironment,
   })
     .filter((item) => showsDefaultPermissions || item.id !== "default-permissions")
-    .filter((item) => showsT3Row(item.id))
+    .filter((item) => showsT3Row(item.id, item.to))
     .concat(lazurioItems);
   return browserSearchItems(items, sharedBrowser, browserProfiles);
 }
