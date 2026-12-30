@@ -1,6 +1,9 @@
+import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage-selection";
+import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
+import { usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
 import { isModelCostUnknown, type MergedUsage } from "@t3tools/shared/usageMerge";
-import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { useGT, useLocale, useMessages } from "gt-react";
+import { T, useGT, useLocale, useMessages, Var } from "gt-react";
+import type { ReactNode } from "react";
 
 import { ProviderInstanceIcon } from "~/components/chat/ProviderInstanceIcon";
 import { Button } from "~/components/ui/button";
@@ -39,20 +42,36 @@ export function PhoneUsageHeader({
 }
 
 export function PhoneUsageSpend({
+  environments,
   usage,
   loading,
   days,
   onDaysChange,
+  children,
 }: {
+  readonly environments: readonly EnvironmentUsageStatus[];
   /** Null until the first answer. */
   readonly usage: MergedUsage | null;
   readonly loading: boolean;
   readonly days: number;
   readonly onDaysChange: (days: number) => void;
+  /** What the numbers leave out. It shows also where there are none. */
+  readonly children: ReactNode;
 }) {
   const gt = useGT();
   const m = useMessages();
   const locale = useLocale();
+  if (environments.every(({ error, summary }) => error !== null && summary === null)) {
+    return (
+      <section className={styles.spend} aria-labelledby="phone-usage-spend">
+        <h2 id="phone-usage-spend">{gt`Tokens and cost`}</h2>
+        {children}
+      </section>
+    );
+  }
+  const unpricedShare = usage?.costQuality.unpricedShare ?? 0;
+  const unpriced = formatPercent(unpricedShare, undefined, locale);
+  const sources = environments.flatMap(({ summary }) => summary?.sources ?? []);
   const cost = (value: number) => (usage === null ? "–" : formatUsd(value, locale));
   const tokens = (value: number) => (usage === null ? "–" : formatTokens(value, locale));
   return (
@@ -85,6 +104,19 @@ export function PhoneUsageSpend({
           <dd>{tokens(usage?.totalTokens ?? 0)}</dd>
         </div>
       </dl>
+      {unpricedShare > 0 ? (
+        <p className={styles.note}>
+          <T>
+            API estimate excludes <Var>{unpriced}</Var> unpriced records.
+          </T>
+        </p>
+      ) : null}
+      {usageSourceMessages(sources, m).map((message) => (
+        <p key={message} className={styles.note}>
+          {message}
+        </p>
+      ))}
+      {children}
       {usage === null || usage.models.length === 0 ? null : (
         <ul className={styles.models}>
           {usage.models.map((model) => {

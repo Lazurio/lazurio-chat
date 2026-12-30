@@ -576,13 +576,20 @@ export function UsagePage() {
                   hiddenProviders={hiddenProviders}
                   now={limitsNow}
                 />
-                {phone && canReadDiagnostics ? (
+                {phone ? (
                   <PhoneUsageSpend
+                    environments={selectedEnvironments}
                     usage={shown === null ? null : merged}
                     loading={isPartial || isRefreshing || showingKept}
                     days={windowDays}
                     onDaysChange={selectWindow}
-                  />
+                  >
+                    <UsageCoverageNotice
+                      environments={selectedEnvironments}
+                      duplicateSources={merged.duplicateSources}
+                      contractMismatches={merged.contractMismatches}
+                    />
+                  </PhoneUsageSpend>
                 ) : null}
               </>
             ) : shown === null ? (

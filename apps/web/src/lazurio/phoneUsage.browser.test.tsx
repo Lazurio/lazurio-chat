@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import {
   USAGE_CONTRACT_VERSION,
   UsageDay,
+  UsageReadError,
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
@@ -42,9 +43,11 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
 });
 
 const HOUR = 3_600_000;
-const NOW = Date.parse("2026-03-17T12:00:00.000Z");
-const inHours = (hours: number) => new Date(NOW + hours * HOUR).toISOString();
-const limited = {
+// Chat keeps the last answer about a period, so each test has a day of its own.
+let now = Date.parse("2026-03-17T12:00:00.000Z");
+const inHours = (hours: number) => new Date(now + hours * HOUR).toISOString();
+/** 30% of the week is used, and it starts again in 50 hours. */
+const limitedProvider = () => ({
   ...CODEX_PROVIDER,
   usageLimits: {
     checkedAt: inHours(0),
@@ -59,7 +62,7 @@ const limited = {
       },
     ],
   },
-};
+});
 
 /** 12,000 tokens a day of the period for a quarter of a dollar, all on the last day. */
 function summary(input: UsageSummaryInput): UsageSummary {
@@ -112,7 +115,11 @@ function summary(input: UsageSummaryInput): UsageSummary {
   };
 }
 
-async function openUsage(width: number) {
+async function openUsage(
+  width: number,
+  answer: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError> = (input) =>
+    Effect.succeed(summary(input)),
+) {
   await using stack = new AsyncDisposableStack();
   stack.defer(() => appAtomRegistry.reset());
   stack.defer(() => void vi.restoreAllMocks());
@@ -120,16 +127,15 @@ async function openUsage(width: number) {
     status: "authenticated",
   });
   await page.viewport(width, 844);
-  vi.setSystemTime(NOW);
+  now += 24 * HOUR;
+  vi.setSystemTime(now);
   stack.defer(() => void vi.useRealTimers());
   fakeShell.resetShell();
   fakeShell.setShell({});
+  stack.use(answerRpc(WS_METHODS.serverGetUsageSummary, answer));
   stack.use(
-    answerRpc(WS_METHODS.serverGetUsageSummary, (input: UsageSummaryInput) =>
-      Effect.succeed(summary(input)),
-    ),
+    installFakeEnvironment([threadWithHistory("one", 1)], { providers: [limitedProvider()] }),
   );
-  stack.use(installFakeEnvironment([threadWithHistory("one", 1)], { providers: [limited] }));
   stack.use(await openApp("/usage"));
   const dialog = page.getByRole("dialog", { name: "Usage" });
   await expect.element(dialog, { timeout: 60_000 }).toBeVisible();
@@ -167,6 +173,32 @@ it("shows a phone what is left, when it comes back, and what was spent, without 
   for (const button of spend.element().querySelectorAll("button")) {
     expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(40);
   }
+});
+
+it("says on a phone what the numbers leave out", async () => {
+  const { app, dialog } = await openUsage(390, (input) => {
+    const { buckets, sources, ...rest } = summary(input);
+    return Effect.succeed({
+      ...rest,
+      buckets: buckets.map((bucket) => ({ ...bucket, records: 2, unpricedRecords: 1 })),
+      sources: sources.map((source) => ({ ...source, status: "partial", malformedRecords: 3 })),
+    });
+  });
+  await using _app = app;
+  const spend = dialog.getByRole("region", { name: "Tokens and cost" });
+  await expect.element(spend.getByText(/excludes 50\.0% unpriced records/)).toBeVisible();
+  await expect.element(spend.getByText(/^3 malformed .* may be incomplete/)).toBeVisible();
+});
+
+it("shows a phone the reason instead of zeros when usage cannot be read", async () => {
+  const { app, dialog } = await openUsage(390, () =>
+    Effect.fail(new UsageReadError({ reason: "scanFailed", detail: "No access" })),
+  );
+  await using _app = app;
+  const spend = dialog.getByRole("region", { name: "Tokens and cost" });
+  await expect.element(spend.getByText(/could not report usage/)).toBeVisible();
+  expect(spend.getByRole("button", { name: "7 days" }).query()).toBeNull();
+  expect(spend.element().textContent).not.toContain("$");
 });
 
 it("leaves the page of a computer as T3 Code has it", async () => {
