@@ -31,7 +31,8 @@ import {
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
 
-import { ShellModalHeader } from "../../lazurio/shellPanel";
+import { PhoneUsageHeader, PhoneUsageSpend } from "../../lazurio/PhoneUsage";
+import { ShellModalHeader, useShellPhoneHeader } from "../../lazurio/shellPanel";
 import { cn } from "../../lib/utils";
 import {
   handleHighlightedPinKeyDown,
@@ -214,15 +215,18 @@ export function UsagePage() {
     ),
   }));
   const metric = preferences.metric;
-  const showingLimits = metric === "limits";
+  // The phone's page has the limits and the usage together, of everything there is.
+  const phone = useShellPhoneHeader();
+  const showingLimits = phone || metric === "limits";
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [limitsNow, setLimitsNow] = useState(() => Date.now());
   const refreshingRef = useRef(false);
   const modalActionsRef = useRef<DialogPrimitive.Root.Actions | null>(null);
   const [priceDialog, setPriceDialog] = useState<{ readonly model?: string } | null>(null);
-  const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
+  const [chosenEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const hiddenProviders = new Set(preferences.hiddenProviders);
+  const selectedEnvironmentIds = phone ? null : chosenEnvironmentIds;
+  const hiddenProviders = new Set(phone ? [] : preferences.hiddenProviders);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const {
@@ -335,7 +339,7 @@ export function UsagePage() {
   const refreshWindow = () => {
     if (refreshingRef.current) return;
 
-    if (showingLimits) {
+    if (showingLimits && !phone) {
       refreshingRef.current = true;
       setIsRefreshing(true);
       void refreshLimits().finally(() => {
@@ -355,7 +359,7 @@ export function UsagePage() {
     }
     refreshingRef.current = true;
     setIsRefreshing(true);
-    void refresh(nextWindow).finally(() => {
+    void Promise.all([refresh(nextWindow), phone ? refreshLimits() : undefined]).finally(() => {
       refreshingRef.current = false;
       setIsRefreshing(false);
     });
@@ -544,7 +548,11 @@ export function UsagePage() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <ShellModalHeader onClose={() => modalActionsRef.current?.close()} />
         <header className="@container/usage-header flex min-h-12 shrink-0 items-center gap-1 border-b ps-5 pe-2">
-          {topbarContent}
+          {phone ? (
+            <PhoneUsageHeader refreshing={isRefreshing} onRefresh={refreshWindow} />
+          ) : (
+            topbarContent
+          )}
           <AppRouteModalClose />
         </header>
 
@@ -563,11 +571,28 @@ export function UsagePage() {
                     : gt`Select an environment to see usage.`}
               </p>
             ) : showingLimits ? (
-              <UsageLimitsSection
-                selectedEnvironmentIds={selectedEnvironmentIds}
-                hiddenProviders={hiddenProviders}
-                now={limitsNow}
-              />
+              <>
+                <UsageLimitsSection
+                  selectedEnvironmentIds={selectedEnvironmentIds}
+                  hiddenProviders={hiddenProviders}
+                  now={limitsNow}
+                />
+                {phone ? (
+                  <PhoneUsageSpend
+                    environments={selectedEnvironments}
+                    usage={shown === null ? null : merged}
+                    loading={isPartial || isRefreshing || showingKept}
+                    days={windowDays}
+                    onDaysChange={selectWindow}
+                  >
+                    <UsageCoverageNotice
+                      environments={selectedEnvironments}
+                      duplicateSources={merged.duplicateSources}
+                      contractMismatches={merged.contractMismatches}
+                    />
+                  </PhoneUsageSpend>
+                ) : null}
+              </>
             ) : shown === null ? (
               <UsageSkeleton />
             ) : !canReadDiagnostics ? (

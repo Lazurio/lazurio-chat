@@ -1514,14 +1514,17 @@ function useKeybindingCatalog() {
   const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
   const m = useMessages();
   const showsRow = useShowsT3Row();
+  const shows = (command: KeybindingCommand) => showsRow(keybindingSearchAnchorId(command));
+  // A hidden shortcut does not act, so it must not take the keys of a visible one either.
   const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []).filter(({ command }) =>
-    showsRow(keybindingSearchAnchorId(command)),
+    shows(command),
   );
   return {
-    commandOptions: buildKeybindingCommandOptions(merged, m).filter((command) =>
-      showsRow(keybindingSearchAnchorId(command)),
+    commandOptions: buildKeybindingCommandOptions(merged, m).filter(shows),
+    // The rows bring back every command without a shortcut.
+    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m).filter(
+      ({ command }) => shows(command),
     ),
-    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
   };
 }
 

@@ -1,7 +1,7 @@
 // An in-process environment for app render scenarios: a fetch stub for its HTTP API and a
 // session that answers the shell, thread and config subscriptions from fixtures. Other RPCs
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.
-import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import {
   EnvironmentId,
   MessageId,
@@ -629,6 +629,8 @@ export function installFakeEnvironment(
     readonly settings?: Record<string, unknown>;
     readonly scratchWorkspaceRoot?: string;
     readonly capabilities?: Record<string, unknown>;
+    /** What this session may do, everything a person may unless given. */
+    readonly scopes?: ReadonlyArray<AuthEnvironmentScope>;
     /** The host's managed Folder and main Chat. */
     readonly managed?: Pick<ServerConfig, "lazurioManagedFolder" | "lazurioMainChat">;
     /** Groups the project with its copy on another machine. */
@@ -667,7 +669,7 @@ export function installFakeEnvironment(
       return json({
         authenticated: true,
         auth,
-        scopes: AuthStandardClientScopes,
+        scopes: options?.scopes ?? AuthStandardClientScopes,
         sessionMethod: "browser-session-cookie",
         expiresAt: "2099-01-01T00:00:00.000Z",
       });

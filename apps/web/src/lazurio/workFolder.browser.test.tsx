@@ -1,10 +1,12 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection is fake, as in the other tests of the whole app.
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { AuthSourceControlWriteScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
 } from "@t3tools/contracts/orchestrationV2";
+import type { GitPreparePullRequestThreadInput } from "@t3tools/contracts/git";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import type { ScheduledTaskUpsertInput } from "@t3tools/contracts/scheduledTask";
 import type * as Context from "effect/Context";
@@ -16,8 +18,10 @@ import { cdp, page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 // The routes load these lazily; importing them here keeps their first transform out of the timeout.
 import "~/components/ChatView";
+import "~/components/pullRequest/PullRequestsPage";
 import "~/components/settings/ScheduledTasksSettings";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { fakeApprovals } from "../../test/fakeApprovals";
 import {
   answerRpc,
   ENVIRONMENT_ID,
@@ -114,4 +118,49 @@ it.each(places)("saves a new scheduled task $where", async (given) => {
   await vi.waitFor(() =>
     expect(saved.map((input) => input.workspaceStrategy.type)).toEqual([given.strategy]),
   );
+});
+
+it.each(places)("hands a pull request's conflicts to a new Chat $where", async (given) => {
+  await page.viewport(1440, 900);
+  const prepared: GitPreparePullRequestThreadInput[] = [];
+  using github = fakeApprovals();
+  github.detail = { ...github.detail, mergeability: "conflicting" };
+  // Without a checkout to prepare, the right to write to Git is not needed.
+  const scopes = AuthStandardClientScopes.filter(
+    (scope) => given.asks || scope !== AuthSourceControlWriteScope,
+  );
+  using _environment = installFakeEnvironment([], { ...given.environment, scopes });
+  using _prepare = answerRpc(
+    WS_METHODS.gitPreparePullRequestThread,
+    (input: GitPreparePullRequestThreadInput) => {
+      prepared.push(input);
+      return Effect.never;
+    },
+  );
+  const search = new URLSearchParams({
+    involvement: "all",
+    state: "all",
+    repository: "acme/web",
+    number: "42",
+    selectedHost: "github.com",
+    selectedProjectId: PROJECT_ID,
+    selectedEnvironmentId: ENVIRONMENT_ID,
+  });
+  await using app = await openApp(`/pull-requests?${search}`);
+  const resolve = page.getByRole("button", { name: "Resolve conflicts" });
+  await expect.element(resolve).toBeEnabled();
+  expect(page.getByRole("button", { name: "Check out", exact: true }).elements()).toHaveLength(
+    given.asks ? 1 : 0,
+  );
+  await userEvent.click(resolve);
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toMatch(/^\/draft\//));
+  if (given.asks) {
+    await vi.waitFor(() => expect(prepared.map(({ mode }) => mode)).toEqual(["worktree"]));
+    return;
+  }
+  // The agent is told to make the checkout, and nothing asks the server for one.
+  await expect
+    .element(page.getByTestId("composer-editor").getByText(/check it out first/))
+    .toBeVisible();
+  expect(prepared).toEqual([]);
 });
