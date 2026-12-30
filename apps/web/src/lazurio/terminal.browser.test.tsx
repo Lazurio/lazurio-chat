@@ -99,8 +99,8 @@ it.each([
   expect(newTab.getByText("Terminal", { exact: true }).elements()).toHaveLength(
     given.shown ? 1 : 0,
   );
-  // The shortcut came first, so its drawer would be here by now.
-  expect(drawer() !== null).toBe(given.shown);
+  // The shortcut came first, so its drawer is here by now, or still loads.
+  await settles(() => expect(drawer() !== null).toBe(given.shown));
 });
 
 it("offers it among a phone's options only once turned on", async () => {
@@ -157,5 +157,16 @@ it("is one switch in Settings, with its own settings behind it", async () => {
     await settles(() =>
       expect(saved.at(-1)).toMatchObject({ patch: { lazurioTerminal: !given.on } }),
     );
+  }
+});
+
+it("lists its shortcuts in Settings only once turned on", async () => {
+  const settings = page.getByRole("dialog", { name: "Settings" });
+  for (const given of [HIDDEN, TURNED_ON]) {
+    await using _app = await open(given, "/settings/keybindings");
+    // All groups come at once, and this one is after the terminal's.
+    await expect.element(settings.getByRole("heading", { name: "Preview & diff" })).toBeVisible();
+    const shortcuts = settings.getByRole("heading", { name: /^Terminal: / });
+    await settles(() => expect(shortcuts.elements().length > 0).toBe(given.shown));
   }
 });

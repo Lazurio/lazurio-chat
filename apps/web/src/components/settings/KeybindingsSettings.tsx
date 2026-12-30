@@ -1514,14 +1514,13 @@ function useKeybindingCatalog() {
   const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
   const m = useMessages();
   const showsRow = useShowsT3Row();
-  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []).filter(({ command }) =>
-    showsRow(keybindingSearchAnchorId(command)),
-  );
+  const shows = (command: KeybindingCommand) => showsRow(keybindingSearchAnchorId(command));
+  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
   return {
-    commandOptions: buildKeybindingCommandOptions(merged, m).filter((command) =>
-      showsRow(keybindingSearchAnchorId(command)),
+    commandOptions: buildKeybindingCommandOptions(merged, m).filter(shows),
+    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m).filter(
+      ({ command }) => shows(command),
     ),
-    allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
   };
 }
 
