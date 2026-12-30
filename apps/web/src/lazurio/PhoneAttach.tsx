@@ -1,6 +1,5 @@
 import { T, useGT } from "gt-react";
 import { CameraIcon, FileIcon, ImageIcon, KeyRoundIcon, XIcon } from "lucide-react";
-import { useState } from "react";
 
 import { composerFloatingLayerProps } from "~/components/chat/composerEventScope";
 import { Button } from "~/components/ui/button";
@@ -29,20 +28,16 @@ export function PhoneAttachButton({
   readonly onAddSecret?: (() => void) | undefined;
 }) {
   const gt = useGT();
-  const [open, setOpen] = useState(false);
   return (
-    <Menu open={open} onOpenChange={setOpen}>
+    <Menu>
       <MenuTrigger
         render={<Button type="button" variant="ghost" size="icon-sm" aria-label={gt`Attach`} />}
       />
       <MenuPopup {...composerFloatingLayerProps}>
         <div className={styles.attach}>
-          {/* The menu has the name of its button. A tap beside it closes it too. */}
+          {/* The menu itself has the name of its button. */}
           <div className={styles.sheetHead} aria-hidden="true">
             <h2>{gt`Attach`}</h2>
-            <button type="button" tabIndex={-1} onClick={() => setOpen(false)}>
-              <XIcon />
-            </button>
           </div>
           <MenuItem onClick={() => onOpenPicker("camera")}>
             <CameraIcon />
@@ -67,6 +62,12 @@ export function PhoneAttachButton({
               </span>
             </MenuItem>
           ) : null}
+          {/* Drawn in the head. Last here, so that the arrow keys start with what to attach. */}
+          <div className={styles.attachClose}>
+            <MenuItem aria-label={gt`Close`}>
+              <XIcon />
+            </MenuItem>
+          </div>
         </div>
       </MenuPopup>
     </Menu>

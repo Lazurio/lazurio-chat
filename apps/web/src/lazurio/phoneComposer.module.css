@@ -324,6 +324,12 @@
   width: 22px;
   height: 22px;
 }
+.attach {
+  position: relative;
+}
+.attach .sheetHead {
+  min-height: 60px;
+}
 .attach :global([role="menuitem"]) {
   min-height: 56px;
   gap: 14px;
@@ -337,6 +343,19 @@
   color: var(--foreground);
   opacity: 1;
   stroke-width: 1.75;
+}
+.attach .attachClose :global([role="menuitem"]) {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+}
+.attach .attachClose svg {
+  color: var(--muted-foreground);
 }
 .attach small {
   display: block;
@@ -447,5 +466,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .effortTrack b {
     transition: width 0.12s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global([data-slot="popover-popup"]):has(.sheetHead),
+  :global([data-slot="menu-popup"]):has(.attach) {
+    transition: none;
   }
 }

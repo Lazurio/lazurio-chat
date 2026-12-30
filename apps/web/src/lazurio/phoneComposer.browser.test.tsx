@@ -216,6 +216,18 @@ it("offers what to attach in a sheet from below, at rest and while writing", asy
     ["", null, true],
   ]);
   await expect.element(model).toBeVisible();
+
+  // Closing has a name of its own, and nothing moves for whoever asked for less motion.
+  await cdp().send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  await tap(attach);
+  await expect.element(menu).toBeVisible();
+  const sheetOfMenu = document.querySelector('[data-slot="menu-popup"]')!;
+  expect(getComputedStyle(sheetOfMenu).transitionProperty).toBe("none");
+  await tap(menu.getByRole("menuitem", { name: "Close" }));
+  await expect.element(menu).not.toBeInTheDocument();
+  await cdp().send("Emulation.setEmulatedMedia", { features: [] });
 });
 
 it("keeps sending in the row where there is no voice input", async () => {
