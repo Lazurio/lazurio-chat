@@ -85,9 +85,12 @@ export const connectToOwnPages = async (
   const closing = new Map<string, () => void>();
   let lastOrder = 0;
 
+  /** What comes after the answer to a command of ours. */
+  const next = new Map<number, () => void>();
   /** A command that is not Playwright's. Its id is below zero, so that the answer ends here. */
-  const order = (method: string, params: object, sessionId?: string) => {
+  const order = (method: string, params: object, sessionId?: string, then?: () => void) => {
     lastOrder -= 1;
+    if (then) next.set(lastOrder, then);
     send({ id: lastOrder, method, params, sessionId });
   };
   // Playwright expects a task of its own for every message.
@@ -103,8 +106,11 @@ export const connectToOwnPages = async (
       } else if (opening.size > 0) {
         undecided.push(message);
       } else {
-        if (waitingForDebugger) order("Runtime.runIfWaitingForDebugger", {}, sessionId);
-        order("Target.detachFromTarget", { sessionId });
+        const letGo = () => order("Target.detachFromTarget", { sessionId });
+        // A new worker cannot take the command yet. To let go before it has would drop the command,
+        // and the worker would wait forever, with every page that waits for it.
+        if (waitingForDebugger) order("Runtime.runIfWaitingForDebugger", {}, sessionId, letGo);
+        else letGo();
       }
     }
   };
@@ -120,7 +126,11 @@ export const connectToOwnPages = async (
   socket.addEventListener("message", ({ data }) => {
     const message = JSON.parse(data as string) as Message;
     const { id = 0, result } = message;
-    if (id < 0) return;
+    if (id < 0) {
+      next.get(id)?.();
+      next.delete(id);
+      return;
+    }
     unanswered.delete(id);
     // A frame comes with the session of its page. The browser itself comes only when it is asked for.
     if (
