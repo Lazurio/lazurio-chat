@@ -12,6 +12,7 @@ import { mSource, msg } from "gt-react";
 import { APP_VERSION } from "./branding";
 import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage";
 import type { MessageResolver } from "./i18n/messages";
+import { T3_CODE_VERSION } from "./lazurio/t3Version";
 
 export interface VersionMismatch {
   readonly clientVersion: string;
@@ -85,8 +86,21 @@ export function resolveVersionMismatch(
 export function resolveServerConfigVersionMismatch(
   serverConfig: Pick<ServerConfig, "environment"> | null | undefined,
   resolve: MessageResolver = mSource,
+  clientVersion: string = APP_VERSION,
+  t3CodeVersion: string | null = T3_CODE_VERSION,
 ): VersionMismatch | null {
-  return resolveVersionMismatch(serverConfig?.environment.serverVersion, APP_VERSION, resolve);
+  const environment = serverConfig?.environment;
+  if (!environment || t3CodeVersion === null) {
+    return resolveVersionMismatch(environment?.serverVersion, clientVersion, resolve);
+  }
+  // Lazurio numbers its releases itself, so only the T3 Code versions under them say whether the
+  // two fit. The result still names the releases: that is what people see and an update installs.
+  const mismatch = resolveVersionMismatch(
+    environment.t3CodeVersion ?? environment.serverVersion,
+    t3CodeVersion,
+    resolve,
+  );
+  return mismatch && { ...mismatch, clientVersion, serverVersion: environment.serverVersion };
 }
 
 export function resolveServerSelfUpdateCapability(
