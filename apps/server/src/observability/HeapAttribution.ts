@@ -4,6 +4,8 @@ import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import * as Tracer from "effect/Tracer";
 
+import { serverSpans } from "./SpanSilence.ts";
+
 const MB = 1024 * 1024;
 // Smaller growth is noise from concurrent fibers; an attribute on every span would bloat exports.
 const SPAN_GROWTH_ATTRIBUTE_BYTES = 8 * MB;
@@ -41,9 +43,11 @@ export const make = (tracer: Tracer.Tracer, heapUsed: () => number = readHeapUse
         const span = tracer.span(options);
         const startHeap = heapUsed();
         open.set(span, { name: options.name, startHeap, startTick: tick });
+        serverSpans.event(options.name, false);
         const end = span.end.bind(span);
         span.end = (endTime, exit) => {
           open.delete(span);
+          serverSpans.event(options.name, true);
           const growthBytes = heapUsed() - startHeap;
           if (growthBytes >= SPAN_GROWTH_ATTRIBUTE_BYTES) {
             span.attribute("memory.heap_growth_bytes", growthBytes);

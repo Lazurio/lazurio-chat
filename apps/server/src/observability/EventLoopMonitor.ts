@@ -18,11 +18,15 @@ import * as Semaphore from "effect/Semaphore";
 
 import * as ServerConfig from "../config.ts";
 import * as AnalyticsService from "../telemetry/AnalyticsService.ts";
+import * as MainThreadWait from "./MainThreadWait.ts";
 import * as Metrics from "./Metrics.ts";
+import { serverSpans, type SpanSilenceReport } from "./SpanSilence.ts";
 
 // Lag is measured against this timer, so a stall can be undercounted by up to LAG_TIMER_MS.
 const LAG_TIMER_MS = 1000;
 const STALL_THRESHOLD_MS = 2000;
+// How late the timer may be before the worker looks at what the main thread waits for.
+const WAIT_LOOK_AFTER_MS = 250;
 const SAMPLE_INTERVAL = "30 seconds";
 const STALL_LOG_MAX_BYTES = 256 * 1024;
 // Long enough that users felt it. Shorter stalls stay in the log only.
@@ -60,6 +64,8 @@ export interface EventLoopReadings {
   /** One-minute load average, undefined on Windows. */
   readonly loadAverage: number | undefined;
   readonly cpuCount: number;
+  /** What the main thread waited for while its timer was late, for the stall log. */
+  readonly reason?: Partial<MainThreadWait.MainThreadWaitReport & SpanSilenceReport>;
 }
 
 /**
@@ -70,9 +76,13 @@ export interface EventLoopReadings {
 export const makeLagTracker = (timerMs: number, startedAt: number) => {
   let previousAt = startedAt;
   let maxLagMs = 0;
+  /** True when this gap is the largest since the last take. */
   const tick = (now: number) => {
-    maxLagMs = Math.max(maxLagMs, now - previousAt - timerMs);
+    const lagMs = now - previousAt - timerMs;
     previousAt = now;
+    if (lagMs <= maxLagMs) return false;
+    maxLagMs = lagMs;
+    return true;
   };
   return {
     tick,
@@ -87,7 +97,16 @@ export const makeLagTracker = (timerMs: number, startedAt: number) => {
 
 const makeNodeSampler = Effect.gen(function* () {
   const lag = makeLagTracker(LAG_TIMER_MS, NodePerfHooks.performance.now());
-  yield* Effect.sync(() => lag.tick(NodePerfHooks.performance.now())).pipe(
+  const wait = yield* MainThreadWait.make({ lateMs: LAG_TIMER_MS + WAIT_LOOK_AFTER_MS });
+  let pastStartup = false;
+  let silence: SpanSilenceReport | undefined;
+  const beat = () => {
+    wait.beat();
+    // Taken on every beat, so a silence never reaches further back than the last timer.
+    const taken = serverSpans.take();
+    if (lag.tick(NodePerfHooks.performance.now())) silence = taken;
+  };
+  yield* Effect.sync(beat).pipe(
     Effect.repeat(Schedule.spaced(`${LAG_TIMER_MS} millis`)),
     Effect.forkScoped,
   );
@@ -101,6 +120,9 @@ const makeNodeSampler = Effect.gen(function* () {
     const nextSampledAt = NodePerfHooks.performance.now();
     const memory = process.memoryUsage();
     const loop = NodePerfHooks.performance.eventLoopUtilization(nextElu, elu);
+    beat();
+    const reason = { ...wait.take(), ...silence };
+    silence = undefined;
     const readings: EventLoopReadings = {
       delayMaxMs: Math.round(lag.take(nextSampledAt)),
       activeMs: loop.active,
@@ -119,7 +141,12 @@ const makeNodeSampler = Effect.gen(function* () {
       // Windows has no load average and reports 0, which a running process never sees elsewhere.
       loadAverage: NodeOS.loadavg()[0] || undefined,
       cpuCount: NodeOS.availableParallelism(),
+      reason,
     };
+    // The worker takes about 7 MB, so only a server that has stalled once runs it. The first
+    // sample covers startup, which is expected to be late.
+    if (pastStartup && stallMs(readings) !== undefined) wait.start();
+    pastStartup = true;
     elu = nextElu;
     usage = nextUsage;
     sampledAt = nextSampledAt;
@@ -152,7 +179,7 @@ export interface StallLogOptions {
   readonly maxBytes: number;
 }
 
-const layerWith = (
+export const layerWith = (
   makeSampler: Effect.Effect<Effect.Effect<EventLoopReadings>, never, Scope.Scope>,
   stallLog: StallLogOptions,
 ) =>
@@ -232,7 +259,7 @@ const layerWith = (
           });
         }
         if (stallSink !== undefined) {
-          yield* encodeStallLine({ time: detectedAt, ...attributes }).pipe(
+          yield* encodeStallLine({ time: detectedAt, ...attributes, ...readings.reason }).pipe(
             Effect.flatMap((line) =>
               Effect.try({
                 try: () => stallSink.write(`${line}\n`),
