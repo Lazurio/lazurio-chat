@@ -727,6 +727,16 @@ export function resumeTurnInput(input: ProviderAdapterResumeTurnInput): Provider
   };
 }
 
+/** What `startTurn` would get for a message that is still being typed. */
+export interface ProviderAdapterPrepareTurnInput {
+  readonly agentFeedback: AgentFeedbackMode;
+  readonly appThread: OrchestrationV2AppThread;
+  readonly modelSelection: ModelSelection;
+  readonly runtimePolicy: ProviderAdapterRuntimePolicy;
+  /** The provider thread to resume; absent for a thread that has none yet. */
+  readonly providerThread?: OrchestrationV2ProviderThread;
+}
+
 export interface ProviderAdapterSteerInput {
   readonly threadId: ThreadId;
   readonly runId: RunId;
@@ -1009,6 +1019,15 @@ export interface ProviderAdapterSessionRuntime {
   readonly resumeTurn?: (
     input: ProviderAdapterResumeTurnInput,
   ) => Effect.Effect<void, ProviderAdapterError>;
+  /**
+   * Starts, on a session nobody else sees, the process that `startTurn` would start, and sends it
+   * nothing. The next turn start of the thread takes it over if it would start exactly the same;
+   * otherwise it ends unused, at the latest with the scope. Only for an adapter that sets
+   * `preparesTurns`.
+   */
+  readonly prepareTurn?: (
+    input: ProviderAdapterPrepareTurnInput,
+  ) => Effect.Effect<void, ProviderAdapterError, Scope.Scope>;
   readonly compactThread?: (
     input: ProviderAdapterTurnInput,
   ) => Effect.Effect<void, ProviderAdapterError>;
@@ -1168,6 +1187,8 @@ export class ProviderAdapter extends Context.Service<
     readonly requiresInstallationWhileRunning?: boolean;
     /** Start importing code in the background without constructing a session or running the CLI. */
     readonly preload?: Effect.Effect<void>;
+    /** Its sessions have `prepareTurn`. */
+    readonly preparesTurns?: true;
     /** Captured before opening each runtime. */
     readonly viewedIdlePolicy?: () => ViewedIdlePolicy;
     readonly getCapabilities: () => Effect.Effect<

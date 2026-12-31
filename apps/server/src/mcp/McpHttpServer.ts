@@ -378,6 +378,7 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     );
   };
   const lookupScope = yield* Effect.scope;
+  const providerSessions = yield* Effect.serviceOption(McpProviderSessions.McpProviderSessions);
   // Every request reads it, and a remote added mid-thread shows the tools within a minute.
   const forgeOfThread = yield* Cache.make({
     capacity: 1_000,
@@ -388,8 +389,18 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
         : projections.value.getThreadShell(threadId).pipe(
             Effect.flatMap((thread) =>
               thread === null
+                ? // Its agent started while the first message was still being typed.
+                  Option.match(providerSessions, {
+                    onNone: () => Effect.undefined,
+                    onSome: (sessions) =>
+                      Effect.map(sessions.read(threadId), (session) => session?.mcpProject?.id),
+                  })
+                : Effect.succeed(thread.projectId),
+            ),
+            Effect.flatMap((projectId) =>
+              projectId === undefined
                 ? Effect.undefined
-                : pullRequests.value.servesProject(thread.projectId),
+                : pullRequests.value.servesProject(projectId),
             ),
             Effect.orElseSucceed(() => undefined),
           ),

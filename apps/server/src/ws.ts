@@ -190,6 +190,7 @@ import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
 import * as McpAppRequests from "./mcpApps/McpAppRequests.ts";
 import * as McpSignIn from "./mcpApps/McpSignIn.ts";
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
+import * as StartWhileTyping from "./orchestration-v2/StartWhileTyping.ts";
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
@@ -3445,6 +3446,7 @@ const layerWsRpc = (
         const threadManagement = yield* ThreadManagementService.ThreadManagementService;
         const intakeContext = yield* Effect.context<
           | ThreadManagementService.ThreadManagementService
+          | StartWhileTyping.StartWhileTyping
           | ThreadLaunchService.ThreadLaunchService
           | FileSystem.FileSystem
           | ServerConfig.ServerConfig
@@ -3464,6 +3466,7 @@ const layerWsRpc = (
         const agentMcpServers = yield* AgentMcpServers.AgentMcpServers;
         const analytics = yield* AnalyticsService.AnalyticsService;
         const originProps = clientAnalyticsProps;
+        const startWhileTyping = yield* StartWhileTyping.StartWhileTyping;
         const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
         const threadViewers = yield* ThreadViewers.ThreadViewers;
         const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
@@ -3855,6 +3858,8 @@ const layerWsRpc = (
                   }),
               ),
             ),
+          [ORCHESTRATION_V2_WS_METHODS.startWhileTyping]: (input) =>
+            startWhileTyping.typing({ ...input, owner: currentSession.sessionId }),
           [ORCHESTRATION_V2_WS_METHODS.launchThread]: (input) =>
             Effect.annotateCurrentSpan({
               "orchestration_v2.command_id": input.commandId,

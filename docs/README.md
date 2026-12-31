@@ -20,6 +20,8 @@ The terminal is hidden, on a computer and on a phone, and with it project script
 
 On a phone the message composer has a layout of this project's own until upstream has a good one; see [the message composer on a phone](./internals/lazurio-phone-composer.md).
 
+A server can start the agent while its message is still being typed; this is off. See [starting the agent while its message is typed](./internals/lazurio-start-while-typing.md).
+
 In Lazurio, Usage on a phone is one page: what is left of the limits and when they reset, then the tokens and the cost. The choice of environments and providers stays on a computer.
 
 Report a fault in [this repository's issues](https://github.com/Lazurio/lazurio-chat/issues), without names, conversations, addresses or tokens. Vulnerabilities go through the [security policy](../SECURITY.md).

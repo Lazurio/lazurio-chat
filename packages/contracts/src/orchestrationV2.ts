@@ -4563,6 +4563,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
   launchThread: "orchestration.launchThread",
+  startWhileTyping: "orchestration.startWhileTyping",
   subscribeShell: "orchestration.subscribeShell",
   subscribeThread: "orchestration.subscribeThread",
   subscribeCommandOutput: "orchestration.subscribeCommandOutput",
@@ -4663,6 +4664,25 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   ),
 });
 export type OrchestrationV2ThreadLaunchInput = typeof OrchestrationV2ThreadLaunchInput.Type;
+
+/**
+ * Says that a person is typing a message for this thread. It carries what the send will carry
+ * besides the message, never any of its text. The server may ignore it.
+ */
+export const OrchestrationV2StartWhileTypingInput = Schema.Struct({
+  threadId: ThreadId,
+  modelSelection: ModelSelection,
+  /** Set while the thread is a draft that only this client knows. */
+  newThread: Schema.optionalKey(
+    Schema.Struct({
+      projectId: ProjectId,
+      runtimeMode: RuntimeMode,
+      interactionMode: ProviderInteractionMode,
+      worktreePath: Schema.NullOr(NonBlankString),
+    }),
+  ),
+});
+export type OrchestrationV2StartWhileTypingInput = typeof OrchestrationV2StartWhileTypingInput.Type;
 
 export const OrchestrationV2ThreadLaunchResult = Schema.Struct({
   threadId: ThreadId,
@@ -5448,6 +5468,10 @@ export const OrchestrationV2RpcSchemas = {
   launchThread: {
     input: OrchestrationV2ThreadLaunchInput,
     output: OrchestrationV2ThreadLaunchResult,
+  },
+  startWhileTyping: {
+    input: OrchestrationV2StartWhileTypingInput,
+    output: Schema.Void,
   },
   subscribeShell: {
     input: OrchestrationV2SubscribeShellInput,

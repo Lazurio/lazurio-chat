@@ -93,6 +93,7 @@ import {
 } from "./RestartBackgroundNote.ts";
 import * as CommandOutputHub from "./CommandOutputHub.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as PreparedSessions from "./PreparedSessions.ts";
 import * as ProviderEventIngestor from "./ProviderEventIngestor.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
@@ -306,6 +307,11 @@ export interface ProviderSessionManagerV2Shape {
     // Until it closes, another thread's open keeps this process, even after an outside update.
     Scope.Scope
   >;
+  /**
+   * Starts the agent that this thread's next turn would start, while its message is still being
+   * typed. It stays outside every session here until that turn takes it, and ends by itself.
+   */
+  readonly prepare: (input: PreparedSessions.PrepareSessionInput) => Effect.Effect<void>;
   /** Refuses, before any workspace change, a session `open` would refuse for its driver. */
   readonly checkCompatible: (input: {
     readonly providerSessionId: ProviderSessionId;
@@ -649,7 +655,7 @@ export const layerWithOptions = (
         ),
       });
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
-        function* (threadId: ThreadId) {
+        function* (threadId: ThreadId, draft?: OrchestrationV2AppThread) {
           if (Option.isNone(serverSettings))
             return {
               mcpProject: undefined,
@@ -661,7 +667,7 @@ export const layerWithOptions = (
           return yield* Effect.gen(function* () {
             const settings = yield* serverSettings.value.getSettings;
             settingsRead = settings;
-            const thread = yield* projectionStore.getThread(threadId);
+            const thread = draft ?? (yield* projectionStore.getThread(threadId));
             const mcp = {
               mcpProject: mcpProjectFor(settings, thread),
               tools: resolveAgentTools(settings, thread.projectId, thread.toolOverrides),
@@ -902,6 +908,8 @@ export const layerWithOptions = (
       const prepareMcpSession = (
         threadId: ThreadId,
         providerInstanceId: ProviderInstanceId,
+        /** The thread, while only a client knows it. */
+        draft?: OrchestrationV2AppThread,
       ): Effect.Effect<PreparedMcpCredential> =>
         mcpPrepareLock.withLock(
           threadId,
@@ -912,7 +920,7 @@ export const layerWithOptions = (
               browser: browserToolsAvailable,
               device: deviceToolsAvailable,
               tools: configured,
-            } = yield* agentAccessSettings(threadId);
+            } = yield* agentAccessSettings(threadId, draft);
             const routedFingerprint = mcpGatewayEnabled ? configured.fingerprint : undefined;
             const tools = yield* withEnvironmentReferences(threadId, configured);
             const capabilities = new Set<import("../mcp/McpInvocationContext.ts").McpCapability>([
@@ -931,7 +939,9 @@ export const layerWithOptions = (
             if (Option.getOrElse(backgroundWait, () => false)) {
               capabilities.add("background-wait");
             }
-            const subagent = yield* projectionStore.getThread(threadId).pipe(
+            const subagent = yield* (
+              draft === undefined ? projectionStore.getThread(threadId) : Effect.succeed(draft)
+            ).pipe(
               Effect.map((thread) => thread.lineage.relationshipToParent === "subagent"),
               Effect.orElseSucceed(() => false),
             );
@@ -3966,8 +3976,84 @@ export const layerWithOptions = (
           ),
         );
 
+      const preparedSessions: PreparedSessions.PreparedSessions =
+        PreparedSessions.makePreparedSessions({
+          parentScope: sessionScopes,
+          isLive: ({ appThread }) =>
+            Ref.get(sessions).pipe(
+              Effect.map((current) =>
+                [...current.values()].some((entry) => entry.attachedThreadIds.has(appThread.id)),
+              ),
+            ),
+          start: Effect.fn("ProviderSessionManager.startPrepared")(function* (input) {
+            const { appThread, modelSelection, runtimePolicy } = input;
+            const threadId = appThread.id;
+            const { instanceId } = modelSelection;
+            const adapter = yield* registry.get(instanceId);
+            if (adapter.preparesTurns !== true) return;
+            yield* Effect.raceFirst(
+              adapter.retired ?? Effect.never,
+              adapter.superseded ?? Effect.never,
+            ).pipe(
+              Effect.andThen(
+                Effect.suspend(() => preparedSessions.dropInstance(instanceId)).pipe(
+                  Effect.forkIn(layerScope),
+                ),
+              ),
+              Effect.forkScoped,
+            );
+            // The credential that the thread's own session finds and keeps. It goes when no session came.
+            yield* Effect.acquireRelease(
+              prepareMcpSession(threadId, instanceId, appThread),
+              ({ issued, mcpCredentialId }) =>
+                Effect.gen(function* () {
+                  if (mcpCredentialId === undefined) return;
+                  dropMcpCredentialReservation(threadId, mcpCredentialId);
+                  const kept =
+                    isMcpCredentialReserved(threadId, mcpCredentialId) ||
+                    [...(yield* Ref.get(sessions)).values()].some(
+                      (entry) => entry.mcpCredentialIdByThread.get(threadId) === mcpCredentialId,
+                    );
+                  if (issued && !kept) yield* clearMcpSession(threadId, mcpCredentialId);
+                }),
+            );
+            yield* agentScope.clear(threadId);
+            const runtime = yield* adapter.openSession({
+              threadId,
+              providerSessionId: yield* idAllocator.allocate.providerSession({
+                providerInstanceId: instanceId,
+                threadId,
+              }),
+              modelSelection,
+              runtimePolicy,
+              promptSuggestions: promptSuggestionsEnabled,
+              backgroundCompaction: backgroundCompactionEnabled,
+            });
+            yield* (
+              runtime.prepareTurn?.({
+                agentFeedback: yield* agentFeedbackMode,
+                appThread,
+                modelSelection,
+                runtimePolicy,
+                ...(input.providerThread === undefined
+                  ? {}
+                  : { providerThread: input.providerThread }),
+              }) ?? Effect.void
+            );
+          }),
+        });
+
+      // Tools and instructions follow the settings, and an agent reads both when it starts.
+      if (Option.isSome(serverSettings)) {
+        yield* serverSettings.value.streamChanges.pipe(
+          Stream.runForEach(() => preparedSessions.dropAll),
+          Effect.forkIn(layerScope),
+        );
+      }
+
       return ProviderSessionManagerV2.of({
         shutdown,
+        prepare: preparedSessions.prepare,
         checkCompatible: Effect.fn("ProviderSessionManagerV2.checkCompatible")(function* (input) {
           const live = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));
           yield* checkDriver(input, live?.runtime.driver ?? (yield* lookupAdapter(input)).driver);
@@ -4108,7 +4194,9 @@ export const layerWithOptions = (
               // Added before the adapter's finalizers so it runs after them: the pump drains shutdown events first.
               const sessionClosed = yield* Deferred.make<void>();
               yield* Scope.addFinalizer(sessionScope, Deferred.done(sessionClosed, Exit.void));
-              yield* agentScope.clear(input.threadId);
+              // An agent that waits for this thread has its scope already.
+              if (!(yield* preparedSessions.threadOpens(input.threadId)))
+                yield* agentScope.clear(input.threadId);
               const viewedIdlePolicy = adapter.viewedIdlePolicy?.();
               const requestIdleRelease =
                 adapter.requiresInstallationWhileRunning || adapter.superseded !== undefined
@@ -4327,6 +4415,7 @@ export const layerWithOptions = (
           ),
         closeInstance: Effect.fn("ProviderSessionManager.closeInstance")(
           function* (instanceId) {
+            yield* preparedSessions.dropInstance(instanceId);
             const active = [...(yield* Ref.get(sessions)).values()].filter(
               (entry) => entry.runtime.instanceId === instanceId,
             );
