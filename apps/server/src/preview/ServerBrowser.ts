@@ -143,6 +143,11 @@ interface ServerBrowserContextsFactory {
   readonly pagePainting?: typeof pagePainting;
   /** Draws a page at its size again when its window, one on a real screen, drew it at its own. */
   readonly keepPageSize?: (cdp: CDPSession, size: PageSize) => Promise<void>;
+  /** Which of the agents' idle pages stay open all the same. Without it, none. */
+  readonly keepIdle?: <Page extends Pick<ServerTab, "usedAt" | "actionTimeline">>(
+    idle: ReadonlyArray<Page>,
+    now: number,
+  ) => ReadonlyArray<Page>;
 }
 
 export const ServerBrowserContextsProvider = Context.Reference<ServerBrowserContextsFactory>(
@@ -2176,7 +2181,9 @@ const make = Effect.gen(function* () {
   // Desktop browsing bypasses streamed viewers and server input tracking,
   // so these idle signals only apply to headless tabs.
   const closeIdleAgentTabs = () => {
-    for (const tab of idleAgentTabs()) if (tab.desktop === null) dropTab(tab, true);
+    const idle = idleAgentTabs().filter((tab) => tab.desktop === null);
+    const kept = contextsProvider.keepIdle?.(idle, Date.now());
+    for (const tab of idle) if (!kept?.includes(tab)) dropTab(tab, true);
   };
 
   const needsPainting = (tab: ServerTab) =>

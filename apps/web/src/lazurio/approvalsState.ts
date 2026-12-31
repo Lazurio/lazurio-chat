@@ -53,6 +53,11 @@ export const reassignApproval = createEnvironmentRpcCommand(connectionAtomRuntim
   tag: WS_METHODS.approvalsReassign,
 });
 
+export const finishApproval = createEnvironmentRpcCommand(connectionAtomRuntime, {
+  label: "environment-data:approvals:finish",
+  tag: WS_METHODS.approvalsFinish,
+});
+
 /** A request read once, to see what an earlier attempt got through. */
 export const readApprovalRequest = createEnvironmentRpcCommand(connectionAtomRuntime, {
   label: "environment-data:approvals:request-now",

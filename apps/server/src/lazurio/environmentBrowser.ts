@@ -24,6 +24,7 @@ import { folders } from "./folder.ts";
 import { type HeldTab, HeldTabs, HeldTabsJson } from "./heldTabs.ts";
 import { connectToOwnPages, openPages } from "./ownPages.ts";
 import { unwatchedWindows } from "./unwatchedWindows.ts";
+import { waitingPages } from "./waitingPages.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
@@ -437,6 +438,7 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
     ...(windows && { pagePainting: windows.pagePainting }),
     clearCookies,
     keepPageSize,
+    keepIdle: waitingPages,
   };
 });
 

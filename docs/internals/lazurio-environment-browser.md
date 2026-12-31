@@ -14,6 +14,7 @@ So in a Lazurio Environment the panel, its tabs and the agents' browser tools st
 | Permissions, user agent | The browser keeps its own. Sites see the browser that people signed in with.                                                                                        |
 | Tabs of others          | Chat does not stay attached to them. Their dialogs stay open for whoever they belong to.                                                                            |
 | Archiving a thread      | Closes its tabs, as deleting it does.                                                                                                                               |
+| An agent's idle page    | Up to five stay open for 48 hours after an agent last used them, so that a person may answer the next day. Upstream closes a page after half an hour.               |
 | The server stops        | Its tabs stay as they are, with what was typed in them, also when it crashes or is updated. The next server shows them in the same threads and loads nothing again. |
 | The browser ends        | The panel's tabs end, as with upstream. When no server runs just then, the next one shows them as closed. It loads such a page only when someone asks for it.       |
 
@@ -34,9 +35,12 @@ At its start the server puts the tabs back whose threads are neither archived no
 
 The browser writes a download under its GUID into `~/Downloads/.incoming`, and Lazurio's service moves it into Downloads under a free name as soon as it is complete. The server opens the file when the download begins and copies it for the panel through that handle. Names in Downloads may be alike, and the handle cannot take another file for this one. When it has no complete file, the panel offers nothing, and the person still has theirs in Downloads.
 
-The seam in `preview/ServerBrowser.ts` has five members more than upstream's. All are optional, and without them upstream's code runs as before:
+An agent fills in a form or a draft and asks whether to send it. Upstream closes the page of an agent after half an hour in which no agent used it and nobody watched it, so an answer in the evening or the next morning found nothing to go on with. [`waitingPages.ts`](../../apps/server/src/lazurio/waitingPages.ts) says which of these pages stay: five at the most, because every page takes memory from everyone in the Environment. The ones in which an agent did more than look go first, then the ones used last. The rest close as with upstream. This part can go once upstream lets a server set how long such a page stays, or closes none that waits for an answer.
+
+The seam in `preview/ServerBrowser.ts` has six members more than upstream's. All are optional, and without them upstream's code runs as before:
 
 - `kept` and `keptPage`, the tabs that an earlier server left and the page of each. `grantPreviewPermissions` also gets the tab, to list its page. `PreviewManager` has `restore`, which puts the tabs back.
+- `keepIdle`, which picks the idle pages of agents that stay open.
 - `pagePainting`, because this browser cannot minimize a window, as the next section says. It is only there when the host asks for it.
 - `clearCookies`, because upstream clears every cookie of the browser it owns.
 - `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss. Upstream's code calls it when the browser says that the page is visible, before an agent's step, and for a picture of another size.
@@ -73,6 +77,8 @@ Remove this when the screen gets a window manager, or when Chrome can stop a pag
 - A page goes on drawing after someone has watched it in Lazurio's own view, until the view service restarts, and so does an incognito tab. The view service keeps the page focused. If it let go, the page would lose its focus, also while a person or an agent works in it in Chat, and an open menu could close.
 - The floating preview counts as watching, and Chat shows it when the panel closes. So does a panel behind an open Settings dialog.
 - Someone who works in the same tab in Lazurio's own view gives its window the size of theirs. If the page is still at that moment, the panel's picture can keep that size, and clicks miss, until the page changes or the person returns to the tab.
+- A site may sign the person out, or let a form expire, before the 48 hours are over.
+- What an agent did in a page does not outlive the server. The next one takes over a page that waits, for another 48 hours, but no longer prefers it to those that agents have only read.
 - Control does not outlive the server. An agent's tab is the agent's again, also where a person had taken it over.
 - An incognito tab ends with the server.
 - A page that was loading when the server stopped, and failed before the next one took it over, keeps saying that it loads until someone loads it again. The panel's picture shows the browser's error.
@@ -84,7 +90,7 @@ Remove this when the screen gets a window manager, or when Chrome can stop a pag
 
 ## Tests
 
-`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, downloads with similar and with equal names, the cookies of one site, and incognito. `unwatchedWindows.test.ts` stops and starts pages of a real Chromium on a scripted screen. That a real window without a window manager behaves the same can only be tried on Xvfb with the full Chrome, which CI does not have. Several of the tests of `environmentBrowser.test.ts` end a server and start the next one, or end the browser: tabs that stay, also with a page that has no address, pages that closed meanwhile or went nowhere, archived threads, and dialogs. They reach into code that upstream changes often, so they also guard every update to a new upstream version. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
+`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, a page that waits until the next day, downloads with similar and with equal names, the cookies of one site, and incognito. `unwatchedWindows.test.ts` stops and starts pages of a real Chromium on a scripted screen. That a real window without a window manager behaves the same can only be tried on Xvfb with the full Chrome, which CI does not have. Several of the tests of `environmentBrowser.test.ts` end a server and start the next one, or end the browser: tabs that stay, also with a page that has no address, pages that closed meanwhile or went nowhere, archived threads, and dialogs. They reach into code that upstream changes often, so they also guard every update to a new upstream version. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
 
 ## Removal
 
