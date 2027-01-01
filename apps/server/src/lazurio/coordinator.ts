@@ -18,21 +18,12 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  COORDINATOR_THREAD_ID,
-  mainFolderProblem,
-  folders,
-  isBuddyMain,
-  mainFolder,
-  mainThreadId,
-} from "./folder.ts";
+import { mainFolderProblem, folders, isBuddyMain, mainFolder, mainThreadId } from "./folder.ts";
 
 /**
- * Keeps the project of the Environment's main Chat and its one thread, pinned: the Coordinator's in
- * a Work Environment, Buddy's in a Personal one. Each step looks before it writes, so
- * a start that stopped halfway is finished by the next one and a repeated start writes nothing.
- * Without a usable folder the server starts without that Chat. Run it before the root's
- * bootstrap, which archives the project of a Coordinator that did not start.
+ * Keeps the project of the Environment's main Chat and its one pinned thread. Each step looks before
+ * it writes, so a repeated start writes nothing. Without a usable folder the server starts without
+ * it. Runs before the root's bootstrap, which archives the project of a stopped Coordinator.
  */
 export const startMainChat = Effect.fn("Lazurio.startMainChat")(function* (
   fallbackModel: ModelSelection,
