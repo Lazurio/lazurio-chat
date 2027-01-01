@@ -1,5 +1,5 @@
 import * as FileSystem from "effect/FileSystem";
-import { startCoordinator } from "./lazurio/coordinator.ts";
+import { startMainChat } from "./lazurio/coordinator.ts";
 import { folders, managedMarker, validFolders } from "./lazurio/folder.ts";
 import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { DEFAULT_MODEL } from "@t3tools/contracts/model";
@@ -655,7 +655,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
               yield* fs.makeDirectory(managedMarker(path, serverConfig.stateDir), {
                 recursive: true,
               });
-              yield* startCoordinator(getAutoBootstrapThreadModelSelection());
+              yield* startMainChat(getAutoBootstrapThreadModelSelection());
               const projects = yield* ProjectService.ProjectService;
               yield* projects.bootstrap({
                 commandId: CommandId.make(yield* random.uuidV4()),

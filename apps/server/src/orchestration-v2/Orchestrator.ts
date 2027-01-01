@@ -7440,7 +7440,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (
       !(yield* allowedWorkspace(
         fileSystem,
-        workFolder(folders, thread),
+        workFolder(folders, thread, Option.getOrUndefined(row)?.workspaceRoot),
         Option.getOrUndefined(row),
         thread.worktreePath,
       ))
@@ -7467,7 +7467,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const created = new Set<ThreadId>();
     const ids = new Set(threadsStartingWork(events));
     for (const event of events) {
-      const permanent = permanentThreadRefusal(event);
+      const permanent = permanentThreadRefusal(folders, event);
       if (permanent !== undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
