@@ -60,9 +60,10 @@ export type ApprovalOutcome =
       readonly added: boolean;
       /** A request for the person's team stays on GitHub, so the item may stay listed. */
       readonly teamAsked: boolean;
-    };
+    }
+  | { readonly kind: "finished"; readonly message: string | null };
 
-export type ApprovalFormKind = "approve" | "changes" | "hand" | "author";
+export type ApprovalFormKind = "approve" | "changes" | "done" | "hand" | "author";
 
 /** What an attempt that did not finish was sending. GitHub may have it or not. */
 export interface ApprovalSending {
@@ -70,7 +71,7 @@ export interface ApprovalSending {
   readonly id: string;
   /** Empty when the item was to go without a word. */
   readonly text: string;
-  /** The login of who was to get the item. Null for a verdict. */
+  /** The login of who was to get the item. Null for a verdict and for a request that is done. */
   readonly to: string | null;
 }
 

@@ -1,6 +1,7 @@
 import type {
   ApprovalColleagues,
   ApprovalColleaguesInput,
+  ApprovalFinishInput,
   ApprovalReassignInput,
   ApprovalReassignResult,
   ApprovalRequest,
@@ -75,6 +76,8 @@ export interface SourceControlApprovals {
   readonly reassign: (
     input: ApprovalReassignInput,
   ) => Effect.Effect<ApprovalReassignResult, ApprovalsError>;
+  /** Closes an issue that is done, or opens it again. */
+  readonly finish: (input: ApprovalFinishInput) => Effect.Effect<void, ApprovalsError>;
 }
 
 export interface SourceControlDriverInstance {

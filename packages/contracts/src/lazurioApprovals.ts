@@ -67,6 +67,8 @@ export const ApprovalRequest = Schema.Struct({
   canReassign: Schema.Boolean,
   /** The author is someone else whom GitHub offers as an assignee in this repository. */
   canReturnToAuthor: Schema.Boolean,
+  /** The account may close the issue, or open it again. Absent from a server that cannot do it. */
+  canFinish: Schema.optional(Schema.Boolean),
 });
 export type ApprovalRequest = typeof ApprovalRequest.Type;
 
@@ -104,6 +106,23 @@ export const ApprovalReassignInput = Schema.Struct({
   message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(65_536))),
 });
 export type ApprovalReassignInput = typeof ApprovalReassignInput.Type;
+
+/**
+ * "This issue is done, and say `message`", or the way back. Sent once more, it writes only what
+ * GitHub still lacks. An issue that somebody else closed is left as it is.
+ */
+export const ApprovalFinishInput = Schema.Struct({
+  ...ApprovalRequestRef.fields,
+  /** `ApprovalAccount.login` of the list the decision was made on. */
+  account: Login,
+  /** Who else had the issue on the person's screen. Anybody new who has it stops the write. */
+  seen: Schema.Array(Login),
+  /** False opens the issue again. It stays with whom it was. */
+  done: Schema.Boolean,
+  /** Written as it is, before the issue closes. See `ApprovalReassignInput`. */
+  message: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(65_536))),
+});
+export type ApprovalFinishInput = typeof ApprovalFinishInput.Type;
 
 const ApprovalsFailureReason = Schema.Literals([
   "signed-out",

@@ -8,6 +8,8 @@ import "~/index.css";
 // The route loads ChatView lazily, and its first transform would count into the test's timeout.
 import "~/components/ChatView";
 import { shouldRefocusComposerOnWindowFocus } from "~/components/ChatView.logic";
+import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
+import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "~/previewStateStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useTerminalUiStateStore } from "~/terminalUiStateStore";
@@ -17,6 +19,7 @@ import {
   threadWithHistory,
   type FakeDriver,
 } from "../../test/fakeEnvironment";
+import { fakeApprovals } from "../../test/fakeApprovals";
 import * as fakeShell from "../../test/fakeShell";
 import { openApp } from "../../test/openApp";
 import { act } from "../../test/render";
@@ -46,6 +49,9 @@ const settles = (check: () => void) => vi.waitFor(check, { timeout: 8000 });
 const COMPOSER = "[data-chat-composer-stack]";
 const TERMINAL = '[data-terminal-owner="drawer"]';
 const PANEL = '[data-preview-panel-mode="inline"]';
+const PREVIEW = "[data-preview-mini-player]";
+const ITEM = "[data-approval-detail]";
+const DECISION = "[data-approval-decision]";
 const SHEET = '[data-slot="sheet-viewport"]:not([hidden])';
 const LONG = Array.from({ length: 12 }, (_, line) => `Line ${line} of an unsent message`).join(
   "\n",
@@ -161,6 +167,88 @@ it("moves out of the right panel's way and leaves while it covers the chat", asy
   await expectClear(COMPOSER, PANEL);
   act(() => useRightPanelStore.getState().close(thread.ref));
   await settles(() => expect(figure.element().getBoundingClientRect().right).toBe(right));
+});
+
+it.each([
+  ["computer", [1440, 900]],
+  ["phone", [390, 844]],
+] as const)("keeps off the floating preview of an agent's page on a %s", async (name, size) => {
+  fakeShell.defineBuddy();
+  await using thread = await openThread(`preview-${name}`, size);
+  using stack = new DisposableStack();
+  stack.defer(resetPreviewStateForTests);
+  const player = usePreviewMiniPlayerStore.getState();
+  stack.defer(() => player.removeThread(thread.ref));
+  await expectClear(COMPOSER);
+  const { right, bottom } = figure.element().getBoundingClientRect();
+
+  await act(() => {
+    applyPreviewServerSnapshot(thread.ref, {
+      threadId: thread.ref.threadId,
+      tabId: "form",
+      navStatus: { _tag: "Success", url: "https://example.com/", title: "A form" },
+      canGoBack: false,
+      canGoForward: false,
+      runtime: "server",
+      updatedAt: "2026-12-30T00:00:00.000Z",
+    });
+    player.open(thread.ref, browserMiniPlayerSource("form"));
+  });
+  await settles(() => expect(part(PREVIEW).width).toBeGreaterThan(100));
+  await expectClear(COMPOSER, PREVIEW);
+
+  // The person drags it, over him as well, and he makes room each time.
+  const chat = document.querySelector(PREVIEW)!.parentElement!.getBoundingClientRect();
+  const { width, height } = part(PREVIEW);
+  for (const [x, y] of [
+    [chat.width - width - 12, 12],
+    [chat.width - width - 12, (chat.height - height) / 2],
+    [12, 12],
+  ] as const) {
+    await act(() => player.move(thread.ref, "browser:form", { x, y }));
+    await settles(() => expect(part(PREVIEW).top - chat.top).toBeCloseTo(y, 0));
+    await expectClear(COMPOSER, PREVIEW);
+  }
+
+  await act(() => player.close(thread.ref));
+  await settles(() => {
+    expect(figure.element().getBoundingClientRect()).toMatchObject({ right, bottom });
+  });
+});
+
+it.each([
+  ["computer", [1440, 900]],
+  ["phone", [390, 844]],
+] as const)("keeps off the open item of Approvals on a %s", async (name, size) => {
+  fakeShell.resetShell();
+  fakeShell.defineBuddy();
+  await page.viewport(size[0], size[1]);
+  // The tests before asked a server without Approvals, and those after must not find these.
+  appAtomRegistry.reset();
+  using stack = new DisposableStack();
+  stack.defer(() => appAtomRegistry.reset());
+  const github = stack.use(fakeApprovals());
+  // More than fits, so the buttons stay at the bottom, where he stands.
+  github.request = { ...github.request, body: Array(30).fill("A long request.").join("\n\n") };
+  await using _screen = await openApp("/approvals");
+  const corner = () => window.innerWidth - figure.element().getBoundingClientRect().right;
+  const item = page.getByRole("link", { name: /Doprava v nabídce/ });
+  await expect.element(item).toBeVisible();
+  await settles(() => expect(corner()).toBe(22));
+
+  // Beside the list he stands in its corner. Where the item takes the list's place, over the decision.
+  const off = name === "phone" ? [DECISION] : [DECISION, ITEM];
+  await item.click();
+  await settles(() => expect(part(DECISION).height).toBeGreaterThan(30));
+  await expectClear(...off);
+  await page.getByRole("button", { name: "Return to author", exact: true }).click();
+  await expect.element(page.getByRole("textbox", { name: "Reason" })).toBeVisible();
+  await expectClear(...off);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expectClear(...off);
+  if (name === "phone") await page.getByRole("button", { name: "Back to the list" }).click();
+  else await page.getByRole("button", { name: "To check", exact: true }).click();
+  await settles(() => expect(corner()).toBe(22));
 });
 
 it("opens and closes his window over an unsent message and gives the focus back", async () => {
