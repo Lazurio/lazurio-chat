@@ -18,7 +18,10 @@ const coordinator = process.env.T3CODE_LAZURIO_COORDINATOR_FOLDER;
 
 interface ManagedFolders {
   readonly root: string;
-  readonly buddy: string | undefined;
+  /** Startup clears it when it is the root itself, which then stays an ordinary Folder. */
+  buddy: string | undefined;
+  /** Set when Buddy cannot start: his conversation stays to be read and nothing works in his folder. */
+  buddyStopped?: true;
   /** Startup clears it when the Coordinator cannot start, before any request is served. */
   coordinator?: string | undefined;
   /** Set with that, so the Coordinator's place stays its own and never becomes Buddy's. */
@@ -104,7 +107,9 @@ export const workFolder = (
   workspaceRoot: string | undefined,
 ) =>
   isBuddyMain(managed) && workspaceRoot === managed?.buddy
-    ? managed?.buddy
+    ? managed?.buddyStopped
+      ? undefined
+      : managed?.buddy
     : isCoordinatorThread(thread)
       ? managed?.coordinator
       : managed?.root;

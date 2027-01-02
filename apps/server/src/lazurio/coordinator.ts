@@ -41,7 +41,8 @@ export const startMainChat = Effect.fn("Lazurio.startMainChat")(function* (
       if (!isBuddyMain(managed)) {
         managed.coordinator = undefined;
         managed.coordinatorStopped = true;
-      }
+      } else if (folder === managed.root) managed.buddy = undefined;
+      else managed.buddyStopped = true;
       return Effect.logWarning(`Started without ${name}`, { folder, cause });
     }),
   );
@@ -136,7 +137,7 @@ const ensureThread = Effect.fn("Lazurio.ensureMainThread")(function* (
   const threads = yield* ProjectionStore.ProjectionStoreV2;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const isBuddy = isBuddyMain(managed);
-  if (isBuddy) {
+  if (isBuddy && folder !== managed.root) {
     // Before the folder is checked: the thread is his, and stays, also while the folder is missing.
     const home = Option.getOrUndefined(
       yield* (yield* ProjectStore.ProjectStoreV2).findActiveByWorkspaceRoot(folder),
