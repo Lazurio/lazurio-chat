@@ -1,12 +1,13 @@
-import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { canonicalJsonDigest } from "@t3tools/contracts/canonicalDigest";
 import {
   OrchestratorMcpFailure,
   OrchestratorMcpThreadInterruptInput,
   OrchestratorMcpThreadInterruptResult,
   OrchestratorMcpThreadReadInput,
   OrchestratorMcpThreadReadResult,
-  OrchestratorMcpThreadWaitInput,
-  OrchestratorMcpThreadWaitResult,
+  type OrchestratorMcpThreadWaitInput,
+  type OrchestratorMcpThreadWaitResult,
   type OrchestratorMcpEnvironmentLinksResult,
 } from "@t3tools/contracts/orchestratorMcp";
 import type { PeerLinkError } from "@t3tools/contracts/peerLink";
@@ -21,6 +22,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as Tool from "effect/ai/Tool";
 
+import { makeQuestionWaits, WaitInput, WaitResult } from "../lazurio/earlierQuestions.ts";
 import { runtimeModeRank } from "../mcp/delegatedTaskModes.ts";
 import { assertNotLinked } from "../mcp/linkOrigin.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
@@ -73,7 +75,8 @@ export class PeerForwarding extends Context.Service<
       scope: Scope,
       environmentId: EnvironmentId,
       input: OrchestratorMcpThreadWaitInput,
-      questionCursor?: string,
+      /** Also end the wait once the thread's questions are not these. */
+      knownQuestions?: ReadonlyArray<RuntimeRequestId>,
     ) => Effect.Effect<OrchestratorMcpThreadWaitResult, OrchestratorMcpFailure>;
     /** The environments this one links to, as an agent sees them. */
     readonly links: (
@@ -235,27 +238,33 @@ const make = Effect.gen(function* () {
       input,
     );
 
+  const waitOnQuestions = makeQuestionWaits();
   const waitForThread: PeerForwarding["Service"]["waitForThread"] = (
     scope,
     environmentId,
     input,
-    questionCursor,
-  ) =>
-    forward<OrchestratorMcpThreadWaitResult>(
-      scope,
-      "t3_thread_wait",
-      OrchestratorMcpThreadWaitInput,
-      OrchestratorMcpThreadWaitResult,
-      environmentId,
-      {
-        ...input,
-        timeoutMs: Math.min(
-          MAX_WAIT_TIMEOUT_MS,
-          Math.max(1, input.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS),
-        ),
-      },
-      questionCursor,
+    knownQuestions,
+  ) => {
+    const timeoutMs = Math.min(
+      MAX_WAIT_TIMEOUT_MS,
+      Math.max(1, input.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS),
     );
+    const send = (members: Partial<typeof WaitInput.Type>, questionCursor?: string) =>
+      forward<typeof WaitResult.Type>(
+        scope,
+        "t3_thread_wait",
+        WaitInput,
+        WaitResult,
+        environmentId,
+        { ...input, ...members },
+        questionCursor,
+      );
+    if (knownQuestions === undefined) return send({ timeoutMs });
+    const cursor = canonicalJsonDigest([...knownQuestions].toSorted());
+    return waitOnQuestions(environmentId, timeoutMs, knownQuestions, (members) =>
+      send(members, cursor),
+    );
+  };
 
   // While a policy turns links off, agents start nothing over them. Tasks already running there
   // keep following through readThread, waitForThread and interruptThread, so they still finish.
