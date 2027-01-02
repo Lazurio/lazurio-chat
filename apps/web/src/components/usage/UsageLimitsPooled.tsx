@@ -30,6 +30,7 @@ import {
 
 import { ensureLocalApi } from "../../localApi";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
+import { useShellPhoneHeader } from "../../lazurio/shellPanel";
 import { cn } from "../../lib/utils";
 import {
   deriveProviderInstanceEntries,
@@ -585,7 +586,8 @@ function LegendRow({
   const { account, window } = payload;
   const remaining = remainingPercent(window);
   const m = useMessages();
-  const resetsIn = formatResetsIn(window, now, m, "refill");
+  // The phone's page says it in words.
+  const resetsIn = formatResetsIn(window, now, m, useShellPhoneHeader() ? "full" : "refill");
   const credits = account.limits.resetCredits?.availableCount ?? 0;
   const gt = useGT();
   return (

@@ -234,6 +234,8 @@ import { FigureRoom } from "../lazurio/Buddy";
 import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
+import { useShowsTerminal } from "../lazurio/terminal";
+import { worksInFolder } from "../lazurio/workFolder";
 import { copyActiveReference } from "../lib/copyThreadReference";
 import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
@@ -1032,9 +1034,14 @@ export default function ChatView(props: ChatViewProps) {
   const setMultipleModelSelectionsStable = useStableCallback(setMultipleModelSelections);
   const feedbackUploadsInFlightRef = useRef(new Set<string>());
 
-  const terminalUiState = useTerminalUiStateStore((state) =>
+  const savedTerminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
   );
+  const terminalShown = useShowsTerminal(environmentId);
+  // A drawer that was open before the terminal was hidden counts as closed.
+  const terminalUiState = terminalShown
+    ? savedTerminalUiState
+    : { ...savedTerminalUiState, terminalOpen: false };
 
   const fallbackDraftProjectRef = draftThread
     ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
@@ -1370,7 +1377,9 @@ export default function ChatView(props: ChatViewProps) {
     rightPanelPresence.value !== null && poppedOut
       ? withoutConversationSurfaces(rightPanelPresence.value)
       : rightPanelPresence.value;
-  const renderedRightPanelSurfaces = renderedRightPanelState?.surfaces ?? [];
+  const renderedRightPanelSurfaces = (renderedRightPanelState?.surfaces ?? []).filter(
+    ({ kind }) => terminalShown || kind !== "terminal",
+  );
   const renderedRightPanelSurface =
     renderedRightPanelSurfaces.find(
       (surface) => surface.id === renderedRightPanelState?.activeSurfaceId,
@@ -2765,14 +2774,17 @@ export default function ChatView(props: ChatViewProps) {
   const worktreeRepositoryChoices = useWorktreeRepositoryChoices(activeProject, {
     revalidateOnReturn: isLocalDraftThread || canOverrideServerThreadEnvMode,
   });
-  const workspaceModesOffered = offersWorkspaceModes({
-    isScratchProject: activeProjectIsScratch,
-    isGitRepo,
-    tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
-  });
+  const inFolder = worksInFolder(serverConfig);
+  const workspaceModesOffered =
+    !inFolder &&
+    offersWorkspaceModes({
+      isScratchProject: activeProjectIsScratch,
+      isGitRepo,
+      tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
+    });
   const rememberedWorktreeRepositories = useRememberedWorktreeRepositories(activeProject ?? null);
   const sendEnvMode = resolveSendEnvMode({
-    requestedEnvMode: envMode,
+    requestedEnvMode: inFolder ? "local" : envMode,
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
@@ -2811,12 +2823,14 @@ export default function ChatView(props: ChatViewProps) {
     }
     // Reserve the expanded composer height for the terminal drawer and empty placeholder.
     // Keep it while the mobile strip collapses, but allow growth from approvals or tasks.
-    // A hero overlay fills the pane, so reserve only its stack.
+    // A hero overlay fills the pane, and on a phone its stack does too, so reserve only the composer.
     const stack = composerOverlayElement?.querySelector<HTMLElement>(
       '[data-chat-composer-stack="true"]',
     );
-    const expandedComposerHeight =
-      isDraftHeroState && stack ? Math.ceil(stack.getBoundingClientRect().height) : nextHeight;
+    const heroComposer = isDraftHeroState ? draftHeroComposerAnchorRef.current : null;
+    const expandedComposerHeight = heroComposer
+      ? Math.ceil(heroComposer.getBoundingClientRect().height)
+      : nextHeight;
     const mobileCollapsed = Boolean(
       stack?.querySelector('[data-chat-composer-mobile-collapsed="true"]'),
     );
@@ -2872,16 +2886,15 @@ export default function ChatView(props: ChatViewProps) {
     };
 
     updateHeight();
-    // The hero overlay fills the pane, so the composer's own growth only shows on its stack.
-    const stack = isDraftHeroState
-      ? composerOverlayElement.querySelector<HTMLElement>('[data-chat-composer-stack="true"]')
-      : null;
+    // The hero overlay fills the pane, so the composer's own growth only shows on itself.
+    const heroComposer = isDraftHeroState ? draftHeroComposerAnchorRef.current : null;
     return observeResize(
-      stack ? [composerOverlayElement, stack] : composerOverlayElement,
+      heroComposer ? [composerOverlayElement, heroComposer] : composerOverlayElement,
       updateHeight,
     );
   }, [
     composerOverlayElement,
+    draftHeroComposerAnchorRef,
     isDraftHeroState,
     publishComposerOverlayHeightStable,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- The scroll-to-bottom button changes the overlay's height without resizing the observed node first.
@@ -3418,7 +3431,7 @@ export default function ChatView(props: ChatViewProps) {
       focusComposerStable();
     },
     commands: {
-      ...terminalShortcuts,
+      ...(terminalShown ? terminalShortcuts : {}),
       ...rightPanelShortcuts,
       ...threadLifecycleShortcuts,
       "rightPanel.close": ({ event }) => {
@@ -3487,7 +3500,7 @@ export default function ChatView(props: ChatViewProps) {
     },
     fallback: (command) => {
       const scriptId = projectScriptIdFromCommand(command);
-      if (!scriptId || !activeProject || !canOperateTerminal) return undefined;
+      if (!scriptId || !activeProject || !canOperateTerminal || !terminalShown) return undefined;
       const script = activeProjectScripts.find((entry) => entry.id === scriptId);
       return script ? () => void runProjectScriptStable(script) : undefined;
     },
@@ -4146,7 +4159,8 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
-    terminalAvailable: activeProject !== null,
+    showTerminalControl: terminalShown,
+    terminalAvailable: activeProject !== null && terminalShown,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),
     threadPanelOpen,
@@ -4357,7 +4371,7 @@ export default function ChatView(props: ChatViewProps) {
                     ? { onAskAssistantTextInSideChat: askInSideChatStable }
                     : {})}
                   onReplyToResponse={replyToResponseStable}
-                  {...(activeProject && !runsOutsideHostCheckout
+                  {...(activeProject && !runsOutsideHostCheckout && terminalShown
                     ? { onRunShellCommand: parentPanel?.runShellCommand ?? runShellCommandStable }
                     : {})}
                   isWorking={isWorking}
@@ -4566,6 +4580,7 @@ export default function ChatView(props: ChatViewProps) {
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
+                                  !inFolder &&
                                   serverConfig?.environment.capabilities
                                     .requiredWorktreeBootstrap === true
                                 }
@@ -4873,7 +4888,10 @@ export default function ChatView(props: ChatViewProps) {
                   {...(draftId ? { draftId } : {})}
                   composerDraftTarget={composerDraftTarget}
                   activeProjectName={activeProject?.title}
-                  activeProjectScripts={activeProject ? activeProjectScripts : undefined}
+                  // Project scripts run in the terminal.
+                  activeProjectScripts={
+                    activeProject && terminalShown ? activeProjectScripts : undefined
+                  }
                   preferredScriptId={
                     activeProject ? (lastInvokedScriptByProjectId[activeProject.id] ?? null) : null
                   }
@@ -4946,7 +4964,7 @@ export default function ChatView(props: ChatViewProps) {
           </ThreadFindCanvas>
         </div>
 
-        {embedded ? null : (
+        {embedded || !terminalShown ? null : (
           <ChatTerminalDrawers
             activeThreadKey={activeThreadKey}
             activeTerminalOpen={Boolean(terminalUiState.terminalOpen)}

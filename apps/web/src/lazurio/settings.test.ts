@@ -35,7 +35,10 @@ it("lists every page of T3's Settings once, in the list or in Advanced", () => {
   expect(T3_SECTIONS.length).toBeGreaterThan(20);
   for (const withPlatform of [true, false]) {
     const listed = allOf(list(withPlatform));
-    expect(listed.filter((path) => !inPlatform(path)).toSorted()).toEqual(T3_SECTIONS);
+    expect(listed.filter((path) => !inPlatform(path)).toSorted()).toEqual(
+      // T3 makes no worktree in a Lazurio Environment.
+      T3_SECTIONS.filter((path) => !(withPlatform && path === "/settings/worktrees")),
+    );
     expect(new Set(listed).size).toBe(listed.length);
   }
 });

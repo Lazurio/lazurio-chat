@@ -3717,6 +3717,7 @@ const layerWsRpc = (
           [WS_METHODS.approvalsRequest]: (input) => approvals.request(input),
           [WS_METHODS.approvalsColleagues]: (input) => approvals.colleagues(input),
           [WS_METHODS.approvalsReassign]: (input) => approvals.reassign(input),
+          [WS_METHODS.approvalsFinish]: (input) => approvals.finish(input),
           [WS_METHODS.issuesList]: (input) => issues.list(input),
           [WS_METHODS.issuesSummaries]: (input) => issues.summaries(input),
           [WS_METHODS.issuesDetail]: (input) => issues.detail(input),

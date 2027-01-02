@@ -1,6 +1,7 @@
 import {
   ApprovalsError,
   type ApprovalColleagues,
+  type ApprovalFinishInput,
   type ApprovalItem,
   type ApprovalList,
   type ApprovalReassignInput,
@@ -252,6 +253,7 @@ export const makeApprovals = Effect.gen(function* () {
       commentCount: issue.commentCount,
       canReassign,
       canReturnToAuthor,
+      canFinish: issue.viewerPermissions.setState,
     } satisfies ApprovalRequest;
   }, asPerson);
 
@@ -340,11 +342,49 @@ export const makeApprovals = Effect.gen(function* () {
     return { added: add, failed } satisfies ApprovalReassignResult;
   }, asPerson);
 
+  /**
+   * Writes the message, then closes the issue. Whoever has it keeps it, so opening it again gives it
+   * back to the same people. An issue that is closed already gets no message.
+   */
+  const finish = Effect.fn("GitHubDriver.approvals.finish")(function* (input: ApprovalFinishInput) {
+    const { account, seen, done, message } = input;
+    const issue = yield* tracker.getIssue(target(input));
+    if (issue.viewer === null || !sameLogin(issue.viewer, account)) {
+      return yield* new ApprovalsError({ reason: "account-changed" });
+    }
+    const holders = issue.assignees.map(({ login }) => login);
+    const isOpen = issue.state.category === "open";
+    const unsaid =
+      message === undefined || isSaid(issue.comments, account, message) ? null : message;
+    // The answer to an attempt before this one may have got lost. That one closed the issue only if
+    // this account did, and its message was there first.
+    const closer = issue.events.findLast(({ kind }) => kind === "closed")?.actor;
+    const isOurs = unsaid === null && sameLogin(closer?.login ?? "", account);
+    if (
+      !holders.some((login) => sameLogin(login, account)) ||
+      !holders.every((login) => [account, ...seen].some((known) => sameLogin(known, login))) ||
+      (done && !isOpen && !isOurs)
+    ) {
+      return yield* new ApprovalsError({ reason: "moved" });
+    }
+    if (isOpen !== done) return;
+    if (!issue.viewerPermissions.setState) {
+      return yield* new ApprovalsError({ reason: "forbidden" });
+    }
+    if (unsaid !== null) yield* tracker.comment({ ...target(input), body: unsaid });
+    // A repository may name its own statuses. The first that means it is the usual one.
+    const states = issue.states.filter(({ category }) => category === (done ? "closed" : "open"));
+    const state = states.find(({ closeReason }) => closeReason === "completed") ?? states[0];
+    if (state === undefined) return yield* new ApprovalsError({ reason: "failed" });
+    yield* tracker.setState({ ...target(input), state: state.name });
+  }, asPerson);
+
   return {
     list,
     request,
     colleagues,
     // One at a time, so two open windows cannot give the issue to two people.
     reassign: (input) => moving.withPermit(reassign(input)),
+    finish: (input) => moving.withPermit(finish(input)),
   } satisfies SourceControlApprovals;
 });

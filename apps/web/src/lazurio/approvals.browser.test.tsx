@@ -3,7 +3,7 @@ import { ApprovalsError } from "@t3tools/contracts/lazurioApprovals";
 import { sentBody } from "@t3tools/shared/lazurioApprovals";
 import type * as Context from "effect/Context";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 
@@ -389,6 +389,68 @@ describe("the entries of T3 Code it stands in for", () => {
     await entry("Approvals, 4 waiting");
     expect(button("Pull requests").query() !== null).toBe(shown);
     localStorage.removeItem(KEY);
+  });
+});
+
+describe("the open item beside the list", () => {
+  const pane = () =>
+    document
+      .querySelector("[data-approval-detail]")!
+      .closest<HTMLElement>("[style*='--resizable-width']")!;
+  const edge = () => page.getByRole("separator", { name: "Resize the open item" });
+  const drag = async (by: number) => {
+    const { left, top } = pane().getBoundingClientRect();
+    const mouse = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number) =>
+      cdp().send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y: top + 200,
+        button: "left",
+        buttons: type === "mouseReleased" ? 0 : 1,
+        clickCount: 1,
+      });
+    await mouse("mousePressed", left + 3);
+    await mouse("mouseMoved", left + 3 + by / 2);
+    await mouse("mouseMoved", left + 3 + by);
+    await mouse("mouseReleased", left + 3 + by);
+  };
+
+  it("is as wide as the person drags it, also the next time", async () => {
+    await using stack = await start();
+    stack.defer(() => localStorage.removeItem("lazurio.approvals.itemWidth"));
+    {
+      await using _screen = await openApp(REQUEST);
+      await expect.element(detail()).toBeVisible();
+      expect(pane().offsetWidth).toBe(452);
+      await drag(-200);
+      await vi.waitFor(() => expect(pane().offsetWidth).toBe(652));
+    }
+    await using _screen = await openApp(REVIEW);
+    await expect.element(detail()).toBeVisible();
+    expect(pane().offsetWidth).toBe(652);
+    // The list keeps enough to be read, and the item what it needs for its buttons.
+    await drag(-2000);
+    const list = pane().parentElement!.firstElementChild as HTMLElement;
+    await vi.waitFor(() => expect(list.offsetWidth).toBeGreaterThanOrEqual(359));
+    expect(list.offsetWidth).toBeLessThanOrEqual(361);
+    await drag(2000);
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(360));
+  });
+
+  it("goes by the keyboard too, and leaves nothing of it in a narrow view", async () => {
+    await using stack = await start();
+    stack.defer(() => localStorage.removeItem("lazurio.approvals.itemWidth"));
+    await using _screen = await openApp(REQUEST);
+    await expect.element(detail()).toBeVisible();
+    (edge().element() as HTMLElement).focus();
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(484));
+    await expect.element(edge()).toHaveAttribute("aria-valuenow", "484");
+    await userEvent.keyboard("{ArrowRight}");
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(468));
+    await page.viewport(390, 844);
+    await expect.element(edge()).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(pane().offsetWidth).toBe(window.innerWidth));
   });
 });
 
@@ -1079,7 +1141,7 @@ describe("a request", () => {
     ],
     [
       "the account has no right to it",
-      { canReassign: false, canReturnToAuthor: false },
+      { canFinish: false, canReassign: false, canReturnToAuthor: false },
       "Your GitHub account may not hand this request over. You can answer it on GitHub.",
     ],
   ])("offers no decision when %s", async (_when, change, text) => {
@@ -1087,8 +1149,123 @@ describe("a request", () => {
     github.request = { ...github.request, ...change };
     await using _screen = await openApp(REQUEST);
     await see(text);
+    expect(button("Done").query()).toBeNull();
     expect(button("Hand over").query()).toBeNull();
     expect(button("Return to author").query()).toBeNull();
+  });
+});
+
+describe("a request that is done", () => {
+  const TEXT = "Doprava je v nabídce jednou.";
+  const STEPS = [`message: ${TEXT}`, "close"];
+  const finish = async () => {
+    await click("Done");
+    await type("Message (optional)", TEXT);
+    await click("Done");
+  };
+
+  it("closes with a message, says so in its row, and opens again when it is taken back", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    await click("Done");
+    await see("Is the request done?");
+    await type("Message (optional)", TEXT);
+    expect(github.writes).toEqual([]);
+    await click("Done");
+    await says("The request is closed.");
+    await says(TEXT);
+    await expect.element(row(/Doprava v nabídce.*Done/)).toBeVisible();
+    expect(github.writes).toEqual(STEPS);
+    expect(button("Hand over").query()).toBeNull();
+
+    // What was read before says that it is closed, and the next read takes its time.
+    const { promise, resolve } = Promise.withResolvers<void>();
+    github.reads = () => promise;
+    await click("Take back");
+    await expect.element(button("Hand over")).toBeVisible();
+    expect(page.getByText(/is closed/).query()).toBeNull();
+    resolve();
+    expect(github.writes.slice(2)).toEqual(["reopen"]);
+  });
+
+  it("closes without a word, and nothing waits for the person any more", async () => {
+    await using _github = await start();
+    await using screen = await openApp(REQUEST);
+    await click("Done");
+    await click("Done");
+    await says("The request is closed.");
+    expect(github.writes).toEqual(["close"]);
+    await screen.router.navigate({ to: "/" });
+    await entry("Approvals, 3 waiting");
+  });
+
+  it("writes nothing when somebody else closed it meanwhile", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    await click("Done");
+    await type("Message (optional)", TEXT);
+    github.request = { ...github.request, open: false };
+    await click("Done");
+    await refused(REQUEST_CHANGED);
+    await see("This request is closed or somebody else has it now.");
+    // It can only be read and copied.
+    await see(TEXT);
+    expect(button("Done").query()).toBeNull();
+    expect(github.writes).toEqual([]);
+  });
+
+  it("leaves it alone when somebody else closed it after an attempt that wrote nothing", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    github.lose = { write: STEPS[0]!, when: "before", by: "server" };
+    await finish();
+    await refused(/GitHub did not answer as expected\. Try again\./);
+    github.request = { ...github.request, open: false };
+    github.closedBy = "eva";
+    await click("Done");
+    await refused(REQUEST_CHANGED);
+    expect(page.getByText("The request is closed.").query()).toBeNull();
+    expect(github.writes).toEqual([]);
+  });
+
+  it("is not offered where GitHub does not let the account close it", async () => {
+    await using _github = await start();
+    github.request = { ...github.request, canFinish: false };
+    await using _screen = await openApp(REQUEST);
+    await expect.element(button("Hand over")).toBeVisible();
+    expect(button("Done").query()).toBeNull();
+  });
+
+  it.each(
+    STEPS.flatMap((write) =>
+      (["before", "after"] as const).flatMap((when) =>
+        (["app", "server"] as const).map((by) => ({ write, when, by })),
+      ),
+    ),
+  )(
+    "closes once although an answer got lost: $write, $when it, by the $by",
+    async ({ write, when, by }) => {
+      await using _github = await start();
+      await using _screen = await openApp(REQUEST);
+      github.lose = { write, when, by };
+      await finish();
+      await refused(by === "app" ? NO_ANSWER : /GitHub did not answer as expected\. Try again\./);
+      await click("Done");
+      await says("The request is closed.");
+      expect(github.writes).toEqual(STEPS);
+    },
+  );
+
+  it("keeps the words and the request when GitHub refuses to close it", async () => {
+    await using _github = await start();
+    await using _screen = await openApp(REQUEST);
+    github.refuse = { write: "close", says: "Server error" };
+    await finish();
+    await refused(/Server error/);
+    await expect.element(message()).toHaveValue(TEXT);
+    await click("Done");
+    await says("The request is closed.");
+    expect(github.writes).toEqual(STEPS);
   });
 });
 

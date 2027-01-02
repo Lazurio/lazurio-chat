@@ -265,6 +265,30 @@
   :has(> .sheetHead) :global([data-effort-row]) {
     min-height: 44px;
   }
+  /* What to attach, as a sheet from below. The menu positions itself inline too. */
+  :global([data-slot="menu-positioner"]):has(.attach) {
+    --available-height: min(88dvh, 720px) !important;
+    position: fixed !important;
+    inset: auto 0 0 !important;
+    transform: none !important;
+  }
+  :global([data-slot="menu-popup"]):has(.attach) {
+    width: 100%;
+    max-width: none;
+    padding: 0 6px calc(env(safe-area-inset-bottom) + 14px);
+    border-width: 0;
+    border-radius: 26px 26px 0 0;
+    background: var(--popover);
+    box-shadow: 0 0 0 100vmax #00000066;
+    transition: translate 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  :global([data-slot="menu-popup"][data-starting-style]):has(.attach),
+  :global([data-slot="menu-popup"][data-ending-style]):has(.attach) {
+    opacity: 1;
+    scale: none;
+    translate: 0 100%;
+  }
+
   .sheetHead ~ div:not(.sheetDone) [role="radiogroup"],
   .sheetHead ~ div:not(.sheetDone) > div {
     flex: 1;
@@ -299,6 +323,44 @@
 .sheetHead svg {
   width: 22px;
   height: 22px;
+}
+.attach {
+  position: relative;
+}
+.attach .sheetHead {
+  min-height: 60px;
+}
+.attach :global([role="menuitem"]) {
+  min-height: 56px;
+  gap: 14px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  font-size: 17px;
+}
+.attach :global([role="menuitem"]) > svg {
+  width: 23px;
+  height: 23px;
+  color: var(--foreground);
+  opacity: 1;
+  stroke-width: 1.75;
+}
+.attach .attachClose :global([role="menuitem"]) {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 50%;
+}
+.attach .attachClose svg {
+  color: var(--muted-foreground);
+}
+.attach small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 13px;
 }
 .sheetDone {
   display: grid;
@@ -404,5 +466,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .effortTrack b {
     transition: width 0.12s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global([data-slot="popover-popup"]):has(.sheetHead),
+  :global([data-slot="menu-popup"]):has(.attach) {
+    transition: none;
   }
 }

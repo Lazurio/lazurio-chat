@@ -34,6 +34,8 @@ import {
   type AttachmentUploadState,
 } from "../../lib/attachmentUploadState";
 import { useAttachmentUploadProgress } from "../../hooks/useAttachmentUploadProgress";
+import { PHONE_MEDIA_QUERY, useMediaQuery } from "../../hooks/useMediaQuery";
+import { type AttachSource, PhoneAttachButton } from "../../lazurio/PhoneAttach";
 import { isHeicImageFile } from "../../lib/imageCompression";
 import {
   type PendingSnapShotAnimation,
@@ -858,13 +860,16 @@ export function ComposerAttachButton({
   onPickFolder,
   onAddSecret,
 }: {
-  readonly onOpenPicker: () => void;
+  readonly onOpenPicker: (source: AttachSource) => void;
   /** Present when a folder can be attached; the button then opens a menu. */
   readonly onPickFolder?: (() => void) | undefined;
   /** Present when the environment can keep a key out of chat; the button then opens a menu. */
   readonly onAddSecret?: (() => void) | undefined;
 }) {
   const gt = useGT();
+  const phone = useMediaQuery(PHONE_MEDIA_QUERY);
+  if (phone) return <PhoneAttachButton onOpenPicker={onOpenPicker} onAddSecret={onAddSecret} />;
+  const openFiles = () => onOpenPicker("files");
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
   const icon = <PaperclipIcon className="translate-y-px" />;
   if (onPickFolder === undefined && onAddSecret === undefined) {
@@ -876,7 +881,7 @@ export function ComposerAttachButton({
             variant="ghost"
             size="icon-sm"
             onPointerDown={(event) => event.preventDefault()}
-            onClick={onOpenPicker}
+            onClick={openFiles}
             aria-label={gt`Attach files`}
           />
         }
@@ -909,7 +914,7 @@ export function ComposerAttachButton({
         {icon}
       </SharedTooltipTrigger>
       <MenuPopup align="start" {...composerFloatingLayerProps}>
-        <MenuItem onClick={onOpenPicker}>
+        <MenuItem onClick={openFiles}>
           <FileIcon />
           <T context="attach menu item, opens a file picker">Files…</T>
         </MenuItem>

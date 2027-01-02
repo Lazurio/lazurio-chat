@@ -53,6 +53,7 @@ import * as PullRequestReadCache from "../pullRequest/PullRequestReadCache.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProvisioningService from "../vcs/VcsProvisioningService.ts";
 import { startCoordinator } from "./coordinator.ts";
 
@@ -501,6 +502,58 @@ it.effect("starts the Coordinator's threads and tasks in the root project", () =
         [unbound.scheduledTaskId, bound.scheduledTaskId],
       );
     }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("runs scheduled tasks in the root folder although it holds a repository", () =>
+  Effect.gen(function* () {
+    const { rootProject, scope, send, services } = yield* startedServer();
+    yield* Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const git = yield* GitVcsDriver.GitVcsDriver;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+      const tasks = yield* ScheduledTaskService.ScheduledTaskService;
+      // A repository that a worktree could check out is what makes T3 plan one for each run.
+      const repository = `${Hosting.folders!.root}/organizations/example`;
+      yield* fs.makeDirectory(repository, { recursive: true });
+      const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.test"];
+      for (const args of [
+        ["init", "-b", "main"],
+        [...identity, "commit", "--allow-empty", "-m", "Start"],
+      ]) {
+        yield* git.execute({ operation: "scheduled-task-test", cwd: repository, args });
+      }
+      yield* send(id);
+      const schedule = { type: "interval", everyMs: 3_600_000 } as const;
+      const agents = yield* service.scheduleTask(scope, {
+        title: "From an agent",
+        prompt: "Report.",
+        schedule,
+        bindToCurrentThread: false,
+      });
+      const forms = yield* tasks.upsert({
+        title: "From the task form",
+        prompt: "Report.",
+        enabled: true,
+        schedule,
+        projectId: rootProject,
+        threadId: null,
+        workspaceStrategy: { type: "worktree", baseRef: "main", startFromOrigin: true },
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+      });
+      for (const taskId of [agents.scheduledTaskId, forms.task.id]) {
+        const { task } = yield* tasks.runNow({ id: taskId });
+        assert.deepInclude(task, { lastRunStatus: "succeeded", lastRunError: null });
+        const { threads } = yield* orchestrator.getShellSnapshot();
+        assert.deepInclude(
+          threads.find((thread) => thread.title === task.title),
+          { projectId: rootProject, worktreePath: null },
+        );
+      }
+    }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 

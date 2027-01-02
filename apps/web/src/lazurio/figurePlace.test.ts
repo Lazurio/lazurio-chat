@@ -5,10 +5,7 @@ import { figurePlaceIn } from "./figurePlace";
 const view = { width: 1600, height: 900 };
 const chat = { left: 300, top: 50, right: 1600, bottom: 900 };
 const composer = (left: number, right: number, top = 760, bottom = 900) => ({
-  left,
-  top,
-  right,
-  bottom,
+  composer: { left, top, right, bottom },
 });
 
 it("keeps the corner where the figure fits beside the composer", () => {
@@ -52,4 +49,27 @@ it("keeps its distance from the notch and the home indicator, not from the panel
     right: 622,
     bottom: 428,
   });
+});
+
+it("goes over a floating preview in the corner, or beside one that is too tall", () => {
+  const beside = composer(550, 1194);
+  const preview = (left: number, top: number, right = 1588, bottom = 888) => ({
+    left,
+    top,
+    right,
+    bottom,
+  });
+  const place = (box: ReturnType<typeof preview>, taken = beside) =>
+    figurePlaceIn(chat, { ...taken, preview: box }, view);
+  expect(place(preview(1268, 655))).toEqual({ right: 22, bottom: 900 - 655 + 8 });
+  expect(place(preview(1268, 100))).toEqual({ right: 1600 - 1268 + 8, bottom: 22 });
+  // Beside it he would stand on the composer.
+  expect(place(preview(1268, 100), composer(550, 1195))).toEqual({
+    right: 1600 - 1268 + 8,
+    bottom: 148,
+  });
+  // Elsewhere it is not in his way.
+  expect(place(preview(1268, 100, 1588, 400))).toEqual({ right: 22, bottom: 22 });
+  expect(place(preview(320, 655, 640))).toEqual({ right: 22, bottom: 22 });
+  expect(place(preview(320, 60))).toBe("low");
 });

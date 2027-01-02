@@ -18,6 +18,7 @@ describe("Approvals", () => {
       [WS_METHODS.approvalsRequest, WS_METHODS.issuesDetail],
       [WS_METHODS.approvalsColleagues, WS_METHODS.issuesCandidates],
       [WS_METHODS.approvalsReassign, WS_METHODS.issuesUpdate],
+      [WS_METHODS.approvalsFinish, WS_METHODS.issuesSetState],
     ] as const) {
       expect(requiredScopeForRpcMethod(method)).toBe(requiredScopeForRpcMethod(issueMethod));
     }
