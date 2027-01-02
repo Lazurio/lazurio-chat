@@ -1047,8 +1047,53 @@ export const make = Effect.gen(function* () {
   const unmergedLegacyPaths = new Set<string>();
   // The saved files as this service last loaded or wrote them, while they hold all of its history.
   let savedFiles: string | undefined;
-  /** Set while the history is released: what the saved files have to give back. */
-  let released: { readonly savedFiles: string; readonly fileCount: number } | undefined;
+  /** Set while the history is released: every transcript that the saved files have to give back. */
+  let released:
+    | ReadonlyMap<
+        string,
+        {
+          readonly provider: UsageProviderKind;
+          readonly mtimeMs: number;
+          readonly recordCount: number;
+        }
+      >
+    | undefined;
+  const recordCount = (entry: CachedFile) => entry.records.length + entry.tailRecords.length;
+  const rolloutName = (filePath: string) => path.basename(filePath, ".zst");
+  /** Whether saved files, which another server may have written meanwhile, lack released usage. */
+  const missesReleased = Effect.fnUntraced(function* (
+    saved: ScanCache,
+    wanted: NonNullable<typeof released>,
+  ) {
+    const missing = [...wanted].filter(([filePath, { mtimeMs }]) => {
+      const entry = saved.get(filePath);
+      // An older read of a transcript lacks what was added to it later.
+      return entry === undefined || entry.mtimeMs < mtimeMs;
+    });
+    if (missing.length === 0) return false;
+    // What a scan by another server may drop: usage past the retention, and the former path of a
+    // rollout that was archived or moved.
+    const { usageHistoryRetentionDays: days } = yield* readSettings;
+    const cutoffMs =
+      days === "unlimited"
+        ? 0
+        : (yield* Clock.currentTimeMillis) - Duration.toMillis(Duration.days(days));
+    return missing.some(
+      ([filePath, { provider, mtimeMs, recordCount: count }]) =>
+        saved.has(filePath) ||
+        (mtimeMs >= cutoffMs &&
+          !(
+            sharedSessionProviders.has(provider) &&
+            [...saved].some(
+              ([savedPath, entry]) =>
+                entry.provider === provider &&
+                !wanted.has(savedPath) &&
+                rolloutName(savedPath) === rolloutName(filePath) &&
+                recordCount(entry) >= count,
+            )
+          )),
+    );
+  });
   const statSavedFiles = Effect.all([
     statFingerprint(scanCachePath),
     statFingerprint(changesPath),
@@ -1094,12 +1139,15 @@ export const make = Effect.gen(function* () {
           }
         }
       }
-      // The files were whole when memory let go of them. Going on without them would save over the
-      // only copy of deleted transcripts, so fail this read and let the next one try again.
+      // Going on with less than was released would save over the only copy of deleted transcripts,
+      // so fail and write nothing. Only a removed snapshot is accepted, as a person's way to start
+      // over: it gives up deleted transcripts, with what is left in the changes file. A removed
+      // changes file alone is not starting over.
       if (
         released !== undefined &&
-        (unreadable ||
-          (files === released.savedFiles && !(complete && decoded.size >= released.fileCount)))
+        (saved !== null ||
+          (yield* fileSystem.exists(scanCachePath).pipe(Effect.orElseSucceed(() => true)))) &&
+        (unreadable || !complete || (yield* missesReleased(decoded, released)))
       ) {
         base = undefined;
         return yield* new UsageReadError({
@@ -1858,7 +1906,6 @@ export const make = Effect.gen(function* () {
         // Archiving moves a rollout to another folder under the same name. Its saved legacy records
         // have no key and other timestamps than the keyed ones read now, so they cannot deduplicate.
         const walkedPaths = new Set(walked);
-        const rolloutName = (filePath: string) => path.basename(filePath, ".zst");
         let liveRecords: Map<string, readonly UsageRecord[]> | undefined;
         for (const [filePath, entry] of fileCache) {
           if (
@@ -2874,7 +2921,12 @@ export const make = Effect.gen(function* () {
     ) {
       return false;
     }
-    released = { savedFiles: fingerprint, fileCount: fileCache.size };
+    released = new Map(
+      [...fileCache].map(([filePath, entry]) => [
+        filePath,
+        { provider: entry.provider, mtimeMs: entry.mtimeMs, recordCount: recordCount(entry) },
+      ]),
+    );
     scanCacheLoaded = false;
     scanCacheChangedSinceBoot = false;
     base = undefined;
