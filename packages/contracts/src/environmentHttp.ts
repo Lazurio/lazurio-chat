@@ -75,6 +75,7 @@ import {
   DpopFailureReason,
   AuthSessionId,
   ForwardCompatibleOptional,
+  ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
@@ -803,7 +804,17 @@ export const LazurioModelResponse = Schema.Struct({
   manual: Schema.optionalKey(Schema.Literal(true)),
 });
 
+/** Buddy's one conversation in a Personal Environment. */
+export const LazurioBuddyThread = Schema.Struct({ threadId: ThreadId, projectId: ProjectId });
+
 class EnvironmentProjectsHttpApi extends HttpApiGroup.make("projects")
+  .add(
+    HttpApiEndpoint.get("lazurioBuddy", "/api/projects/lazurio/buddy", {
+      headers: OptionalBearerHeaders,
+      success: LazurioBuddyThread,
+      error: EnvironmentProjectMutationErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
   .add(
     HttpApiEndpoint.post("lazurioModel", "/api/projects/lazurio/model", {
       headers: OptionalBearerHeaders,

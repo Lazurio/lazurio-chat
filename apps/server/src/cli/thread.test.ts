@@ -445,6 +445,34 @@ it.effect("send answers the question a thread waits on instead of queuing behind
     assert.match(refused.message, /waiting on a question.*--fresh/);
     assert.deepStrictEqual(calls.at(-1)?.args, { action: "list", threadId });
 
+    // A script's message is never the answer, whichever of its flags it uses.
+    for (const flags of [
+      ["--mode", "auto"],
+      ["--idempotency-key", "watch-1"],
+    ]) {
+      const before = calls.length;
+      yield* send("blue", ...flags);
+      assert.deepStrictEqual(
+        calls.slice(before).map(({ tool }) => tool),
+        ["t3_thread_send"],
+      );
+    }
+    // One key is one send across runs of the command; another message text does not change it.
+    const keyed = (calls.at(-1)!.args as { readonly clientRequestId: string }).clientRequestId;
+    assert.match(keyed, /^lazurio-send:[0-9a-f]{64}$/);
+    yield* send("blue", "--idempotency-key", "watch-1");
+    assert.deepStrictEqual(calls.at(-1)?.args, {
+      threadId,
+      message: "blue",
+      mode: "queue",
+      clientRequestId: keyed,
+    });
+    yield* send("blue", "--idempotency-key", "watch-2");
+    assert.notStrictEqual(
+      (calls.at(-1)!.args as { readonly clientRequestId: string }).clientRequestId,
+      keyed,
+    );
+
     requestIds = [];
     yield* send("Start over", "--fresh");
     assert.deepStrictEqual(calls.at(-1), {

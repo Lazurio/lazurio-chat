@@ -21,6 +21,9 @@ import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterReg
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
+import { readBuddySignal } from "./buddySignal.ts";
+import { BuddyTaskFailures } from "./buddyTaskFailures.ts";
+import { ControlPlane, layer as layerControlPlane } from "./controlPlane.ts";
 import { startMainChat } from "./coordinator.ts";
 
 const driver = ProviderDriverKind.make("claudeAgent");
@@ -305,5 +308,55 @@ it.effect("starts Chat as an ordinary Folder when Buddy's folder is the root its
         threadId: other,
       });
     }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("shows by Buddy's sign that his form waits, until he marks it done", () =>
+  Effect.gen(function* () {
+    const server = yield* personalServer();
+    yield* Effect.gen(function* () {
+      const first = ThreadId.make("first");
+      yield* server.earlier([first]);
+      yield* server.start();
+      const controlPlane = yield* ControlPlane;
+      const read = readBuddySignal(first).pipe(
+        Effect.provideService(BuddyTaskFailures, { failedAt: () => Effect.succeed([]) }),
+      );
+      assert.deepInclude(yield* read, { version: 1, state: "quiet", threadId: first });
+
+      const item = {
+        id: "day",
+        kind: "choice",
+        title: "Which day?",
+        options: [
+          { id: "mo", label: "Monday", sentence: "On Monday." },
+          { id: "tu", label: "Tuesday", sentence: "On Tuesday." },
+        ],
+      } as const;
+      const published = yield* controlPlane.publishForm({
+        threadId: first,
+        form: {
+          schema: 1,
+          title: "Morning",
+          revision: "r1",
+          sections: [{ id: "waits", title: "Waits for you", items: [item] }],
+        },
+      });
+      assert.deepInclude(yield* read, {
+        state: "waiting",
+        since: published.publishedAt,
+        request: { kind: "user_input" },
+      });
+      yield* controlPlane.updateForm({
+        threadId: first,
+        baseRevision: published.revision,
+        changes: { items: [{ ...item, state: "done" }] },
+      });
+      assert.deepInclude(yield* read, { state: "quiet" });
+    }).pipe(
+      Effect.provide(
+        layerControlPlane.pipe(Layer.provideMerge(Layer.succeedContext(server.services))),
+      ),
+    );
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
