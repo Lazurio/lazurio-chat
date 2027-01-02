@@ -234,7 +234,6 @@ import { FigureRoom } from "../lazurio/Buddy";
 import { isBuddyWindow } from "../lazurio/buddyOrigin";
 import { useOffersPanels, useShownRightPanel, useThreadInView } from "../lazurio/buddyPanels";
 import { BuddyPageChip } from "../lazurio/BuddySurfacePageChip";
-import { BuddyControlPlane } from "../lazurio/LazurioControlPlane";
 import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
@@ -4308,7 +4307,6 @@ export default function ChatView(props: ChatViewProps) {
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
               panelControls={panelToggleControlProps}
             />
-            <BuddyControlPlane threadRef={activeThreadRef} />
           </header>
         )}
 

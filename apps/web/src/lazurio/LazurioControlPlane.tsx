@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
-import { LayoutDashboard } from "lucide-react";
+import { LayoutDashboardIcon } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -18,6 +18,7 @@ import {
   withControlPlaneRevision,
 } from "./controlPlane";
 import { useIsOwnBuddyChat } from "./mainChat";
+import { PhoneOption } from "./PhoneOptions";
 
 const parseData = (data: unknown): unknown => {
   if (typeof data !== "string") return null;
@@ -86,38 +87,44 @@ export function useControlPlane(threadRef: ScopedThreadRef | null): ControlPlane
   return latest !== null && latest.threadId === threadId ? latest : null;
 }
 
-/** Opens the Control Plane in the right panel. */
+/**
+ * Opens the Control Plane of Buddy's Chat in the right panel, null while he has published none. Every
+ * other Chat asks for nothing. The header calls it, which stays while its options come and go.
+ */
+export function useBuddyControlPlane(threadRef: ScopedThreadRef): (() => void) | null {
+  const isBuddy = useIsOwnBuddyChat(threadRef);
+  const snapshot = useControlPlane(isBuddy ? threadRef : null);
+  if (!isBuddy || snapshot === null) return null;
+  return () =>
+    useRightPanelStore
+      .getState()
+      .lazurio(threadRef, false, (current) =>
+        withControlPlaneOpen(current, controlPlaneAttachment(snapshot)),
+      );
+}
+
+/** The header's button, which a phone has among the options of the Chat. */
 export function ControlPlaneButton({
-  threadRef,
-  snapshot,
+  open,
+  phone,
 }: {
-  readonly threadRef: ScopedThreadRef;
-  readonly snapshot: ControlPlaneSnapshot;
+  readonly open: (() => void) | null;
+  readonly phone: boolean;
 }) {
-  return (
+  if (open === null) return null;
+  return phone ? (
+    <PhoneOption Icon={LayoutDashboardIcon} onSelect={open}>
+      {CONTROL_PLANE_NAME}
+    </PhoneOption>
+  ) : (
     <Button
       aria-label={CONTROL_PLANE_NAME}
-      onClick={() =>
-        useRightPanelStore
-          .getState()
-          .lazurio(threadRef, false, (current) =>
-            withControlPlaneOpen(current, controlPlaneAttachment(snapshot)),
-          )
-      }
+      onClick={open}
       size="icon-sm"
       title={CONTROL_PLANE_NAME}
       variant="ghost"
     >
-      <LayoutDashboard />
+      <LayoutDashboardIcon />
     </Button>
-  );
-}
-
-/** In the header of Buddy's Chat once he has published one; every other Chat asks for nothing. */
-export function BuddyControlPlane({ threadRef }: { readonly threadRef: ScopedThreadRef | null }) {
-  const own = useIsOwnBuddyChat(threadRef) ? threadRef : null;
-  const snapshot = useControlPlane(own);
-  return own === null || snapshot === null ? null : (
-    <ControlPlaneButton threadRef={own} snapshot={snapshot} />
   );
 }
