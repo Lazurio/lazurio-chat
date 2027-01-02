@@ -1,5 +1,5 @@
 import type { lazurioCommand } from "./lazurio/cli.ts";
-import type { requestCommand } from "./lazurio/request.ts";
+import type { eventsCommand, requestCommand } from "./lazurio/request.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -134,6 +134,7 @@ type LoadedCliSubcommand =
   | typeof browserCommand
   | typeof lazurioCommand
   | typeof projectCommand
+  | typeof eventsCommand
   | typeof requestCommand
   | typeof threadCommand
   | typeof feedbackCommand
@@ -238,6 +239,11 @@ function makeSubcommandEntries(
       name: "project",
       description: "Manage projects.",
       load: () => import("./cli/project.ts").then((m) => m.projectCommand),
+    },
+    {
+      name: "events",
+      description: "Print a thread's state as JSON lines.",
+      load: () => import("./lazurio/request.ts").then((m) => m.eventsCommand),
     },
     {
       name: "request",

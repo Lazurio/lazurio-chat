@@ -20,6 +20,7 @@ import { projectLocationFlags, resolveCliAuthConfig } from "../cli/config.ts";
 import { serverClient } from "../cli/runningServer.ts";
 import * as ServerConfig from "../config.ts";
 import { readLiveServerRuntimeState } from "../serverRuntimeState.ts";
+import { buddySignal } from "./buddySignalCli.ts";
 
 const decodeRequest = Schema.decodeEffect(Schema.fromJsonString(LazurioModelRequest));
 const encodeBuddyThread = Schema.encodeEffect(Schema.fromJsonString(LazurioBuddyThread));
@@ -106,8 +107,8 @@ const buddyThread = Command.make("thread", {
 );
 
 const buddy = Command.make("buddy").pipe(
-  Command.withDescription("Buddy's thread."),
-  Command.withSubcommands([buddyThread]),
+  Command.withDescription("Buddy's thread and sign."),
+  Command.withSubcommands([buddySignal, buddyThread]),
 );
 
 export const lazurioCommand = Command.make("lazurio").pipe(

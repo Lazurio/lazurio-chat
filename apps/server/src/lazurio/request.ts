@@ -1,5 +1,8 @@
 import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
-import { OrchestratorMcpThreadListResult } from "@t3tools/contracts/orchestratorMcp";
+import {
+  OrchestratorMcpThreadListResult,
+  OrchestratorMcpThreadReadResult,
+} from "@t3tools/contracts/orchestratorMcp";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -80,6 +83,33 @@ const list = Command.make("list", {
         for (const { requestId, threadId, threadTitle } of requests) {
           yield* Console.log(`question ${requestId} in ${threadId} (${threadTitle})`);
         }
+      }),
+    ).pipe(reportThreadErrors),
+  ),
+);
+
+/** One thread's state and the end of the list, as the Platform reads them of the earlier Chat. */
+export const eventsCommand = Command.make("events", {
+  ...projectLocationFlags,
+  thread: Flag.String("thread").pipe(Flag.withDescription("The thread whose state to print.")),
+  json: Flag.Boolean("json").pipe(
+    Flag.withDescription("Accepted for scripts; the output is always JSON lines."),
+    Flag.withDefault(false),
+  ),
+}).pipe(
+  Command.withDescription("Print a thread's state as a JSON line, then a synced line."),
+  Command.withHandler((flags) =>
+    withThreadTools(
+      { ...flags, json: true },
+      Effect.fn("cli.events")(function* (tools) {
+        const { thread } = yield* tools.call(
+          "t3_thread_read",
+          { threadId: flags.thread, limit: 1, runLimit: 1 },
+          OrchestratorMcpThreadReadResult,
+        );
+        const { threadId, projectId, title, status } = thread;
+        yield* Console.log(encodeJson({ kind: "thread", threadId, projectId, title, status }));
+        yield* Console.log(encodeJson({ kind: "synced" }));
       }),
     ).pipe(reportThreadErrors),
   ),
