@@ -335,6 +335,7 @@ it.each([
     // One button and one stream, though the header of Buddy's Chat has its own elsewhere.
     expect(button.elements()).toHaveLength(1);
     expect(buddyWindow.streams).toHaveLength(1);
+    expect(window.innerWidth - button.element().getBoundingClientRect().right).toBeLessThan(24);
 
     await button.click();
     await settles(() => expect(buddyWindow.layouts()).toEqual(["fullscreen"]));
@@ -456,6 +457,17 @@ it("opens the links of his conversation in new tabs, those to other Chats in the
   expect(open).toHaveBeenLastCalledWith(`${CHAT}${path(other)}`, "_blank", "noopener,noreferrer");
   expect(open).toHaveBeenCalledTimes(2);
   expect(buddyWindow.router.state.location.pathname).toBe(path(buddy));
+});
+
+it("wears the appearance and speaks the language of the page around it", async () => {
+  await using buddyWindow = await openWindow(SMALL);
+  const dark = () => document.documentElement.classList.contains("dark");
+  await buddyWindow.context({ theme: "dark", lang: "en" });
+  await settles(() => expect(dark()).toBe(true));
+  await expect.element(page.getByRole("button", { name: "Full screen" })).toBeVisible();
+  await buddyWindow.context({ theme: "light" });
+  await settles(() => expect(dark()).toBe(false));
+  await expect.element(page.getByRole("button", { name: "Na celou obrazovku" })).toBeVisible();
 });
 
 it("counts his answers as read only while the page around the window shows it", async () => {

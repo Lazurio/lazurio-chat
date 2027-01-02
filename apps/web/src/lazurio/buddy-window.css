@@ -16,6 +16,11 @@
   font-weight: 600;
 }
 
+/* T3's controls stand a row higher here, in the window's own header, so this one keeps no room. */
+[data-buddy-window-design] [data-chat-header] > .pr-24 {
+  padding-right: 0;
+}
+
 [data-buddy-window-design] [data-workspace-area="conversation"] {
   background-image: linear-gradient(
     to bottom,
