@@ -1267,7 +1267,14 @@ export const ServerConfig = Schema.Struct({
    * The Environment's main Chat: a permanent thread, alone in its project. The project is listed,
    * but new chats cannot start in it.
    */
-  lazurioMainChat: Schema.optionalKey(Schema.Struct({ threadId: ThreadId, projectId: ProjectId })),
+  lazurioMainChat: Schema.optionalKey(
+    Schema.Struct({
+      threadId: ThreadId,
+      projectId: ProjectId,
+      /** It is Buddy's, in a Personal Environment, and has a Control Plane. */
+      buddy: Schema.optionalKey(Schema.Literal(true)),
+    }),
+  ),
   /**
    * The latest stall long enough to notice, sent only for a few minutes after
    * it. A client that reconnects reads it to say why the host stopped

@@ -187,6 +187,8 @@ import {
   setProjectFileQueryData,
   useProjectFileQuery,
 } from "./projectFilesQueryState";
+import { isControlPlaneFormAttachment } from "~/lazurio/controlPlane";
+import { LazurioControlPlaneForm } from "~/lazurio/LazurioControlPlaneForm";
 
 const NO_FILE_REVISION_ATOM = Atom.make(null);
 
@@ -2273,7 +2275,11 @@ function FilePreviewPanelContent({
               onFocus={() => queueMicrotask(focusEditorFromContent)}
             />
           ) : null}
-          {isFolder || showsKeptDocument ? null : relativePath && attachment ? (
+          {isFolder || showsKeptDocument ? null : relativePath &&
+            attachment &&
+            isControlPlaneFormAttachment(attachment) ? (
+            <LazurioControlPlaneForm threadRef={threadRef} />
+          ) : relativePath && attachment ? (
             <AttachmentFilePreview
               key={`${environmentId}:${attachment.id}`}
               name={attachment.name}

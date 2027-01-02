@@ -249,6 +249,12 @@ interface RightPanelStoreState {
     device: Pick<DeviceTabTarget, "hostId" | "deviceId">,
   ) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string, fallback: string) => void;
+  /** Changes a thread's panel for Lazurio's own surfaces, as the person or on its own. */
+  lazurio: (
+    ref: ScopedThreadRef,
+    automatic: boolean,
+    update: (current: ThreadRightPanelState) => ThreadRightPanelState,
+  ) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
   openFile: (
     ref: ScopedThreadRef,
@@ -1306,6 +1312,10 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             ),
         );
       },
+      lazurio: (ref, automatic, update) =>
+        set((state) =>
+          (automatic ? automaticUpdate : userAction)(state, scopedThreadKey(ref), update),
+        ),
       renameDevice: (ref, surfaceId, title, fallback) =>
         set((state) =>
           userAction(state, scopedThreadKey(ref), (current) => ({
