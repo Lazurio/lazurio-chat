@@ -234,6 +234,7 @@ import { FigureRoom } from "../lazurio/Buddy";
 import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
+import { startAgentWhileTyping } from "../lazurio/startWhileTyping";
 import { useShowsTerminal } from "../lazurio/terminal";
 import { worksInFolder } from "../lazurio/workFolder";
 import { copyActiveReference } from "../lib/copyThreadReference";
@@ -2788,7 +2789,21 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
-  const prepareWorktreeOnEdit = useStableCallback(() => {
+  const prepareSendOnEdit = useStableCallback((text: string, modelSelection: ModelSelection) => {
+    if (activeThread && (sendEnvMode !== "worktree" || activeWorktreePath)) {
+      startAgentWhileTyping(appAtomRegistry, serverConfig, environmentId, text, {
+        threadId: activeThread.id,
+        modelSelection,
+        ...(isLocalDraftThread && {
+          newThread: {
+            projectId: activeThread.projectId,
+            runtimeMode,
+            interactionMode: DEFAULT_INTERACTION_MODE,
+            worktreePath: activeWorktreePath,
+          },
+        }),
+      });
+    }
     if (!isLocalDraftThread || sendEnvMode !== "worktree" || activeWorktreePath) return;
     createWorktreeWhileTyping(
       appAtomRegistry,
@@ -4575,7 +4590,7 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
-                                onPromptEdit={prepareWorktreeOnEdit}
+                                onPromptEdit={prepareSendOnEdit}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 multipleModelSelections={multipleModelSelections}

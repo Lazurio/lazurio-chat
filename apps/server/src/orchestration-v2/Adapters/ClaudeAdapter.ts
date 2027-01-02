@@ -32,6 +32,9 @@ import {
   mergeClaudeWorkflowProgress,
   parseClaudeWorkflowRunHandles,
 } from "./claudeWorkflowProgress.ts";
+import { makeClaudePreparedQueries } from "./ClaudePreparedQueries.ts";
+import { readClaudeStartupFiles } from "./claudeStartupFiles.ts";
+import { claudePreparedSessionsTotal, increment } from "../../observability/Metrics.ts";
 import {
   createClaudeAutoMemoryRestoreCollector,
   isUnchangedSinceRemovedWrite,
@@ -126,10 +129,12 @@ import {
 } from "@t3tools/shared/claudeCompaction";
 import { mcpServerVariableRecord, type ResolvedMcpServer } from "@t3tools/contracts/agentTools";
 import {
+  MessageId,
+  NodeId,
+  RunAttemptId,
+  RunId,
   TrimmedNonEmptyString,
-  type MessageId,
   type ProviderThreadId,
-  type RunId,
   type ThreadId,
 } from "@t3tools/contracts/baseSchemas";
 import {
@@ -2667,6 +2672,13 @@ export const makeClaudeQueryRunner = (
             }),
           ),
         ),
+        abandon: Effect.suspend(() => {
+          stopper.beginTeardown();
+          if (processExit && sessionId && !closed) noteClosing(sessionId, processExit);
+          closed = true;
+          if (spawnedProcess !== undefined && !processExited) spawnedProcess.kill("SIGKILL");
+          return Queue.shutdown(promptQueue);
+        }).pipe(Effect.andThen(closeStdio), Effect.andThen(closeClaudeQuery(queryRuntime))),
         exited: Effect.promise(() => processExit ?? Promise.resolve()),
       } satisfies ClaudeAgentSdkQuerySession;
     });
@@ -2698,54 +2710,65 @@ export const makeClaudeQueryRunner = (
       );
     });
 
+    const openFresh = Effect.fnUntraced(function* (input: ClaudeAgentSdkQueryOpenInput) {
+      // A fresh ID may already have a transcript, so a fresh session retries under a new ID;
+      // the adapter adopts it from the init message, as it does after /clear.
+      const reopen = Effect.fnUntraced(function* (retry: ClaudeAgentSdkQueryOpenInput) {
+        const { resume, ...options } = retry.options;
+        if (resume !== undefined) return yield* openQuery(retry);
+        const sessionId = yield* random.uuidV4();
+        return yield* openQuery({ ...retry, options: { ...options, sessionId } });
+      });
+      const servers = input.options.mcpServers ?? {};
+      const userServers = Object.keys(servers).filter((name) => name !== CLAUDE_T3_MCP_SERVER);
+      // Claude answers no request while it retries one server's connect, so which server
+      // held registration twice is unknown; the last reopen keeps only T3's own server.
+      const withoutUserServers = reopen({
+        ...input,
+        mcpSession: undefined,
+        options: {
+          ...input.options,
+          mcpServers: Object.fromEntries(
+            Object.entries(servers).filter(([name]) => name === CLAUDE_T3_MCP_SERVER),
+          ),
+        },
+      }).pipe(
+        Effect.map((session): ClaudeAgentSdkQuerySession => ({
+          ...session,
+          unavailableMcpServers: userServers,
+        })),
+      );
+      return yield* openQuery(input).pipe(
+        Effect.catchIf(
+          (error) => isClaudeMcpRegistrationTimeoutError(error.cause),
+          () =>
+            reopen(input).pipe(
+              Effect.catchIf(
+                (error) =>
+                  userServers.length > 0 &&
+                  isClaudeMcpRegistrationTimeoutError(error.cause) &&
+                  error.cause.phase === "setMcpServers",
+                () => withoutUserServers,
+              ),
+            ),
+        ),
+      );
+    });
+    const preparedQueries = makeClaudePreparedQueries({
+      open: openFresh,
+      readStartupFiles: (options) =>
+        readClaudeStartupFiles(options).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        ),
+      record: (outcome) => increment(claudePreparedSessionsTotal, { outcome }),
+    });
+
     return ClaudeAgentSdkQueryRunner.of({
       allocateSessionId: random.uuidV4(),
-      open: Effect.fn("ClaudeAgentSdkQueryRunner.open")(function* (
-        input: ClaudeAgentSdkQueryOpenInput,
-      ) {
-        // A fresh ID may already have a transcript, so a fresh session retries under a new ID;
-        // the adapter adopts it from the init message, as it does after /clear.
-        const reopen = Effect.fnUntraced(function* (retry: ClaudeAgentSdkQueryOpenInput) {
-          const { resume, ...options } = retry.options;
-          if (resume !== undefined) return yield* openQuery(retry);
-          const sessionId = yield* random.uuidV4();
-          return yield* openQuery({ ...retry, options: { ...options, sessionId } });
-        });
-        const servers = input.options.mcpServers ?? {};
-        const userServers = Object.keys(servers).filter((name) => name !== CLAUDE_T3_MCP_SERVER);
-        // Claude answers no request while it retries one server's connect, so which server
-        // held registration twice is unknown; the last reopen keeps only T3's own server.
-        const withoutUserServers = reopen({
-          ...input,
-          mcpSession: undefined,
-          options: {
-            ...input.options,
-            mcpServers: Object.fromEntries(
-              Object.entries(servers).filter(([name]) => name === CLAUDE_T3_MCP_SERVER),
-            ),
-          },
-        }).pipe(
-          Effect.map((session): ClaudeAgentSdkQuerySession => ({
-            ...session,
-            unavailableMcpServers: userServers,
-          })),
-        );
-        return yield* openQuery(input).pipe(
-          Effect.catchIf(
-            (error) => isClaudeMcpRegistrationTimeoutError(error.cause),
-            () =>
-              reopen(input).pipe(
-                Effect.catchIf(
-                  (error) =>
-                    userServers.length > 0 &&
-                    isClaudeMcpRegistrationTimeoutError(error.cause) &&
-                    error.cause.phase === "setMcpServers",
-                  () => withoutUserServers,
-                ),
-              ),
-          ),
-        );
-      }),
+      open: Effect.fn("ClaudeAgentSdkQueryRunner.open")(preparedQueries.open),
+      prepare: preparedQueries.prepare,
+      preparedSessionId: preparedQueries.sessionId,
       forkSession: Effect.fn("ClaudeAgentSdkQueryRunner.forkSession")(function* (
         input: ClaudeAgentSdkSessionForkInput,
       ) {
@@ -7345,6 +7368,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   return ProviderAdapter.ProviderAdapter.of({
     instanceId: adapterOptions.instanceId,
     driver: CLAUDE_PROVIDER,
+    preparesTurns: true,
     getCapabilities: Effect.fn("ClaudeAdapter.getCapabilities")(function () {
       return Effect.succeed(ClaudeProviderCapabilities);
     }),
@@ -16546,6 +16570,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           turnInput: ProviderAdapter.ProviderAdapterTurnInput,
           nativeThreadId: string,
           queryPolicy: Effect.Success<ReturnType<typeof queryPolicyForTurn>>,
+          /** `prepareTurn` puts its own here, which gets the options and starts no turn. */
+          open: ClaudeAgentSdkQueryRunnerShape["open"] = queryRunner.open,
         ) {
           let mcpSession = yield* mcpSessions.read(turnInput.threadId);
           if (mcpSession?.refreshGatewayTools && !isClaudeProviderContinuationTurn(turnInput)) {
@@ -16917,7 +16943,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
             claudeInChrome,
           });
-          if (shouldResume) {
+          if (shouldResume && open === queryRunner.open) {
             yield* adoptClaudeSessionTaskList({
               environment: adapterOptions.environment,
               cwd: turnInput.runtimePolicy.cwd,
@@ -16941,25 +16967,23 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           const openQueryRuntime = reportStartupPhase(openPhase).pipe(
             Effect.andThen(readProgram),
             Effect.flatMap((program) =>
-              queryRunner
-                .open({
-                  threadId: turnInput.threadId,
-                  providerSessionId: input.providerSessionId,
-                  options: queryOptions,
-                  mcpSession,
-                  ...(canRetryMcp &&
-                    stalledMcpServers.size > 0 && {
-                      forgetMcpTimeouts: () => stalledMcpServers.clear(),
-                      retryMcpInBackground: (name) =>
-                        stalledMcpServers.has(startupKey(queryOptions, program, name)),
-                    }),
-                  ...(turnInput.resume ? { resume: true } : {}),
-                  onStartupPhase: (phase) => reportStartupPhase(phase ?? openPhase),
-                })
-                .pipe(
-                  Effect.map((querySession) => ({ program, querySession })),
-                  Effect.ensuring(Effect.suspend(() => reportStartupPhase(openPhase))),
-                ),
+              open({
+                threadId: turnInput.threadId,
+                providerSessionId: input.providerSessionId,
+                options: queryOptions,
+                mcpSession,
+                ...(canRetryMcp &&
+                  stalledMcpServers.size > 0 && {
+                    forgetMcpTimeouts: () => stalledMcpServers.clear(),
+                    retryMcpInBackground: (name) =>
+                      stalledMcpServers.has(startupKey(queryOptions, program, name)),
+                  }),
+                ...(turnInput.resume ? { resume: true } : {}),
+                onStartupPhase: (phase) => reportStartupPhase(phase ?? openPhase),
+              }).pipe(
+                Effect.map((querySession) => ({ program, querySession })),
+                Effect.ensuring(Effect.suspend(() => reportStartupPhase(openPhase))),
+              ),
             ),
           );
           // The SDK spawns the CLI when a query opens, so only the open waits for a provider update.
@@ -16983,7 +17007,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           // A new session's spawn applied this turn's title. A resume keeps the session's stored
           // title, so the last applied one stays authoritative until a turn compares again.
           if (!shouldResume) {
-            appliedSessionTitles.set(nativeThreadId, turnInput.appThread.title);
+            appliedSessionTitles.set(
+              nativeThreadId,
+              querySession.openedTitle ?? turnInput.appThread.title,
+            );
           }
           for (const server of querySession.unavailableMcpServers ?? []) {
             yield* mcpSessions.reportStartup(
@@ -18855,7 +18882,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           ensureThread: Effect.fn("ClaudeAdapter.ensureThread")(
             function* (threadInput: ProviderAdapter.ProviderAdapterEnsureThreadInput) {
               const createdAt = yield* DateTime.now;
-              const nativeThreadId = yield* queryRunner.allocateSessionId;
+              const nativeThreadId =
+                queryRunner.preparedSessionId?.(threadInput.threadId) ??
+                (yield* queryRunner.allocateSessionId);
               if (threadInput.title !== undefined) {
                 appliedSessionTitles.set(nativeThreadId, threadInput.title);
               }
@@ -18970,6 +18999,63 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           ),
           resumeTurn: (input) => startTurn(ProviderAdapter.resumeTurnInput(input)),
           startTurn,
+          prepareTurn: Effect.fn("ClaudeAdapter.prepareTurn")(
+            function* (prepareInput) {
+              const scope = yield* Effect.scope;
+              const { appThread, modelSelection, runtimePolicy } = prepareInput;
+              const thread = { threadId: appThread.id, modelSelection, runtimePolicy };
+              modelCatalog = yield* loadModelCatalog;
+              const providerThread = yield* prepareInput.providerThread === undefined
+                ? runtime.ensureThread({ ...thread, title: appThread.title })
+                : runtime.resumeThread({ ...thread, providerThread: prepareInput.providerThread });
+              const turnInput: ProviderAdapter.ProviderAdapterTurnInput = {
+                ...prepareInput,
+                ...thread,
+                providerThread,
+                nativeThreadHasTurns: prepareInput.providerThread !== undefined,
+                // No option depends on these. A process that a turn takes over never sees them.
+                runId: RunId.make("run:prepared"),
+                attemptId: RunAttemptId.make("attempt:prepared"),
+                rootNodeId: NodeId.make("node:prepared"),
+                runOrdinal: 1,
+                providerTurnOrdinal: 1,
+                message: {
+                  messageId: MessageId.make("message:prepared"),
+                  text: "",
+                  attachments: [],
+                  createdBy: "user",
+                  creationSource: "web",
+                },
+              };
+              yield* openQuery(
+                turnInput,
+                yield* getNativeThreadId(providerThread),
+                yield* queryPolicyForTurn(turnInput),
+                // Failing here keeps everything that belongs to a turn from running.
+                (openInput) =>
+                  (queryRunner.prepare?.(openInput) ?? Effect.void).pipe(
+                    Scope.provide(scope),
+                    Effect.andThen(
+                      new ClaudeAgentSdkQueryRunnerError({ method: "prepare", cause: "prepared" }),
+                    ),
+                  ),
+              ).pipe(
+                Effect.catchTags({
+                  ClaudeAgentSdkQueryRunnerError: (error) =>
+                    error.method === "prepare" ? Effect.void : Effect.fail(error),
+                }),
+              );
+            },
+            Effect.mapError((cause) =>
+              isProviderAdapterProtocolError(cause)
+                ? cause
+                : new ProviderAdapter.ProviderAdapterProtocolError({
+                    driver: CLAUDE_PROVIDER,
+                    detail: "Claude Code could not start before its message",
+                    cause,
+                  }),
+            ),
+          ),
           compactThread: (turnInput) =>
             startTurn({
               ...turnInput,

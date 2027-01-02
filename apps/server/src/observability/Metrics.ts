@@ -54,6 +54,11 @@ export const providerSessionsTotal = Metric.counter("t3_provider_sessions_total"
   incremental: true,
 });
 
+export const claudePreparedSessionsTotal = Metric.counter("t3_claude_prepared_sessions_total", {
+  description: "Claude Code processes started while a message was typed, by what became of them.",
+  incremental: true,
+});
+
 export const providerTurnsTotal = Metric.counter("t3_provider_turns_total", {
   description: "Total provider turn lifecycle operations.",
   incremental: true,

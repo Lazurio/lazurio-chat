@@ -36,6 +36,7 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { catalogMaxAgeMs } from "../../mcp/StdioCatalog.ts";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../config.ts";
@@ -248,6 +249,13 @@ export interface ClaudeAgentSdkQuerySession {
   >;
   readonly interrupt: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
   readonly close: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
+  /**
+   * Ends a process that got no message, at once. `close` lets Claude Code finish, and it then adds
+   * lines to the conversation it resumed.
+   */
+  readonly abandon?: Effect.Effect<void, ClaudeAgentSdkQueryRunnerError>;
+  /** The title a process started with before its message, when it can differ from the thread's. */
+  readonly openedTitle?: string;
   /** Completes once the CLI process has exited, after its last transcript write. */
   readonly exited?: Effect.Effect<void>;
   /**
@@ -293,6 +301,15 @@ export interface ClaudeAgentSdkQueryRunnerShape {
   readonly open: (
     input: ClaudeAgentSdkQueryOpenInput,
   ) => Effect.Effect<ClaudeAgentSdkQuerySession, ClaudeAgentSdkQueryRunnerError>;
+  /**
+   * Starts what `open` would start for this input and keeps it for the thread's next `open`, until
+   * the scope closes. Succeeds with whether a process is ready.
+   */
+  readonly prepare?: (
+    input: ClaudeAgentSdkQueryOpenInput,
+  ) => Effect.Effect<boolean, never, Scope.Scope>;
+  /** The session id of the process that `prepare` keeps for the thread. */
+  readonly preparedSessionId?: (threadId: ThreadId) => string | undefined;
   readonly forkSession: (
     input: ClaudeAgentSdkSessionForkInput,
   ) => Effect.Effect<
@@ -405,6 +422,13 @@ export const layerQueryRunner: Layer.Layer<
         const runner = yield* getRunner;
         return yield* runner.open(input);
       }),
+      prepare: Effect.fnUntraced(function* (input) {
+        const runner = yield* Effect.option(getRunner);
+        return Option.isSome(runner) && runner.value.prepare !== undefined
+          ? yield* runner.value.prepare(input)
+          : false;
+      }),
+      preparedSessionId: (threadId) => loaded?.preparedSessionId?.(threadId),
       forkSession: Effect.fnUntraced(function* (input) {
         const runner = yield* getRunner;
         return yield* runner.forkSession(input);

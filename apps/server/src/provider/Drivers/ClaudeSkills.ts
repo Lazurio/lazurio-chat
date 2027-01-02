@@ -142,7 +142,7 @@ export function claudeManagedSettingsPaths(
 }
 
 /** Claude Code settings files, lowest precedence first. `--settings` ranks just below the managed ones. */
-function claudeSettingsPaths(
+export function claudeSettingsPaths(
   path: Path.Path,
   configDirPath: string,
   cwd: string | undefined,
