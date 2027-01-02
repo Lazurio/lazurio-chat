@@ -28,14 +28,16 @@ const BROWSER = "B";
 const APPS = "O";
 const QUICK = [BROWSER, "T", "F", "D"];
 
-/** The option an arrow leads to: two by two through the quick choices, then one by one. */
+/** The option an arrow leads to: two by two through the quick choices, then More, the last one. */
 function arrowTarget(key: string, index: number, count: number) {
-  const quick = index >= 0 && index < QUICK.length;
+  // A Lazurio Environment may hide the terminal, and the quick choices are then one fewer.
+  const more = count - 1;
+  const quick = index >= 0 && index < more;
   switch (key) {
     case "ArrowRight":
       return (index + 1) % count;
     case "ArrowDown":
-      return (quick ? Math.min(index + 2, QUICK.length) : index + 1) % count;
+      return (quick ? Math.min(index + 2, more) : index + 1) % count;
     case "ArrowLeft":
       return (Math.max(index, 0) - 1 + count) % count;
     case "ArrowUp":

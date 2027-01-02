@@ -15,7 +15,14 @@ const USUAL = 452;
 const KEY_STEP = 16;
 
 /** The open item: beside the list, as wide as the person makes it, or in its place in a narrow view. */
-export function ApprovalPane({ children }: { readonly children: ReactNode }) {
+export function ApprovalPane({
+  beside,
+  children,
+}: {
+  /** In a Chat's panel, where the Chat says where Buddy's figure stands. */
+  readonly beside: boolean;
+  readonly children: ReactNode;
+}) {
   const gt = useGT();
   const [room, setRoom] = useState(0);
   const maxWidth = Math.max(LEAST, room - LEAST);
@@ -65,7 +72,7 @@ export function ApprovalPane({ children }: { readonly children: ReactNode }) {
         onKeyDown={onKeyDown}
       />
       {children}
-      <span hidden className="pr-safe pb-safe" ref={followApproval} />
+      {beside ? null : <span hidden className="pr-safe pb-safe" ref={followApproval} />}
     </div>
   );
 }

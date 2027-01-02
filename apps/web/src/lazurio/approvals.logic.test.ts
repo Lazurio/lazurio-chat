@@ -4,6 +4,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   approvalRows,
+  approvalsAt,
+  approvalsPlace,
   approvalsSearch,
   askedThrough,
   isSameWork,
@@ -65,6 +67,22 @@ describe("approvalsSearch", () => {
     [{ item: "request/acme/../../12" }, false],
   ])("reads %j", (raw, valid) => {
     expect(approvalsSearch(raw)).toEqual(valid ? raw : { filter: undefined, item: undefined });
+  });
+});
+
+describe("approvalsPlace", () => {
+  it.each([
+    {},
+    { filter: "reviews" },
+    { filter: "requests", item: "request/acme/web/12" },
+  ] as const)("is read back as %j", (search) => {
+    expect(approvalsAt(approvalsPlace(search))).toEqual(search);
+  });
+
+  it("is the whole list without a place and with one that is not valid", () => {
+    expect(approvalsPlace({})).toBe("");
+    expect(approvalsAt(undefined)).toEqual({});
+    expect(approvalsAt("item=secret/1&filter=x")).toEqual({});
   });
 });
 

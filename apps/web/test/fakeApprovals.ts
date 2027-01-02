@@ -49,7 +49,7 @@ const SENT = /\n\n<!-- lazurio:sent [0-9a-f-]{36} -->$/;
 const words = (body: string) => (SENT.test(body) ? body.replace(SENT, "") : `unnamed ${body}`);
 
 /** GitHub and the server in front of it, as far as Approvals uses them. Synthetic data only. */
-export function fakeApprovals() {
+export function fakeApprovals(threads: Parameters<typeof installFakeEnvironment>[0] = []) {
   const request = (number: number, title: string, author: PullRequestActor, createdAt: string) => ({
     number,
     title,
@@ -270,7 +270,7 @@ export function fakeApprovals() {
   const answer = (method: string, handler: Parameters<typeof answerRpc>[1]) =>
     stack.use(answerRpc(method, handler));
 
-  stack.use(installFakeEnvironment([]));
+  stack.use(installFakeEnvironment(threads));
   answer(WS_METHODS.approvalsList, () =>
     Effect.suspend(() => {
       github.listReads += 1;
