@@ -37,10 +37,11 @@ The browser writes a download under its GUID into `~/Downloads/.incoming`, and L
 
 An agent fills in a form or a draft and asks whether to send it. Upstream closes the page of an agent after half an hour in which no agent used it and nobody watched it, so an answer in the evening or the next morning found nothing to go on with. [`waitingPages.ts`](../../apps/server/src/lazurio/waitingPages.ts) says which of these pages stay: five at the most, because every page takes memory from everyone in the Environment. The ones in which an agent did more than look go first, then the ones used last. The rest close as with upstream. This part can go once upstream lets a server set how long such a page stays, or closes none that waits for an answer.
 
-The seam in `preview/ServerBrowser.ts` has five members more than upstream's. All are optional, and without them upstream's code runs as before:
+The seam in `preview/ServerBrowser.ts` has six members more than upstream's. All are optional, and without them upstream's code runs as before:
 
 - `kept` and `keptPage`, the tabs that an earlier server left and the page of each. `grantPreviewPermissions` also gets the tab, to list its page. `PreviewManager` has `restore`, which puts the tabs back.
 - `keepIdle`, which picks the idle pages of agents that stay open.
+- `pagePainting`, because this browser cannot minimize a window, as the next section says. It is only there when the host asks for it.
 - `clearCookies`, because upstream clears every cookie of the browser it owns.
 - `keepPageSize`, because a window on a real screen lays its page out at its own size again after it has shown another tab, such as the one a link opens. The panel's picture and an agent's screenshots would keep that size, and clicks in the panel would miss. Upstream's code calls it when the browser says that the page is visible, before an agent's step, and for a picture of another size.
 
@@ -48,11 +49,33 @@ Two corrections help every browser. Remove each when upstream does the same. Whi
 
 Three more are upstream's own fixes that it has not merged yet. A window that a page opens goes to whoever controls that page, also after a person has taken over from an agent ([pingdotgg/t3code#47878](https://github.com/pingdotgg/t3code/pull/47878)). Archiving a thread closes its tabs ([pingdotgg/t3code#61598](https://github.com/pingdotgg/t3code/pull/61598)). A tab that an agent opens belongs to its thread, not to one run of the agent, so an agent that waited more than two minutes for an answer can go on in it ([pingdotgg/t3code#59020](https://github.com/pingdotgg/t3code/pull/59020)). Drop each one with the upstream release that brings it.
 
+## Pages that nobody watches
+
+This is off. A host turns it on with `T3CODE_LAZURIO_STOP_UNWATCHED=1` in the environment of the server, and it holds from the server's next start. Without it the server does upstream's minimizing, which changes nothing on this screen, and every page goes on drawing.
+
+A page that moves, such as a loading screen, is drawn on the processor, and one alone can take a whole core. Upstream minimizes the window of a page that nobody has watched for two minutes. The Environment's screen has no window manager, and Lazurio does not want one, so Chrome cannot minimize anything there. [`unwatchedWindows.ts`](../../apps/server/src/lazurio/unwatchedWindows.ts) writes on the page's window what a window manager would write, `_NET_WM_STATE_HIDDEN`. Chrome believes it and stops drawing. Timers, connections, sound and downloads go on. The server speaks the few X11 requests for this itself, so it needs no other program.
+
+DevTools does not say which window of the screen is a page's. The server therefore moves the page's window once to a place where no other window is, and takes the one that appears there. It never writes on any other.
+
+Others can use the same page, so it stops only while nobody at all looks at it:
+
+- Chrome says when a page becomes visible, also because of another DevTools client. Lazurio's own view and everyone who takes a picture do that. The server then lets the page draw at once, and leaves it so until Chat itself has used the page again. A page that someone already watches does not stop.
+- agent-browser makes no page visible, and its input would wait for a picture. It writes the page of each session into `$XDG_RUNTIME_DIR/agent-browser/<session>.target`. A page that is named there does not stop, and a stopped one draws as soon as it is named.
+- A mouse move, a click or a key over DevTools from anyone else ends the stop too. A script in a world of its own, which the page cannot see, tells the server of it, and it is there only while the page is stopped. DevTools itself does not say that another client has attached. Lazurio's view service is attached to every page all the time, so that alone would say nothing.
+- A page that loads another address draws again for up to a minute, because a new page may need a picture before it is ready.
+- Anything unexpected leaves the page drawing: a screen that does not answer, a window that is not found, a page in fullscreen. The same goes for a page whose scripts do not answer once it has stopped. Chrome can hide a window in the middle of a frame, and the scripts then wait for the end of that frame. Such a page draws again after two seconds, and the next attempt is a minute later.
+
+To draw again, a DevTools command is enough, so a page comes back also when the screen does not answer. A server that ends lets its pages draw, and one that starts does so with those that a crash left stopped.
+
+Remove this when the screen gets a window manager, or when Chrome can stop a page's drawing over DevTools.
+
 ## Limits
 
 - A window that someone else's page opens, such as a link's, stays empty until the server has let go of it. That takes milliseconds, but a server that does not respond holds it up. Every Playwright client of the browser does this.
 - A link that opens a new tab only to download leaves the file in Downloads, but the panel says nothing.
-- Upstream minimizes the window of a page that nobody has watched for two minutes. The Environment's screen has no window manager, so nothing happens, and others who watch the tab keep their picture.
+- A stopped page is hidden from its own point of view, like a background tab. Its work in animation frames pauses. Input over DevTools that says nothing before a picture waits: a scroll or a touch without a mouse move, a mouse move on a site without HTTPS, and one in a frame of another site. A program that works on the Environment's screen itself sees an old or an empty picture of the page there, and its clicks do not reach the page.
+- A page goes on drawing after someone has watched it in Lazurio's own view, until the view service restarts, and so does an incognito tab. The view service keeps the page focused. If it let go, the page would lose its focus, also while a person or an agent works in it in Chat, and an open menu could close.
+- The floating preview counts as watching, and Chat shows it when the panel closes. So does a panel behind an open Settings dialog.
 - Someone who works in the same tab in Lazurio's own view gives its window the size of theirs. If the page is still at that moment, the panel's picture can keep that size, and clicks miss, until the page changes or the person returns to the tab.
 - A site may sign the person out, or let a form expire, before the 48 hours are over.
 - What an agent did in a page does not outlive the server. The next one takes over a page that waits, for another 48 hours, but no longer prefers it to those that agents have only read.
@@ -67,7 +90,7 @@ Three more are upstream's own fixes that it has not merged yet. A window that a 
 
 ## Tests
 
-`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, a page that waits until the next day, downloads with similar and with equal names, the cookies of one site, and incognito. Several of its tests end a server and start the next one, or end the browser: tabs that stay, also with a page that has no address, pages that closed meanwhile or went nowhere, archived threads, and dialogs. They reach into code that upstream changes often, so they also guard every update to a new upstream version. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
+`environmentBrowser.test.ts` runs upstream's real server browser against a real Chromium: a tab is a window of the shared browser and ends alone, someone else's open dialog, a page that a tab opens, a page keeps its size, a page that waits until the next day, downloads with similar and with equal names, the cookies of one site, and incognito. `unwatchedWindows.test.ts` stops and starts pages of a real Chromium on a scripted screen. That a real window without a window manager behaves the same can only be tried on Xvfb with the full Chrome, which CI does not have. Several of the tests of `environmentBrowser.test.ts` end a server and start the next one, or end the browser: tabs that stay, also with a page that has no address, pages that closed meanwhile or went nowhere, archived threads, and dialogs. They reach into code that upstream changes often, so they also guard every update to a new upstream version. A server with `T3CODE_LAZURIO_FOLDER` set connects to the Environment's own browser, so by hand test it only on a machine or in a network namespace that has a browser for the test.
 
 ## Removal
 

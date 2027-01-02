@@ -23,6 +23,7 @@ import { ServerBrowserContexts } from "../preview/ServerBrowserContexts.ts";
 import { folders } from "./folder.ts";
 import { type HeldTab, HeldTabs, HeldTabsJson } from "./heldTabs.ts";
 import { connectToOwnPages, openPages } from "./ownPages.ts";
+import { unwatchedWindows } from "./unwatchedWindows.ts";
 import { waitingPages } from "./waitingPages.ts";
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
@@ -32,6 +33,10 @@ const loadPlaywright = () =>
 
 /** The DevTools of the Environment's browser. Lazurio keeps them on loopback. */
 const ENDPOINT = "http://127.0.0.1:9222";
+/** The screen that its windows are on. */
+const SCREEN = "/tmp/.X11-unix/X1";
+/** Off unless the host sets it to 1. */
+const STOP_UNWATCHED = process.env.T3CODE_LAZURIO_STOP_UNWATCHED === "1";
 /** A window until the panel gives its page a size. */
 const WINDOW_SIZE = { width: 1280, height: 900 };
 const OPEN_TIMEOUT_MS = 15_000;
@@ -253,6 +258,7 @@ class EnvironmentBrowserContexts {
   private readonly endpoint: string;
   private readonly held: HeldTabs;
   private readonly closeTab: (tab: PreviewSessionSnapshot) => void;
+  private readonly drawAll: () => void;
   private readonly own: ServerBrowserContexts;
   private connection: ReturnType<typeof connect> | undefined;
 
@@ -261,11 +267,13 @@ class EnvironmentBrowserContexts {
     endpoint: string,
     held: HeldTabs,
     closeTab: (tab: PreviewSessionSnapshot) => void,
+    drawAll: () => void,
   ) {
     this.options = options;
     this.endpoint = endpoint;
     this.held = held;
     this.closeTab = closeTab;
+    this.drawAll = drawAll;
     // Only for the tabs that a desktop app draws itself.
     this.own = new ServerBrowserContexts(options);
   }
@@ -325,6 +333,8 @@ class EnvironmentBrowserContexts {
   }
 
   async close() {
+    // Others can work in the pages until the next server starts.
+    this.drawAll();
     await this.held.stop();
     await this.own.close();
     // On a browser reached over DevTools this ends only the connection.
@@ -336,6 +346,8 @@ class EnvironmentBrowserContexts {
 export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
   isOpen,
   endpoint = ENDPOINT,
+  screen = SCREEN,
+  stopUnwatched = STOP_UNWATCHED,
   runtimeDir = process.env.XDG_RUNTIME_DIR,
   // Where Lazurio has the browser write a download until it is complete.
   downloads = NodePath.join(NodeOS.homedir(), "Downloads", ".incoming"),
@@ -343,6 +355,9 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
   /** Whether a thread may still have tabs. */
   readonly isOpen: (threadId: ThreadId) => Effect.Effect<boolean>;
   readonly endpoint?: string;
+  readonly screen?: string;
+  /** Whether pages that nobody watches stop drawing. */
+  readonly stopUnwatched?: boolean;
   readonly runtimeDir?: string | undefined;
   readonly downloads?: string;
 }) {
@@ -395,11 +410,20 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
     () => Effect.sync(() => process.off("SIGINT", held.stop).off("SIGTERM", held.stop)),
   );
 
+  // Without this folder nobody could say which pages the Environment's agents work in.
+  const windows = stopUnwatched && runtimeDir ? unwatchedWindows(screen, runtimeDir) : undefined;
+
   return {
     create: (options: ContextsOptions) =>
-      new EnvironmentBrowserContexts(options, endpoint, held, ({ threadId, tabId }) => {
-        runFork(manager.close({ threadId: ThreadId.make(threadId), tabId }).pipe(Effect.ignore));
-      }),
+      new EnvironmentBrowserContexts(
+        options,
+        endpoint,
+        held,
+        ({ threadId, tabId }) => {
+          runFork(manager.close({ threadId: ThreadId.make(threadId), tabId }).pipe(Effect.ignore));
+        },
+        () => windows?.drawAll(),
+      ),
     kept: tabs.filter(({ targetId }) => targetId !== undefined).map(({ session }) => session),
     // T3 calls this once for every tab it opens or takes over. The browser keeps its own permissions.
     grantPreviewPermissions: async (
@@ -411,6 +435,7 @@ export const environmentBrowser = Effect.fn("environmentBrowser")(function* ({
     },
     // Sites must keep seeing the browser that people signed in with.
     presentAsChrome: async () => {},
+    ...(windows && { pagePainting: windows.pagePainting }),
     clearCookies,
     keepPageSize,
     keepIdle: waitingPages,

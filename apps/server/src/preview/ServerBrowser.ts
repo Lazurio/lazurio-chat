@@ -139,6 +139,8 @@ interface ServerBrowserContextsFactory {
   readonly presentAsChrome: typeof presentAsChrome;
   /** Clears the cookies of a tab whose browser others use too. Without it, every cookie goes. */
   readonly clearCookies?: (cdp: CDPSession) => Promise<void>;
+  /** Stops and starts the drawing of a page whose window the browser cannot minimize by itself. */
+  readonly pagePainting?: typeof pagePainting;
   /** Draws a page at its size again when its window, one on a real screen, drew it at its own. */
   readonly keepPageSize?: (cdp: CDPSession, size: PageSize) => Promise<void>;
   /** Which of the agents' idle pages stay open all the same. Without it, none. */
@@ -1351,7 +1353,10 @@ const make = Effect.gen(function* () {
     if (!desktop) await contextsProvider.grantPreviewPermissions(context, page, snapshot);
     const cdp = await context.newCDPSession(page);
     // Tried on Linux only. A page that does not draw again after a stop is lost to everyone.
-    const setPainting = desktop || host.platform !== "linux" ? undefined : await pagePainting(page);
+    const setPainting =
+      desktop || host.platform !== "linux"
+        ? undefined
+        : await (contextsProvider.pagePainting ?? pagePainting)(page);
     page.setDefaultTimeout(NAVIGATION_TIMEOUT_MS);
     page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
     const control = new SessionControl(
