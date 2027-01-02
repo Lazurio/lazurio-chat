@@ -672,6 +672,7 @@ const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 64;
 const CHECKPOINT_RECOVERY_TIMEOUT = "5 seconds";
 const CHECKPOINT_PREPARATION_TIMEOUT_MS = 5 * 60_000;
 const STALE_CHECKPOINT_SCRATCH_MAX_AGE_MS = 60 * 60_000;
+const CHECKPOINT_PUBLISH_RETRIES = 100;
 const CHECKPOINT_INDEX_PREFIX = "t3-checkpoint-index-t";
 const parseCheckpointIndexCreatedAt = (name: string): number | null => {
   if (!name.startsWith(CHECKPOINT_INDEX_PREFIX)) return null;
@@ -2412,7 +2413,14 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
                       { discard: true },
                     ).pipe(Effect.uninterruptible);
                   }
-                }),
+                }).pipe(
+                  // Git's gc, prune and repack remove empty fanouts, also one just made here.
+                  Effect.retry({
+                    times: CHECKPOINT_PUBLISH_RETRIES,
+                    schedule: Schedule.spaced("5 millis"),
+                    while: (cause) => cause.reason._tag === "NotFound",
+                  }),
+                ),
               { concurrency: 16, discard: true },
             ),
           ),
