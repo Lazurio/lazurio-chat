@@ -251,6 +251,7 @@ import {
 import {
   ApprovalColleagues,
   ApprovalColleaguesInput,
+  ApprovalFinishInput,
   ApprovalReassignInput,
   ApprovalReassignResult,
   ApprovalRequest,
@@ -793,6 +794,7 @@ export const WS_METHODS = {
   approvalsRequest: "approvals.request",
   approvalsColleagues: "approvals.colleagues",
   approvalsReassign: "approvals.reassign",
+  approvalsFinish: "approvals.finish",
 
   // Issue tracking methods
   issuesList: "issues.list",
@@ -1682,6 +1684,11 @@ const WsApprovalsColleaguesRpc = Rpc.make(WS_METHODS.approvalsColleagues, {
 const WsApprovalsReassignRpc = Rpc.make(WS_METHODS.approvalsReassign, {
   payload: ApprovalReassignInput,
   success: ApprovalReassignResult,
+  error: ApprovalsRpcError,
+});
+
+const WsApprovalsFinishRpc = Rpc.make(WS_METHODS.approvalsFinish, {
+  payload: ApprovalFinishInput,
   error: ApprovalsRpcError,
 });
 
@@ -2850,6 +2857,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsApprovalsRequestRpc,
   WsApprovalsColleaguesRpc,
   WsApprovalsReassignRpc,
+  WsApprovalsFinishRpc,
   WsIssuesListRpc,
   WsIssuesSummariesRpc,
   WsIssuesDetailRpc,

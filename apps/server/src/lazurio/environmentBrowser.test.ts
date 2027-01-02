@@ -25,7 +25,7 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import { chromium, type Dialog, type Page } from "playwright-core";
-import { expect } from "vite-plus/test";
+import { expect, vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
@@ -398,6 +398,38 @@ const readField = (tabId: string) =>
       input: { expression: `document.querySelector("input").value` },
     }),
   );
+
+it.live("a page that an agent filled in waits until the end of the next day", () =>
+  inEnvironment((given) =>
+    Effect.gen(function* () {
+      const broker = yield* Broker.PreviewAutomationBroker;
+      const [{ tabId }, page] = yield* withPage(given, asAgent(given.url));
+      yield* broker.invoke({
+        scope: agent,
+        tabId: tabId!,
+        operation: "type",
+        input: { locator: "input", text: "not sent yet" },
+      });
+      const now = vi.spyOn(Date, "now");
+      yield* Effect.addFinalizer(() => Effect.sync(() => now.mockRestore()));
+      // The server looks for idle pages whenever an agent opens one, and every minute.
+      const openAfter = (hours: number) => {
+        const later = performance.timeOrigin + hours * 60 * 60 * 1000;
+        now.mockImplementation(() => Math.round(later + performance.now()));
+        return asAgent(given.url);
+      };
+
+      const { tabId: other } = yield* openAfter(30);
+      expect((yield* listed).map((tab) => tab.tabId)).toEqual([tabId, other]);
+      expect(yield* Effect.promise(() => page.inputValue("input"))).toBe("not sent yet");
+
+      yield* Effect.all([openAfter(80), Effect.promise(() => page.waitForEvent("close"))], {
+        concurrency: 2,
+      });
+      expect((yield* listed).map((tab) => tab.tabId)).not.toContain(tabId);
+    }),
+  ),
+);
 
 it.live("the next server finds the tabs of the last one as they were left", () =>
   inBrowser((given) =>

@@ -36,6 +36,9 @@ const make = Effect.gen(function* () {
     reassign: Effect.fn("Approvals.reassign")(function* (input) {
       return yield* (yield* github).reassign(input);
     }),
+    finish: Effect.fn("Approvals.finish")(function* (input) {
+      return yield* (yield* github).finish(input);
+    }),
   });
 });
 

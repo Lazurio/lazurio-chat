@@ -1,5 +1,6 @@
 import {
   ApprovalsError,
+  type ApprovalFinishInput,
   type ApprovalReassignInput,
   type ApprovalReassignResult,
   type ApprovalRequest,
@@ -78,6 +79,8 @@ export function fakeApprovals() {
     listFailure: null as ApprovalsError | null,
     listReads: 0,
     colleagues: [JAN, EVA, PETRA] as ReadonlyArray<PullRequestActor>,
+    /** The login of who closed the request last. */
+    closedBy: null as string | null,
     /** Who is asked for a review: people by login, and a team of the person's. */
     asked: ["me"] as ReadonlyArray<string>,
     teamAsked: false,
@@ -97,6 +100,7 @@ export function fakeApprovals() {
       commentCount: 1,
       canReassign: true,
       canReturnToAuthor: true,
+      canFinish: true,
     },
     detail: {
       body: "Instalace a předání proběhnou ve stejný den, proto je v nabídce č. 104 jen jedna cesta.",
@@ -378,6 +382,41 @@ export function fakeApprovals() {
             )
           : null);
       return { added: missing.add, failed } satisfies ApprovalReassignResult;
+    }),
+  );
+  answer(WS_METHODS.approvalsFinish, (input: ApprovalFinishInput) =>
+    Effect.gen(function* () {
+      const { account, done, message, number, repository, seen } = input;
+      if (account !== github.list.account.login || repository !== "acme/web" || number !== REQUEST)
+        return yield* Effect.die(new Error(`Not ${account}'s to close: ${repository}#${number}`));
+      const { assignees, comments, open } = github.request;
+      const unsaid = message === undefined || isSaid(comments, account, message) ? null : message;
+      if (
+        !assignees.some(({ login }) => login === account) ||
+        !assignees.every(({ login }) => login === account || seen.includes(login)) ||
+        (done && !open && (unsaid !== null || github.closedBy !== account))
+      )
+        return yield* new ApprovalsError({ reason: "moved" });
+      const writes = [
+        ...(unsaid === null ? [] : [write(`message: ${words(unsaid)}`, () => say(unsaid))]),
+        ...(open === done
+          ? [
+              write(done ? "close" : "reopen", () => {
+                github.request = { ...github.request, open: !done };
+                if (done) github.closedBy = account;
+              }),
+            ]
+          : []),
+      ];
+      for (const one of writes)
+        yield* one.pipe(
+          Effect.mapError(
+            ({ says }) =>
+              new ApprovalsError(
+                says === undefined ? { reason: "failed" } : { reason: "forbidden", detail: says },
+              ),
+          ),
+        );
     }),
   );
   answer(WS_METHODS.pullRequestsDetail, ({ number }: PullRequestRef) =>
