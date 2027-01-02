@@ -233,6 +233,8 @@ function Request({
   const key = userInputDraftKey(thread.environmentId, thread.threadId, request.requestId);
   const stored = usePendingUserInputAnswers((state) => state[key] ?? NO_ANSWERS);
   const answers = seedUserInputDraftAnswers(request.questions, stored);
+  const ownAnswers = useOwnAnswers();
+  const answerKeyOf = (questionId: string) => JSON.stringify([key, questionId]);
   const send = useOrchestrationCommand(threadEnvironment.respondToUserInput, {
     reportFailure: false,
   });
@@ -269,7 +271,14 @@ function Request({
         </p>
       </div>
     );
-  const complete = buildPendingUserInputAnswers(request.questions, answers);
+  // Nothing picked means "none of these". Not so while the person is about to write their own.
+  const awaitsWords = request.questions.some(
+    ({ id }) =>
+      ownAnswers.get(answerKeyOf(id))?.picked === true &&
+      (answers[id]?.customAnswer ?? "").trim() === "" &&
+      (stored[id]?.selectedOptionValues ?? []).length === 0,
+  );
+  const complete = awaitsWords ? null : buildPendingUserInputAnswers(request.questions, answers);
   const submit = async () => {
     if (complete === null || inFlight.current) return;
     inFlight.current = true;
@@ -304,7 +313,7 @@ function Request({
           key={question.id}
           question={question}
           thread={thread}
-          answerKey={JSON.stringify([key, question.id])}
+          answerKey={answerKeyOf(question.id)}
           answer={answers[question.id]}
           disabled={sending}
           onAnswer={(answer) =>
@@ -404,42 +413,45 @@ export function ApprovalChat({
           </div>
         )}
       </div>
-      {!waiting ? null : requests === null ? (
-        <div
-          role="status"
-          aria-label={gt`Loading what the Chat asks`}
-          className="flex flex-col gap-2"
-        >
-          <Skeleton className="h-4 w-11/12" />
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-8">
-          {open.map((request) => (
-            <Request
-              key={request.requestId}
-              request={request}
-              thread={thread}
-              onAnswered={() => setAnswered(true)}
-            />
-          ))}
-        </div>
-      )}
-      <div className="mt-auto flex flex-col gap-2 pb-4">
-        {open.length === 0 ? null : (
-          <p className="text-sm text-muted-foreground">
-            <T>The answer goes straight to this Chat.</T>
-          </p>
+      {/* Buddy's figure keeps off it. */}
+      <div data-approval-decision className="flex flex-col gap-6 pb-4">
+        {!waiting ? null : requests === null ? (
+          <div
+            role="status"
+            aria-label={gt`Loading what the Chat asks`}
+            className="flex flex-col gap-2"
+          >
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-8">
+            {open.map((request) => (
+              <Request
+                key={request.requestId}
+                request={request}
+                thread={thread}
+                onAnswered={() => setAnswered(true)}
+              />
+            ))}
+          </div>
         )}
-        <Button
-          size="touch"
-          variant="outline"
-          render={<Link to="/$environmentId/$threadId" params={buildThreadRouteParams(thread)} />}
-        >
-          <MessageCircleIcon aria-hidden />
-          <T>Open chat</T>
-        </Button>
+        <div className="flex flex-col gap-2">
+          {open.length === 0 ? null : (
+            <p className="text-sm text-muted-foreground">
+              <T>The answer goes straight to this Chat.</T>
+            </p>
+          )}
+          <Button
+            size="touch"
+            variant="outline"
+            render={<Link to="/$environmentId/$threadId" params={buildThreadRouteParams(thread)} />}
+          >
+            <MessageCircleIcon aria-hidden />
+            <T>Open chat</T>
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -228,6 +228,9 @@ describe("questions of Chats", () => {
       export: [{ id: "many", questions: [{ ...STORNO.questions[0]!, multiSelect: true }] }],
     });
     await using _screen = await openApp(`/approvals?item=${chatItem("export")}`);
+    // An own answer without words is not "none of these".
+    await userEvent.click(page.getByRole("checkbox", { name: "My own answer" }));
+    await expect.element(button("Submit answer")).toBeDisabled();
     await userEvent.click(page.getByRole("checkbox", { name: /Ne, storna/ }));
     await userEvent.click(page.getByRole("checkbox", { name: /Ano, i storna/ }));
     await userEvent.click(button("Submit answer"));

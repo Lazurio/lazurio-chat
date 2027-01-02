@@ -20,6 +20,7 @@ import {
   type FakeDriver,
 } from "../../test/fakeEnvironment";
 import { fakeApprovals } from "../../test/fakeApprovals";
+import { option, threadThatWaits } from "../../test/fakeQuestions";
 import * as fakeShell from "../../test/fakeShell";
 import { openApp } from "../../test/openApp";
 import { act } from "../../test/render";
@@ -227,7 +228,10 @@ it.each([
   appAtomRegistry.reset();
   using stack = new DisposableStack();
   stack.defer(() => appAtomRegistry.reset());
-  const github = stack.use(fakeApprovals());
+  const chat = threadThatWaits("asks", [
+    { id: "short", questions: [{ question: "Which month?", options: [option("May")] }] },
+  ]);
+  const github = stack.use(fakeApprovals([chat]));
   // More than fits, so the buttons stay at the bottom, where he stands.
   github.request = { ...github.request, body: Array(30).fill("A long request.").join("\n\n") };
   await using _screen = await openApp("/approvals");
@@ -249,6 +253,12 @@ it.each([
   if (name === "phone") await page.getByRole("button", { name: "Back to the list" }).click();
   else await page.getByRole("button", { name: "To check", exact: true }).click();
   await settles(() => expect(corner()).toBe(22));
+
+  // The question of a Chat ends above him, or he stands over it.
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("link", { name: /Thread asks/ }).click();
+  await expect.element(page.getByRole("radio", { name: "May" })).toBeVisible();
+  await expectClear(...off);
 });
 
 it("opens and closes his window over an unsent message and gives the focus back", async () => {
