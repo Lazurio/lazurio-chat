@@ -40,6 +40,7 @@ import {
   type ApprovalSending,
 } from "./approvals.logic";
 import {
+  finishApproval,
   readApprovalComments,
   readApprovalRequest,
   readApprovalWork,
@@ -128,6 +129,7 @@ export function useApprovalDecisions({
   const failureText = useApprovalsFailureText();
   const quiet = { reportFailure: false };
   const reassign = useAtomCommand(reassignApproval, quiet);
+  const finish = useAtomCommand(finishApproval, quiet);
   const invalidate = useAtomCommand(pullRequestEnvironment.invalidate, quiet);
   const readRequest = useAtomCommand(readApprovalRequest, quiet);
   const readWork = useAtomCommand(readApprovalWork, quiet);
@@ -311,6 +313,33 @@ export function useApprovalDecisions({
       return result._tag === "Failure"
         ? { problem: problemOfWrite(result), sent }
         : settle(outcome);
+    },
+
+    /** The request is done. The server writes the text before it closes it. */
+    finish: async (message: string | null): Attempt => {
+      const sent = sendingOf(message ?? "", null);
+      const result = await finish({
+        environmentId,
+        input: {
+          ...request,
+          account: me,
+          seen,
+          done: true,
+          ...(message === null ? {} : { message: sentBody(message, sent.id) }),
+        },
+      });
+      if (result._tag === "Success") return settle({ kind: "finished", message });
+      const failure = squashAtomCommandFailure(result);
+      // Then somebody else closed it or has it, and this attempt wrote nothing.
+      const isMoved = isApprovalsError(failure) && failure.reason === "moved";
+      return { problem: problemOfWrite(result), sent: isMoved ? null : sent };
+    },
+
+    /** The request is open again, with whoever had it. */
+    reopen: async (): Attempt => {
+      const input = { ...request, account: me, seen, done: false };
+      const result = await finish({ environmentId, input });
+      return result._tag === "Failure" ? { problem: problemOfWrite(result) } : settle(null);
     },
 
     passOn: async (to: PullRequestActor, message: string | null): Attempt => {

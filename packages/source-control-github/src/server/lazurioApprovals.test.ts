@@ -159,7 +159,10 @@ const person = (login: string) => ({
 interface IssueOptions {
   readonly viewer?: string;
   readonly permission?: "READ" | "TRIAGE";
+  /** The account may close the issue and open it again. */
+  readonly canClose?: boolean;
   readonly state?: "OPEN" | "CLOSED";
+  readonly closedBy?: string;
   readonly author?: string;
   readonly authorType?: "User" | "Bot";
   readonly assignees?: ReadonlyArray<string>;
@@ -182,14 +185,19 @@ const issueAnswer = (assignees: ReadonlyArray<string>) =>
 const noAnswer = () => json({}, { status: 502 });
 
 interface FakeIssue {
+  state: "OPEN" | "CLOSED";
+  /** Who closed it last. GitHub keeps that in the issue's history. */
+  closedBy: string | null;
   assignees: string[];
   comments: Array<{ readonly author: string; readonly body: string }>;
   writes: string[];
 }
 
-/** One issue on a fake GitHub that keeps its assignees and comments between requests. */
+/** One issue on a fake GitHub that keeps its state, assignees and comments between requests. */
 function issueHarness(options?: IssueOptions) {
   const github: FakeIssue = {
+    state: options?.state ?? "OPEN",
+    closedBy: options?.closedBy ?? null,
     assignees: [...(options?.assignees ?? ["me"])],
     comments: [...(options?.comments ?? [])],
     writes: [],
@@ -207,6 +215,8 @@ function issueHarness(options?: IssueOptions) {
             return `remove ${name}`;
           case "POST repos/acme/web/issues/9/comments":
             return "message";
+          case "PATCH repos/acme/web/issues/9":
+            return [sent.body["state"], sent.body["state_reason"]].filter(Boolean).join(" as ");
           default:
             throw new Error(`Unexpected write: ${sent.method} ${sent.path}`);
         }
@@ -218,6 +228,9 @@ function issueHarness(options?: IssueOptions) {
       // GitHub drops people it cannot assign and answers with success.
       if (write === "message") {
         github.comments.push({ author: login, body: String(sent.body["body"]) });
+      } else if (sent.method === "PATCH") {
+        github.state = sent.body["state"] === "closed" ? "CLOSED" : "OPEN";
+        if (github.state === "CLOSED") github.closedBy = login;
       } else if (sent.method === "DELETE") {
         github.assignees = github.assignees.filter((assignee) => assignee !== name);
       } else if (assignable.includes(name) && !github.assignees.includes(name)) {
@@ -226,10 +239,9 @@ function issueHarness(options?: IssueOptions) {
       if (options?.lose?.(write) === true) return noAnswer();
       return write === "message" ? json({ id: 1 }, { status: 201 }) : issueAnswer(github.assignees);
     }
-    if (sent.operation === "IssueNodeId") {
-      return json({
-        data: { repository: { issue: { id: "I_9", state: "OPEN", stateReason: null } } },
-      });
+    if (sent.operation === "IssueNodeId" || sent.operation === "IssueStatuses") {
+      const issue = { id: "I_9", state: github.state, stateReason: null };
+      return json({ data: { repository: { issue, planningStatuses: null } } });
     }
     if (sent.operation === "ApprovalColleagues") {
       const query = String(
@@ -260,7 +272,7 @@ function issueHarness(options?: IssueOptions) {
               __typename: options?.authorType ?? "User",
               ...person(options?.author ?? "author"),
             },
-            state: options?.state ?? "OPEN",
+            state: github.state,
             stateReason: null,
             status: null,
             viewerCanSetStatus: false,
@@ -268,8 +280,8 @@ function issueHarness(options?: IssueOptions) {
             closedAt: null,
             body: "Please **decide**.",
             viewerCanUpdate: false,
-            viewerCanClose: false,
-            viewerCanReopen: false,
+            viewerCanClose: options?.canClose === true,
+            viewerCanReopen: options?.canClose === true,
             reactionGroups: [],
             labels: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
             assignees: {
@@ -292,7 +304,19 @@ function issueHarness(options?: IssueOptions) {
               pageInfo: { hasNextPage: false, endCursor: null },
               nodes: [],
             },
-            timelineItems: { nodes: [] },
+            timelineItems: {
+              nodes:
+                github.closedBy === null
+                  ? []
+                  : [
+                      {
+                        __typename: "ClosedEvent",
+                        id: "CE_1",
+                        createdAt: "2026-10-01T00:00:00.000Z",
+                        actor: { __typename: "User", ...person(github.closedBy) },
+                      },
+                    ],
+            },
           },
         },
       },
@@ -305,6 +329,7 @@ const ref = { repository: "acme/web", number: 9 };
 const handOver = { ...ref, account: "me", assign: "colleague", unassign: "me", seen: ["me"] };
 const takeBack = { ...handOver, assign: "me", unassign: "colleague", seen: ["colleague"] };
 const message = sentBody("Yours.", "1");
+const finish = { ...ref, account: "me", seen: ["me"], done: true };
 
 describe("GitHub approvals", () => {
   it.effect("lists requested reviews that still lack the approval that counts", () => {
@@ -616,6 +641,68 @@ describe("GitHub approval requests", () => {
   });
 });
 
+describe("a request that is done", () => {
+  it.effect.each<[boolean]>([[true], [false]])(
+    "says whether the account may close it: %s",
+    ([canClose]) => {
+      const { run } = issueHarness({ canClose });
+      return Effect.gen(function* () {
+        expect(yield* run((approvals) => approvals.request(ref))).toMatchObject({
+          canFinish: canClose,
+        });
+      });
+    },
+  );
+
+  it.effect("closes after the message is written, and opens again with whom it was", () => {
+    const { run, github, tokens } = issueHarness({ canClose: true, assignees: ["me", "other"] });
+    const seen = ["Me", "other"];
+    return Effect.gen(function* () {
+      yield* run((approvals) => approvals.finish({ ...finish, seen, message }));
+      expect(github.writes).toEqual(["message", "closed as completed"]);
+      expect(github.comments).toEqual([{ author: "me", body: message }]);
+      yield* run((approvals) => approvals.finish({ ...finish, seen, done: false }));
+      expect(github.writes.slice(2)).toEqual(["open"]);
+      expect(github).toMatchObject({ state: "OPEN", assignees: ["me", "other"] });
+      expect(new Set(tokens)).toEqual(new Set(["Bearer personal"]));
+    });
+  });
+
+  it.effect("has nothing to write when the account has closed it already", () => {
+    const { run, github } = issueHarness({ canClose: true, state: "CLOSED", closedBy: "Me" });
+    return Effect.gen(function* () {
+      yield* run((approvals) => approvals.finish(finish));
+      expect(github.writes).toEqual([]);
+    });
+  });
+
+  it.effect("has nothing to write when somebody else has opened it again", () => {
+    const { run, github } = issueHarness({ canClose: true });
+    return Effect.gen(function* () {
+      yield* run((approvals) => approvals.finish({ ...finish, done: false }));
+      expect(github.writes).toEqual([]);
+    });
+  });
+
+  it.effect.each<[string, IssueOptions, string]>([
+    ["the account may not close it", { canClose: false }, "forbidden"],
+    ["somebody else closed it", { state: "CLOSED", closedBy: "other" }, "moved"],
+    ["nobody knows who closed it", { state: "CLOSED" }, "moved"],
+    ["the account closed it without this message", { state: "CLOSED", closedBy: "me" }, "moved"],
+    ["somebody else has it now", { assignees: ["other"] }, "moved"],
+    ["somebody the person did not see has it too", { assignees: ["me", "other"] }, "moved"],
+    ["the server changed its account", { viewer: "somebody" }, "account-changed"],
+  ])("writes nothing when %s", ([, options, reason]) => {
+    const { run, github } = issueHarness({ canClose: true, ...options });
+    return Effect.gen(function* () {
+      expect(
+        yield* Effect.flip(run((approvals) => approvals.finish({ ...finish, message }))),
+      ).toMatchObject({ _tag: "ApprovalsError", reason });
+      expect(github.writes).toEqual([]);
+    });
+  });
+});
+
 describe("a write whose answer got lost", () => {
   /** A fake GitHub whose first answer to `step` gets lost, before the step is done or after. */
   const losing = (step: string, when: "before" | "after", options?: IssueOptions) => {
@@ -675,6 +762,47 @@ describe("a write whose answer got lost", () => {
       expect(github.assignees).toEqual(["me"]);
     });
   });
+
+  it.effect.each<[string, "before" | "after", ReadonlyArray<string>]>([
+    ["message", "before", ["message", "closed as completed"]],
+    ["message", "after", ["closed as completed"]],
+    ["closed as completed", "before", ["closed as completed"]],
+    ["closed as completed", "after", []],
+  ])("closes with what is missing when it was lost at: %s, %s", ([step, when, rest]) => {
+    const { run, github } = losing(step, when, { canClose: true });
+    return Effect.gen(function* () {
+      expect(
+        yield* Effect.flip(run((approvals) => approvals.finish({ ...finish, message }))),
+      ).toMatchObject({ reason: "failed" });
+      github.writes.length = 0;
+      yield* run((approvals) => approvals.finish({ ...finish, message }));
+      expect(github.writes).toEqual(rest);
+      expect(github).toMatchObject({ state: "CLOSED", assignees: ["me"] });
+      expect(github.comments).toEqual([{ author: "me", body: message }]);
+    });
+  });
+
+  it.effect.each<[string, "before" | "after", ReadonlyArray<string>]>([
+    ["message", "before", []],
+    ["message", "after", [message]],
+    ["closed as completed", "before", [message]],
+  ])(
+    "leaves what somebody else closed after an attempt lost at: %s, %s",
+    ([step, when, comments]) => {
+      const { run, github } = losing(step, when, { canClose: true });
+      return Effect.gen(function* () {
+        yield* Effect.flip(run((approvals) => approvals.finish({ ...finish, message })));
+        github.state = "CLOSED";
+        github.closedBy = "other";
+        github.writes.length = 0;
+        expect(
+          yield* Effect.flip(run((approvals) => approvals.finish({ ...finish, message }))),
+        ).toMatchObject({ reason: "moved" });
+        expect(github.writes).toEqual([]);
+        expect(github.comments.map(({ body }) => body)).toEqual(comments);
+      });
+    },
+  );
 
   it.effect("does not take the same words from elsewhere for the message", () => {
     const { run, github } = losing("message", "before", {

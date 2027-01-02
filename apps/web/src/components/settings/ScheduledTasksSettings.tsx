@@ -102,6 +102,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { worksInFolder } from "../../lazurio/workFolder";
 import { ScheduledRelativeLabel } from "./ScheduledRelativeLabel";
 import {
   useEnvironment,
@@ -752,7 +753,11 @@ function ScheduledTaskEnvironmentList({
       {empty && !hiddenBySelection && onUseTemplate ? (
         <ScheduledTaskTemplates onUseTemplate={onUseTemplate} />
       ) : null}
-      {empty && !hiddenBySelection ? <ScheduledTaskRunTiles /> : null}
+      {empty && !hiddenBySelection ? (
+        <ScheduledTaskRunTiles
+          inFolder={environments.every(({ serverConfig }) => worksInFolder(serverConfig))}
+        />
+      ) : null}
     </>
   );
 }
@@ -790,6 +795,7 @@ function ScheduledTaskEnvironmentSection({
   const { scope } = useSettingsScope();
   const connected =
     environment.connection.phase === "connected" && environment.serverConfig !== null;
+  const inFolder = worksInFolder(environment.serverConfig);
   const tasksQuery = useEnvironmentQuery(
     connected
       ? serverEnvironment.scheduledTasksLive({
@@ -846,7 +852,11 @@ function ScheduledTaskEnvironmentSection({
                 className="py-8"
                 icon={<CalendarClockIcon />}
                 title={gt`No scheduled tasks yet`}
-                description={gt`A task runs a prompt on a schedule, in a project checkout or a new worktree, and shows up in the sidebar as a thread when it runs.`}
+                description={
+                  inFolder
+                    ? gt`A task runs a prompt on a schedule and shows up in the sidebar as a thread when it runs.`
+                    : gt`A task runs a prompt on a schedule, in a project checkout or a new worktree, and shows up in the sidebar as a thread when it runs.`
+                }
               />
             ) : (
               tasks.map((task) => (
@@ -866,7 +876,7 @@ function ScheduledTaskEnvironmentSection({
         <ScheduledTaskTemplates onUseTemplate={onUseTemplate} />
       ) : null}
       {connected && !tasksQuery.error && tasks?.length === 0 && !hasAnyTask ? (
-        <ScheduledTaskRunTiles />
+        <ScheduledTaskRunTiles inFolder={inFolder} />
       ) : null}
     </>
   );
@@ -909,7 +919,7 @@ function ScheduledTaskTemplates({
   );
 }
 
-function ScheduledTaskRunTiles() {
+function ScheduledTaskRunTiles({ inFolder }: { readonly inFolder: boolean }) {
   const gt = useGT();
   return (
     <PageEmptyTiles title={gt`How a run works`} wide>
@@ -918,11 +928,13 @@ function ScheduledTaskRunTiles() {
         title={gt`On schedule`}
         description={gt`The task starts at its time as long as the environment is running.`}
       />
-      <PageEmptyTile
-        icon={<GitBranchIcon />}
-        title={gt`In its workspace`}
-        description={gt`A project checkout or a fresh worktree, with the model you chose.`}
-      />
+      {inFolder ? null : (
+        <PageEmptyTile
+          icon={<GitBranchIcon />}
+          title={gt`In its workspace`}
+          description={gt`A project checkout or a fresh worktree, with the model you chose.`}
+        />
+      )}
       <PageEmptyTile
         icon={<MessageSquareIcon />}
         title={gt`As a thread`}
@@ -1548,6 +1560,7 @@ function ScheduledTaskDestination({
   projectId,
   threadId,
   threadMode,
+  inFolder,
   disabled,
   onSelect,
   onThreadModeChange,
@@ -1556,6 +1569,7 @@ function ScheduledTaskDestination({
   readonly projectId: string;
   readonly threadId: ThreadId | null;
   readonly threadMode: ScheduledTaskThreadMode;
+  readonly inFolder: boolean;
   readonly disabled: boolean;
   readonly onSelect: (threadId: ThreadId) => void;
   /** Absent on servers that predate thread modes. */
@@ -1595,13 +1609,21 @@ function ScheduledTaskDestination({
   };
   const detail =
     threadMode === "new_thread"
-      ? gt`Each run starts a new thread with the workspace and model below.`
+      ? inFolder
+        ? gt`Each run starts a new thread with the model below.`
+        : gt`Each run starts a new thread with the workspace and model below.`
       : ref === null
         ? threadMode === "continue"
-          ? gt`The first run starts a thread with the workspace and model below. Later runs continue that conversation.`
-          : gt`The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.`
+          ? inFolder
+            ? gt`The first run starts a thread with the model below. Later runs continue that conversation.`
+            : gt`The first run starts a thread with the workspace and model below. Later runs continue that conversation.`
+          : inFolder
+            ? gt`The first run starts a thread with the model below. Later runs post there, each in a fresh session without earlier runs' context.`
+            : gt`The first run starts a thread with the workspace and model below. Later runs post there, each in a fresh session without earlier runs' context.`
         : threadMode === "continue"
-          ? gt`Each run continues this conversation, in its workspace and with its current model.`
+          ? inFolder
+            ? gt`Each run continues this conversation, with its current model.`
+            : gt`Each run continues this conversation, in its workspace and with its current model.`
           : gt`Each run starts a fresh session in this thread, without earlier runs' context.`;
   return (
     <Field label={gt`Destination`} htmlFor="scheduled-task-destination">
@@ -1750,7 +1772,7 @@ function ScheduledTaskEditorForm({
   });
   const managedPolicy = useManagedPolicy(environmentId);
   const webhookDenial = managedCapabilityDenial(managedPolicy, "webhookTasks", messages);
-  const [draft, setDraft] = useState<DraftState>(() =>
+  const [editedDraft, setDraft] = useState<DraftState>(() =>
     task
       ? taskToDraft(task)
       : {
@@ -1759,6 +1781,8 @@ function ScheduledTaskEditorForm({
           projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
         },
   );
+  const inFolder = worksInFolder(environment?.serverConfig);
+  const draft = inFolder ? { ...editedDraft, workspaceMode: "root" as const } : editedDraft;
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = scopedProjects
     .filter(
@@ -2068,6 +2092,7 @@ function ScheduledTaskEditorForm({
             projectId={selectedProjectId}
             threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
             threadMode={draft.threadMode}
+            inFolder={inFolder}
             // Without thread modes there is no way back to a new thread each run, so stay read-only.
             disabled={saving || !connected || !offersThreadModes}
             onSelect={(threadId) => setDraft((current) => ({ ...current, threadId }))}
@@ -2158,29 +2183,33 @@ function ScheduledTaskEditorForm({
               </Select>
             </Field>
 
-            <Field label={gt`Workspace`} htmlFor="scheduled-task-workspace">
-              <Select
-                value={draft.workspaceMode}
-                onValueChange={(value) =>
-                  setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
-                }
-              >
-                <SelectTrigger size="sm" id="scheduled-task-workspace">
-                  <SelectValue>{messages(WORKSPACE_MODE_LABELS[draft.workspaceMode])}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  <SelectItem value="worktree">
-                    <T>Create a new worktree</T>
-                  </SelectItem>
-                  <SelectItem value="root">
-                    <T>Use the project checkout</T>
-                  </SelectItem>
-                  <SelectItem value="existing_worktree">
-                    <T>Use a specific checkout</T>
-                  </SelectItem>
-                </SelectPopup>
-              </Select>
-            </Field>
+            {inFolder ? null : (
+              <Field label={gt`Workspace`} htmlFor="scheduled-task-workspace">
+                <Select
+                  value={draft.workspaceMode}
+                  onValueChange={(value) =>
+                    setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
+                  }
+                >
+                  <SelectTrigger size="sm" id="scheduled-task-workspace">
+                    <SelectValue>
+                      {messages(WORKSPACE_MODE_LABELS[draft.workspaceMode])}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectPopup>
+                    <SelectItem value="worktree">
+                      <T>Create a new worktree</T>
+                    </SelectItem>
+                    <SelectItem value="root">
+                      <T>Use the project checkout</T>
+                    </SelectItem>
+                    <SelectItem value="existing_worktree">
+                      <T>Use a specific checkout</T>
+                    </SelectItem>
+                  </SelectPopup>
+                </Select>
+              </Field>
+            )}
           </div>
 
           {draft.workspaceMode === "worktree" ? (

@@ -38,8 +38,12 @@ const row = (name: string) => dialog.getByRole("heading", { name, exact: true })
 const search = dialog.getByRole("combobox", { name: "Search settings" });
 const found = (name: RegExp) => dialog.getByRole("option", { name });
 
-/** About in the whole app, in a Lazurio Environment or outside it. */
-async function openAbout(panel: boolean) {
+/** A page of Settings in the whole app, in a Lazurio Environment or outside it. */
+async function openSettings(
+  panel: boolean,
+  path = "/settings/about",
+  first = "Open source licenses",
+) {
   await using stack = new AsyncDisposableStack();
   stack.defer(() => appAtomRegistry.reset());
   await page.viewport(1440, 900);
@@ -54,13 +58,13 @@ async function openAbout(panel: boolean) {
   shell.load = panel
     ? async () => ({ subscribePanel: fakeShell.subscribePanel })
     : () => Promise.reject(new Error("No shell"));
-  stack.use(await openApp("/settings/about"));
-  await expect.element(row("Open source licenses")).toBeVisible();
+  stack.use(await openApp(path));
+  await expect.element(row(first)).toBeVisible();
   return stack.move();
 }
 
 it("leaves T3's phone app, Welcome page and privacy policy out in a Lazurio Environment", async () => {
-  await using _app = await openAbout(true);
+  await using _app = await openSettings(true);
   await expect.element(dialog.getByRole("button", { name: "Vault", exact: true })).toBeVisible();
   await expect.element(row("Mobile app")).not.toBeInTheDocument();
   await expect.element(row("Welcome page")).not.toBeInTheDocument();
@@ -77,10 +81,26 @@ it("leaves T3's phone app, Welcome page and privacy policy out in a Lazurio Envi
 });
 
 it("leaves them in place outside Lazurio", async () => {
-  await using _app = await openAbout(false);
+  await using _app = await openSettings(false);
   await expect.element(row("Mobile app")).toBeVisible();
   await expect.element(row("Welcome page")).toBeVisible();
   await expect.element(row("Privacy policy")).toBeVisible();
   await search.fill("phone");
   await expect.element(found(/^Mobile app/)).toBeVisible();
+});
+
+it.each([
+  { where: "in a Lazurio Environment", panel: true },
+  { where: "outside Lazurio", panel: false },
+])("offers T3's worktrees only where it makes them: $where", async ({ panel }) => {
+  await using _app = await openSettings(panel, "/settings/threads", "Fallback model");
+  if (panel) await expect.element(dialog.getByRole("button", { name: "Vault" })).toBeVisible();
+  const shown = (element: ReturnType<typeof row>) =>
+    panel ? expect.element(element).not.toBeInTheDocument() : expect.element(element).toBeVisible();
+  await shown(row("Workspace"));
+  await search.fill("worktree");
+  await shown(found(/^New threads/));
+  await shown(found(/^Worktree cleanup/));
+  await search.fill("new thread");
+  await expect.element(found(/^Default model/)).toBeVisible();
 });
