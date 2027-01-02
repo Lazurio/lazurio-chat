@@ -1,4 +1,4 @@
-import { folders, canonicalDirectory } from "../lazurio/folder.ts";
+import { folders, canonicalDirectory, isBuddyMain } from "../lazurio/folder.ts";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { ServerSettingsService } from "../serverSettings.ts";
@@ -75,6 +75,16 @@ export const layer = HttpApiBuilder.group(
           return yield* settings
             .lazurioModel(project.value.id, args.payload?.selection)
             .pipe(Effect.catch(() => failEnvironmentInvalidRequest("invalid_command")));
+        }),
+      )
+      .handle(
+        "lazurioBuddy",
+        Effect.fn("environment.projects.lazurioBuddy")(function* (args) {
+          yield* annotateEnvironmentRequest(args.endpoint.identifier);
+          yield* requireEnvironmentScope(AuthOrchestrationReadScope);
+          return isBuddyMain(folders) && folders?.mainChat
+            ? folders.mainChat
+            : yield* failEnvironmentInvalidRequest("invalid_command");
         }),
       )
       .handle(

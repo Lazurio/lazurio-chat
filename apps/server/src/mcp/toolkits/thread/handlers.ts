@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import { modelSelectionCommandType } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 
+import { folders, ONLY_PERSON_ANSWERS, onlyPersonAnswers } from "../../../lazurio/folder.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import {
@@ -370,6 +371,12 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
           threadId: input.threadId,
           requestId,
         });
+        if (onlyPersonAnswers(folders, projection.thread.id)) {
+          return yield* new OrchestratorMcpFailure({
+            code: "capability_denied",
+            message: ONLY_PERSON_ANSWERS,
+          });
+        }
         const questionIds = new Set(item.questions.map((question) => question.id));
         const result = yield* threads
           .dispatch({

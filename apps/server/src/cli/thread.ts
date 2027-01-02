@@ -43,6 +43,7 @@ import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as GlobalFlag from "effect/cli/GlobalFlag";
 
+import { SCRIPT_SEND_LABEL, scriptSendKey } from "../lazurio/scriptSend.ts";
 import * as ServerConfig from "../config.ts";
 import { mcpToolSession, type McpToolSession } from "../mcp/AcpMcpStdioBridge.ts";
 import { isNativeMaintenanceCommand } from "../orchestration-v2/CommandPolicy.ts";
@@ -1326,24 +1327,44 @@ const threadSendCommand = Command.make("send", {
     ),
     Flag.withDefault(false),
   ),
+  mode: Flag.Literals("mode", ["auto", "queue", "steer", "restart"]).pipe(
+    Flag.withDescription(
+      "For scripts: deliver it as a message, never as the answer to a question. queue: its own turn after the running one; auto: start an idle thread, steer a running turn or queue; steer: into the running turn; restart: stop the running turn first.",
+    ),
+    Flag.optional,
+  ),
+  idempotencyKey: Flag.String("idempotency-key").pipe(
+    Flag.withSchema(NonBlankString),
+    Flag.withDescription(
+      "For scripts: send once per key. A repeat sends nothing and prints the first send's result. Never answers a question.",
+    ),
+    Flag.optional,
+  ),
   outputSchema: outputSchemaFlag,
   wait: waitFlag,
   json: jsonFlag,
 }).pipe(
   Command.withDescription(
-    "Send a message to a thread. A busy thread gets it as its next turn; nothing is interrupted. A thread waiting on a question gets it as the answer.",
+    "Send a message to a thread. A busy thread gets it as its next turn; nothing is interrupted. A thread waiting on a question gets it as the answer, unless --mode or --idempotency-key is set.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
       const threadId = yield* decodeThreadId(flags.thread);
       const message = yield* readMessageArgument(flags.message);
       const output = yield* readOutputSchema(flags.outputSchema);
+      // A script's words must never stand for the person's answer.
+      const fromScript = Option.isSome(flags.mode) || Option.isSome(flags.idempotencyKey);
+      const clientRequestId = Option.isSome(flags.idempotencyKey)
+        ? yield* scriptSendKey(threadId, flags.idempotencyKey.value)
+        : undefined;
       yield* withThreadTools(
-        flags,
+        clientRequestId === undefined ? flags : { ...flags, clientLabel: SCRIPT_SEND_LABEL },
         Effect.fn("cli.thread.send")(function* (tools) {
           // Work already running when this is sent is not this message's to wait for.
           const followWakes = flags.wait ? yield* threadIsIdle(tools, threadId) : false;
-          const requestId = yield* answerPendingQuestion(tools, threadId, message, flags.fresh);
+          const requestId = fromScript
+            ? null
+            : yield* answerPendingQuestion(tools, threadId, message, flags.fresh);
           if (requestId !== null) {
             if (flags.wait) {
               const { thread } = yield* tools.call(
@@ -1365,7 +1386,8 @@ const threadSendCommand = Command.make("send", {
             {
               threadId,
               message,
-              mode: "queue",
+              mode: Option.getOrElse(flags.mode, () => "queue" as const),
+              ...(clientRequestId === undefined ? {} : { clientRequestId }),
               ...(flags.fresh ? { freshContext: true } : {}),
               ...output,
             },
