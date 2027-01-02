@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import { buddyWindowDescriptor } from "../lazurio/buddyWindow.ts";
 import { isRemoteReachableHost, resolveSessionCookieName } from "./utils.ts";
 
 export class EnvironmentAuthPolicy extends Context.Service<
@@ -60,7 +61,7 @@ export const make = Effect.gen(function* () {
 
   return EnvironmentAuthPolicy.of({
     getDescriptor: Effect.fn("EnvironmentAuthPolicy.getDescriptor")(function () {
-      return Effect.succeed(descriptor);
+      return Effect.succeed({ ...descriptor, ...buddyWindowDescriptor() });
     }),
   });
 });

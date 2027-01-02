@@ -231,6 +231,9 @@ import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useTheme } from "../hooks/useTheme";
 import { FigureRoom } from "../lazurio/Buddy";
+import { isBuddyWindow } from "../lazurio/buddyOrigin";
+import { useOffersPanels, useShownRightPanel, useThreadInView } from "../lazurio/buddyPanels";
+import { BuddyPageChip } from "../lazurio/BuddySurfacePageChip";
 import { BuddyControlPlane } from "../lazurio/LazurioControlPlane";
 import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
@@ -1038,6 +1041,8 @@ export default function ChatView(props: ChatViewProps) {
   const savedTerminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
   );
+  const offersPanels = useOffersPanels();
+  const threadInView = useThreadInView();
   const terminalShown = useShowsTerminal(environmentId);
   // A drawer that was open before the terminal was hidden counts as closed.
   const terminalUiState = terminalShown
@@ -1333,8 +1338,9 @@ export default function ChatView(props: ChatViewProps) {
   if (anchorRunSettled) {
     setTimelineAnchor({ threadKey: activeThreadKey, messageId: null });
   }
-  const storedRightPanelState = useRightPanelStore((state) =>
-    selectThreadRightPanelState(state.byThreadKey, activeThreadRef),
+  const storedRightPanelState = useShownRightPanel(
+    useRightPanelStore((state) => selectThreadRightPanelState(state.byThreadKey, activeThreadRef)),
+    activeThreadRef,
   );
   const rightPanelState = poppedOut
     ? withoutConversationSurfaces(storedRightPanelState)
@@ -2521,7 +2527,12 @@ export default function ChatView(props: ChatViewProps) {
   const activeRunningTurnId = activeRuntime?.activeRunId ?? null;
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
-    enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
+    enabled:
+      settings.proactivePanelsEnabled &&
+      !shouldUsePlanSidebarSheet &&
+      !embedded &&
+      // Nothing opens by itself over Buddy's conversation in his window.
+      !isBuddyWindow(),
     poppedOut,
     settingsHydrated: clientSettingsHydrated,
     threadDetailLoading,
@@ -3433,7 +3444,7 @@ export default function ChatView(props: ChatViewProps) {
     },
     commands: {
       ...(terminalShown ? terminalShortcuts : {}),
-      ...rightPanelShortcuts,
+      ...(offersPanels ? rightPanelShortcuts : {}),
       ...threadLifecycleShortcuts,
       "rightPanel.close": ({ event }) => {
         if (!activeRightPanelSurface) return false;
@@ -4160,6 +4171,7 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
+    showRightPanelControl: offersPanels,
     showTerminalControl: terminalShown,
     terminalAvailable: activeProject !== null && terminalShown,
     terminalOpen: terminalUiState.terminalOpen,
@@ -4575,6 +4587,11 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                               />
                             ) : null}
+                            {queuedRunEdit.isEditing ||
+                            activePendingUserInput !== null ||
+                            activePendingApproval !== null ? null : (
+                              <BuddyPageChip />
+                            )}
                             {!composerMounted ? null : (
                               <ChatComposer
                                 onPromptEdit={prepareWorktreeOnEdit}
@@ -5099,7 +5116,7 @@ export default function ChatView(props: ChatViewProps) {
       {embedded || backgroundThread || poppedOut ? null : (
         <ThreadHandoffFollower shell={activeThreadShell} />
       )}
-      <ThreadVisitWatermark threadRef={routeThreadRef} />
+      {threadInView ? <ThreadVisitWatermark threadRef={routeThreadRef} /> : null}
       <ExpandedImageDialogHost
         threadKey={routeThreadKey}
         onAttachFile={canAttachPreviewFile ? onAttachPreviewFile : undefined}

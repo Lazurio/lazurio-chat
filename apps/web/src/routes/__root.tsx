@@ -43,6 +43,8 @@ import { isShellLessPage } from "../components/sidebar/mainAppLocation";
 import { AppsLanguage } from "../lazurio/AppsLanguage";
 import { AppsTheme } from "../lazurio/AppsTheme";
 import { Buddy } from "../lazurio/Buddy";
+import { isBuddyWindow } from "../lazurio/buddyOrigin";
+import { BuddySurface } from "../lazurio/BuddySurface";
 import { ShellPanelHost } from "../lazurio/ShellPanelHost";
 import { startShell } from "../lazurio/shellStart";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
@@ -236,6 +238,15 @@ function RootRouteBranch() {
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}
     </>
   );
+  if (primaryEnvironmentAuthenticated && isBuddyWindow())
+    return (
+      <>
+        {appHosts}
+        <BuddySurface>
+          <Outlet />
+        </BuddySurface>
+      </>
+    );
   const appLayout = (
     <CommandPalette>
       {/* Setup starts with an empty workspace, so the Welcome page has no thread list. */}
