@@ -51,6 +51,7 @@ import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { PhoneOption } from "~/lazurio/PhoneOptions";
+import { ControlPlaneButton, useBuddyControlPlane } from "~/lazurio/LazurioControlPlane";
 import { ShellChatOptions, ShellPhoneHeader, useShellPhoneHeader } from "~/lazurio/shellPanel";
 import type { PanelLayoutControlsProps } from "./PanelLayoutControls";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -120,6 +121,7 @@ export const ChatHeader = memo(function ChatHeader({
   const breadcrumbContainerRef = useRef<HTMLDivElement>(null);
   const [collapseParentTitle, setCollapseParentTitle] = useState(false);
   const activeThreadRef = scopeThreadRef(activeThreadEnvironmentId, activeThreadId);
+  const openControlPlane = useBuddyControlPlane(activeThreadRef);
   const canOperateThread = useEnvironmentScope(
     activeThreadEnvironmentId,
     AuthOrchestrationOperateScope,
@@ -497,8 +499,10 @@ export const ChatHeader = memo(function ChatHeader({
       {isServerThread && !shellPhoneHeader ? (
         <GuestShareIndicator threadRef={activeThreadRef} />
       ) : null}
+      {shellPhoneHeader ? null : <ControlPlaneButton open={openControlPlane} phone={false} />}
       {shellPhoneHeader ? (
         <ShellPhoneHeader title={gt`Chat options`} optionsRef={shellOptionsRef}>
+          <ControlPlaneButton open={openControlPlane} phone />
           <ShellChatOptions onNewThread={onNewThreadInProject} panels={panelControls} />
           {originTitle !== null ? (
             <PhoneOption Icon={CornerLeftUpIcon} onSelect={onOpenOrigin}>

@@ -231,7 +231,6 @@ import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useTheme } from "../hooks/useTheme";
 import { FigureRoom } from "../lazurio/Buddy";
-import { BuddyControlPlane } from "../lazurio/LazurioControlPlane";
 import { useIsMainChat, useIsMainChatProject } from "../lazurio/mainChat";
 import { useAddPanelScreen } from "../lazurio/PanelScreen";
 import { useShellPhoneHeader } from "../lazurio/shellPanel";
@@ -4296,7 +4295,6 @@ export default function ChatView(props: ChatViewProps) {
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
               panelControls={panelToggleControlProps}
             />
-            <BuddyControlPlane threadRef={activeThreadRef} />
           </header>
         )}
 
