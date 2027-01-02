@@ -18,6 +18,7 @@ import * as EffectWorker from "../orchestration-v2/EffectWorker.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import { startMainChat } from "./coordinator.ts";
@@ -92,12 +93,15 @@ const personalServer = Effect.fn("test.personalServer")(function* () {
     });
   });
   /** What the earlier Chat left: his project with `threads`, oldest first. */
-  const earlier = Effect.fn("test.earlier")(function* (threads: ReadonlyArray<ThreadId>) {
+  const earlier = Effect.fn("test.earlier")(function* (
+    threads: ReadonlyArray<ThreadId>,
+    workspaceRoot = buddy,
+  ) {
     const projects = yield* ProjectService.ProjectService;
     const project = yield* projects.create({
       commandId: commandId(),
       projectId: ProjectId.make("project:buddy"),
-      workspaceRoot: buddy,
+      workspaceRoot,
       title: "Buddy",
     });
     for (const thread of threads) {
@@ -133,7 +137,7 @@ const personalServer = Effect.fn("test.personalServer")(function* () {
     });
     yield* Effect.flatMap(EffectWorker.OrchestrationEffectWorkerV2, (worker) => worker.drain());
   });
-  return { buddy, services, turns, commandId, createThread, earlier, start, send };
+  return { root, buddy, services, turns, commandId, createThread, earlier, start, send };
 });
 
 const refusal = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -232,6 +236,74 @@ it.effect("keeps Buddy's conversation permanent, also while his folder is missin
       yield* server.start();
       const back: typeof Hosting.folders = Hosting.folders;
       assert.equal(back?.mainChat?.threadId, first);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("stops every thread and task of a Buddy whose folder lies in the root", () =>
+  Effect.gen(function* () {
+    const server = yield* personalServer();
+    yield* Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const nested = `${server.root}/Buddy`;
+      yield* fs.makeDirectory(nested);
+      const first = ThreadId.make("first");
+      const later = ThreadId.make("later");
+      const projectId = yield* server.earlier([first, later], nested);
+
+      const { project } = yield* server.start(nested);
+      assert.equal(project.workspaceRoot, server.root);
+      assert.isUndefined(Hosting.folders?.mainChat);
+      const only = "managed Folder";
+      assert.include(yield* refusal(server.send(first)), only);
+      assert.include(yield* refusal(server.send(later)), only);
+      // What a scheduled task does: a thread of its own in the project.
+      const launch = (id: ProjectId) =>
+        launches.launch({
+          commandId: server.commandId(),
+          projectId: id,
+          title: "Report",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          workspaceStrategy: { type: "root" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+      assert.include(yield* refusal(launch(projectId)), only);
+      assert.lengthOf(server.turns, 0);
+      yield* launch(project.id);
+    }).pipe(Effect.provide(server.services));
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect("starts Chat as an ordinary Folder when Buddy's folder is the root itself", () =>
+  Effect.gen(function* () {
+    const server = yield* personalServer();
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projects = yield* ProjectService.ProjectService;
+      const { project } = yield* server.start(server.root);
+      assert.equal(project.title, "Lazurio");
+      assert.isUndefined(Hosting.folders?.mainChat);
+      assert.deepEqual(
+        (yield* projects.snapshot).projects.map(({ id }) => id),
+        [project.id],
+      );
+      // Its oldest thread is nobody's permanent conversation, and it works.
+      const ordinary = ThreadId.make("ordinary");
+      yield* server.createThread(ordinary, project.id);
+      yield* server.start(server.root);
+      yield* server.send(ordinary);
+      assert.equal(server.turns.at(-1)?.turn.threadId, ordinary);
+      const other = ThreadId.make("other");
+      yield* server.createThread(other, project.id);
+      yield* orchestrator.dispatch({
+        type: "thread.archive",
+        commandId: server.commandId(),
+        threadId: other,
+      });
     }).pipe(Effect.provide(server.services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
