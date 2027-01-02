@@ -40,7 +40,9 @@ import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { textDirection } from "~/textDirection";
 import styles from "./approvals.module.css";
 import { ApprovalAvatar } from "./ApprovalAvatar";
-import { ApprovalDetail } from "./ApprovalDetail";
+import { ApprovalChat, ChatMark } from "./ApprovalChat";
+import { useChatsThatAsk } from "./approvalChats";
+import { ApprovalDetail, DetailFrame } from "./ApprovalDetail";
 import { ApprovalPane } from "./ApprovalPane";
 import {
   approvalRows,
@@ -48,12 +50,15 @@ import {
   approvalsPlace,
   EMPTY_DRAFT,
   inFilter,
+  isWaiting,
   matchesApproval,
+  newestFirst,
   ownKey,
   personName,
+  type ApprovalFilter,
   type ApprovalOutcome,
-  type ApprovalRow,
   type ApprovalsSearch,
+  type WaitingRow,
 } from "./approvals.logic";
 import {
   changeApprovalDraft,
@@ -150,10 +155,12 @@ function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
   );
 }
 
-function Row({ row, place, selected }: { row: ApprovalRow; place: Place; selected: boolean }) {
+function Row({ row, place, selected }: { row: WaitingRow; place: Place; selected: boolean }) {
   const gt = useGT();
   const time = useApprovalTime();
-  const { item, kind, outcome } = row;
+  const isChat = row.kind === "chat";
+  const { title, createdAt } = isChat ? row : row.item;
+  const outcome = isChat ? null : row.outcome;
   const there = { filter: place.search.filter, item: row.key };
   return (
     <Link
@@ -173,13 +180,13 @@ function Row({ row, place, selected }: { row: ApprovalRow; place: Place; selecte
         selected ? "bg-info/10 ring-info/40" : "hover:bg-accent",
       )}
     >
-      <ApprovalAvatar actor={item.author} />
+      {isChat ? <ChatMark /> : <ApprovalAvatar actor={row.item.author} />}
       <span className="flex min-w-0 flex-1 flex-col gap-0.75">
         <span
-          dir={textDirection(item.title)}
+          dir={textDirection(title)}
           className={cn(styles.cardTitle, "order-last line-clamp-2 text-sm wrap-anywhere")}
         >
-          {item.title}
+          {title}
         </span>
         <span
           className={cn(
@@ -189,14 +196,16 @@ function Row({ row, place, selected }: { row: ApprovalRow; place: Place; selecte
         >
           <span className="min-w-0 truncate">
             <span className="font-semibold text-info-foreground">
-              {kind === "request"
-                ? gt({ context: "one item in a list" })`Request`
-                : gt({ context: "finished work that waits for a check" })`To check`}
+              {isChat
+                ? gt({ context: "one item in a list" })`Question`
+                : row.kind === "request"
+                  ? gt({ context: "one item in a list" })`Request`
+                  : gt({ context: "finished work that waits for a check" })`To check`}
             </span>
             {" · "}
-            <bdi>{personName(item.author)}</bdi>
+            <bdi>{isChat ? gt({ context: "a thread" })`Chat` : personName(row.item.author)}</bdi>
             {" · "}
-            {time(item.createdAt)}
+            {time(createdAt)}
           </span>
           {outcome === null ? null : (
             <span className="ml-auto min-w-0 max-w-full">
@@ -250,10 +259,11 @@ function ApprovalList({
   place,
   selectedKey,
 }: {
-  data: ApprovalsResult;
+  /** Null while GitHub has not answered. */
+  data: ApprovalsResult | null;
   /** False when the last read failed, so an empty list does not prove that nothing waits. */
   upToDate: boolean;
-  rows: ReadonlyArray<ApprovalRow>;
+  rows: ReadonlyArray<WaitingRow>;
   place: Place;
   selectedKey: string | undefined;
 }) {
@@ -264,9 +274,11 @@ function ApprovalList({
   const filtered = rows.filter(({ kind }) => inFilter(kind, filter));
   const found =
     query.trim() === "" ? filtered : filtered.filter((row) => matchesApproval(row, query));
-  const waiting = found.filter((row) => row.outcome === null).length;
-  const moreRequests = data.issues.hasMore && inFilter("request", filter);
-  const moreReviews = data.pullRequests.hasMore && inFilter("review", filter);
+  const waiting = found.filter(isWaiting).length;
+  const issues = data?.issues;
+  const pullRequests = data?.pullRequests;
+  const moreRequests = issues?.hasMore === true && inFilter("request", filter);
+  const moreReviews = pullRequests?.hasMore === true && inFilter("review", filter);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -312,7 +324,7 @@ function ApprovalList({
         value={[filter ?? "all"]}
         onValueChange={([next]) => {
           if (next === undefined) return;
-          const wanted = next === "requests" || next === "reviews" ? next : undefined;
+          const wanted = next === "all" ? undefined : (next as ApprovalFilter);
           const open = rows.find(({ key }) => key === selectedKey);
           place.go({
             filter: wanted,
@@ -325,6 +337,7 @@ function ApprovalList({
             ["all", gt({ context: "filter that shows every approval" })`All`],
             ["requests", gt({ context: "filter of approvals" })`Requests`],
             ["reviews", gt({ context: "finished work that waits for a check" })`To check`],
+            ["questions", gt({ context: "filter of approvals" })`Questions`],
           ] as const
         ).map(([value, label]) => (
           <Filter
@@ -356,8 +369,8 @@ function ApprovalList({
           <T>No match. Try another title or name.</T>
         </p>
       ) : !upToDate || moreRequests || moreReviews ? null : rows.length > 0 ||
-        data.issues.hasMore ||
-        data.pullRequests.hasMore ? (
+        issues?.hasMore ||
+        pullRequests?.hasMore ? (
         <p className="py-4 text-center text-sm text-muted-foreground">
           <T>Nothing is waiting in this selection.</T>
         </p>
@@ -365,12 +378,12 @@ function ApprovalList({
         <AllDone />
       )}
       {moreRequests ? (
-        <MoreOnGitHub url={data.issues.url}>
+        <MoreOnGitHub url={issues.url}>
           <T>More requests are waiting on GitHub than this list shows.</T>
         </MoreOnGitHub>
       ) : null}
       {moreReviews ? (
-        <MoreOnGitHub url={data.pullRequests.url}>
+        <MoreOnGitHub url={pullRequests.url}>
           <T>More work to check is waiting on GitHub than this list shows.</T>
         </MoreOnGitHub>
       ) : null}
@@ -394,6 +407,15 @@ function ScrollArea({ className, children }: { className?: string; children: Rea
   );
 }
 
+/** The list of GitHub is made anew every time, and with it its rows. */
+const isSameRow = (a: WaitingRow, b: WaitingRow) =>
+  a === b ||
+  (a.kind !== "chat" &&
+    b.kind !== "chat" &&
+    a.item === b.item &&
+    a.outcome === b.outcome &&
+    a.decidedAt === b.decidedAt);
+
 /** The list and the open item, beside each other or in each other's place, by the room they have. */
 function Content({
   environmentId,
@@ -411,30 +433,34 @@ function Content({
   const ownerDocument = useOwnerWindow().document;
   const records = useApprovalRecords();
   const drafts = useApprovalDrafts();
-  const [remembered, setRemembered] = useState<(ApprovalRow & { account: string }) | null>(null);
+  const chats = useChatsThatAsk();
+  const [remembered, setRemembered] = useState<{ row: WaitingRow; account: string } | null>(null);
   const panes = useRef<HTMLDivElement>(null);
   const { data, failure, isPending, refresh } = query;
   const error = isApprovalsError(failure) ? failureText(failure) : query.error;
-  const rows = data === null ? [] : approvalRows(data, query.dataUpdatedAt, records);
+  const rows = newestFirst([
+    ...chats,
+    ...(data === null ? [] : approvalRows(data, query.dataUpdatedAt, records)),
+  ]);
   // The server may sign in to GitHub as somebody else, who must not see what this person wrote.
   const accountId = data?.account.id ?? "";
   const listed = rows.find(({ key }) => key === search.item);
   if (
     listed !== undefined &&
-    (listed.item !== remembered?.item ||
-      listed.outcome !== remembered.outcome ||
-      listed.decidedAt !== remembered.decidedAt ||
-      accountId !== remembered.account)
+    (remembered === null || !isSameRow(listed, remembered.row) || accountId !== remembered.account)
   )
-    setRemembered({ ...listed, account: accountId });
+    setRemembered({ row: listed, account: accountId });
   // What is open stays open when a later read no longer lists it. The detail says what became of it.
   const selected =
     listed ??
-    (remembered !== null && remembered.key === search.item && remembered.account === accountId
-      ? remembered
+    (remembered !== null &&
+    remembered.row.key === search.item &&
+    // A Chat is the person's own, whichever account GitHub knows.
+    (remembered.row.kind === "chat" || remembered.account === accountId)
+      ? remembered.row
       : null);
   const selectedKey = selected?.key;
-  const draftKey = ownKey(accountId, selectedKey ?? "");
+  const draftKey = selected?.kind === "chat" ? selected.key : ownKey(accountId, selectedKey ?? "");
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- decided rows go once the person leaves the page
   useEffect(enterApprovals, []);
@@ -454,7 +480,7 @@ function Content({
     panes.current?.querySelector<HTMLElement>(target)?.focus();
   }, [selectedKey, ownerDocument]);
 
-  if (data === null || environmentId === null) {
+  if (environmentId === null || (data === null && rows.length === 0 && selected === null)) {
     const signedOut = isApprovalsError(failure) && failure.reason === "signed-out";
     return (
       <ScrollArea className="@container/list">
@@ -486,9 +512,13 @@ function Content({
         <div className="mx-auto w-full max-w-[1014px] shrink-0 px-4.25 py-2">
           <div role="alert" className={notice}>
             <span>
-              <T>
-                <Var>{error}</Var> Showing what loaded last.
-              </T>
+              {data === null ? (
+                error
+              ) : (
+                <T>
+                  <Var>{error}</Var> Showing what loaded last.
+                </T>
+              )}
             </span>
             <Button size="sm-touch" variant="outline" onClick={refresh} disabled={isPending}>
               <T>Retry</T>
@@ -503,11 +533,14 @@ function Content({
           <ListContainer>
             <ApprovalList
               data={data}
-              upToDate={error === null}
+              upToDate={data !== null && error === null}
               rows={rows}
               place={place}
               selectedKey={selectedKey}
             />
+            {data === null && error === null ? (
+              <LoadingCards caption={gt`Asking GitHub what is waiting for you`} />
+            ) : null}
           </ListContainer>
         </ScrollArea>
         {selected === null ? null : (
@@ -519,19 +552,26 @@ function Content({
               <section
                 tabIndex={-1}
                 data-approval-detail
-                aria-label={selected.item.title}
+                aria-label={selected.kind === "chat" ? selected.title : selected.item.title}
                 className="mx-auto min-h-full max-w-3xl outline-none"
               >
-                <ApprovalDetail
-                  row={selected}
-                  account={data.account}
-                  environmentId={environmentId}
-                  draft={drafts.get(draftKey) ?? EMPTY_DRAFT}
-                  onDraft={(change) => changeApprovalDraft(draftKey, change)}
+                <DetailFrame
                   onBack={() =>
                     place.go({ filter: search.filter, item: undefined }, { replace: true })
                   }
-                />
+                >
+                  {selected.kind === "chat" ? (
+                    <ApprovalChat row={selected} waiting={listed !== undefined} />
+                  ) : data === null ? null : (
+                    <ApprovalDetail
+                      row={selected}
+                      account={data.account}
+                      environmentId={environmentId}
+                      draft={drafts.get(draftKey) ?? EMPTY_DRAFT}
+                      onDraft={(change) => changeApprovalDraft(draftKey, change)}
+                    />
+                  )}
+                </DetailFrame>
               </section>
             </ScrollArea>
           </ApprovalPane>
@@ -541,7 +581,10 @@ function Content({
   );
 }
 
-/** Everything on GitHub that waits for the signed-in person. GitHub is the only record of it. */
+/**
+ * Everything that waits for the signed-in person: on GitHub, and in the Chats that ask something.
+ * GitHub and the Chats are the only record of it.
+ */
 export function ApprovalsPage() {
   const gt = useGT();
   const approvals = useApprovals();

@@ -16,11 +16,13 @@ import {
   approvalKey,
   approvalRows,
   EMPTY_DRAFT,
+  isWaiting,
   ownKey,
   type ApprovalDraft,
   type ApprovalRecord,
   type ApprovalRecords,
 } from "./approvals.logic";
+import { useChatsThatAsk } from "./approvalChats";
 
 const MIN_INTERVAL_MS = 60_000;
 
@@ -89,6 +91,26 @@ export function changeApprovalDraft(key: string, change: Partial<ApprovalDraft>)
   const draft = { ...(drafts.get(key) ?? EMPTY_DRAFT), ...change };
   appAtomRegistry.set(approvalDraftsAtom, new Map(drafts).set(key, draft));
 }
+
+/** An answer to a Chat in the person's own words, and whether it is the one they chose. */
+interface OwnAnswer {
+  readonly picked: boolean;
+  readonly text: string;
+}
+
+const ownAnswersAtom = Atom.make<ReadonlyMap<string, OwnAnswer>>(new Map()).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("lazurio:own-answers"),
+);
+
+export const useOwnAnswers = () => useAtomValue(ownAnswersAtom);
+
+/** Keeps the words when a choice takes their place, and that the person is about to write some. */
+export const keepOwnAnswer = (key: string, answer: OwnAnswer) =>
+  appAtomRegistry.set(
+    ownAnswersAtom,
+    new Map(appAtomRegistry.get(ownAnswersAtom)).set(key, answer),
+  );
 
 const approvalRecordsAtom = Atom.make<ApprovalRecords>(new Map()).pipe(
   Atom.keepAlive,
@@ -159,13 +181,19 @@ export function useApprovals() {
   return { environmentId, query };
 }
 
-/** How many items wait, as text, or null when that is not known or nothing does. */
+/**
+ * How many items wait, as text, or null when nothing is known to. Chats say it themselves, so when
+ * GitHub does not answer, they are counted with a plus.
+ */
 export function useApprovalsCount(): string | null {
   const { query } = useApprovals();
   const records = useApprovalRecords();
-  if (query.data === null || !query.isSuccess) return null;
-  const rows = approvalRows(query.data, query.dataUpdatedAt, records);
-  const count = rows.filter(({ outcome }) => outcome === null).length;
-  const more = query.data.pullRequests.hasMore || query.data.issues.hasMore;
+  const chats = useChatsThatAsk().length;
+  // Not yet, which is soon over.
+  if (query.data === null && query.error === null) return null;
+  const isKnown = query.data !== null && query.isSuccess;
+  const rows = isKnown ? approvalRows(query.data, query.dataUpdatedAt, records) : [];
+  const count = chats + rows.filter(isWaiting).length;
+  const more = !isKnown || query.data.pullRequests.hasMore || query.data.issues.hasMore;
   return count === 0 ? null : more ? `${count}+` : String(count);
 }

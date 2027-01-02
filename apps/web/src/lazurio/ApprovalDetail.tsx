@@ -891,9 +891,14 @@ function ReviewDetail(props: DetailProps & { reference: PullRequestRef }) {
   );
 }
 
-export function ApprovalDetail({ onBack, ...props }: DetailProps & { onBack: () => void }) {
-  const { row, account, environmentId } = props;
-  const project = useAnyProject(environmentId);
+/** The open item with the way back to the list where it took its place. */
+export function DetailFrame({
+  onBack,
+  children,
+}: {
+  readonly onBack: () => void;
+  readonly children: ReactNode;
+}) {
   return (
     <div
       className={cn(styles.detail, "flex min-h-full flex-col gap-4 pt-5.5 pb-3.5 wrap-anywhere")}
@@ -907,6 +912,16 @@ export function ApprovalDetail({ onBack, ...props }: DetailProps & { onBack: () 
         <ArrowLeftIcon aria-hidden />
         <T>Back to the list</T>
       </Button>
+      {children}
+    </div>
+  );
+}
+
+export function ApprovalDetail(props: DetailProps) {
+  const { row, account, environmentId } = props;
+  const project = useAnyProject(environmentId);
+  return (
+    <>
       {row.kind === "request" ? (
         <RequestDetail {...props} />
       ) : project === null ? (
@@ -928,6 +943,6 @@ export function ApprovalDetail({ onBack, ...props }: DetailProps & { onBack: () 
           }}
         />
       )}
-    </div>
+    </>
   );
 }

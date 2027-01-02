@@ -1,23 +1,28 @@
 import type { ApprovalItem, ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PullRequestActor, PullRequestDetail } from "@t3tools/contracts/pullRequest";
 import { sameLogin } from "@t3tools/shared/lazurioApprovals";
 import { normalizeSearchText } from "@t3tools/shared/searchRanking";
 
 /** A `request` is an issue assigned to the person, a `review` a pull request that asks for theirs. */
 export type ApprovalKind = "request" | "review";
-export type ApprovalFilter = "requests" | "reviews";
+export type ApprovalFilter = "requests" | "reviews" | "questions";
 
 export interface ApprovalsSearch {
   readonly filter?: ApprovalFilter | undefined;
-  /** `ApprovalRow.key` of the open item. */
+  /** `WaitingRow.key` of the open item. */
   readonly item?: string | undefined;
 }
 
-const ITEM = /^(?:request|review)\/[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+\/[1-9]\d*$/;
+const ITEM =
+  /^(?:(?:request|review)\/[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+\/[1-9]\d*|chat\/[^/\s]+\/[^/\s]+)$/;
+const FILTERS: ReadonlyArray<unknown> = ["requests", "reviews", "questions"];
+
+const isFilter = (value: unknown): value is ApprovalFilter => FILTERS.includes(value);
 
 /** Names both keys, so an invalid value does not survive the router's search merge. */
 export const approvalsSearch = (raw: Record<string, unknown>): ApprovalsSearch => ({
-  filter: raw["filter"] === "requests" || raw["filter"] === "reviews" ? raw["filter"] : undefined,
+  filter: isFilter(raw["filter"]) ? raw["filter"] : undefined,
   item: typeof raw["item"] === "string" && ITEM.test(raw["item"]) ? raw["item"] : undefined,
 });
 
@@ -34,11 +39,17 @@ export const approvalsAt = (place: string | undefined) =>
 export const approvalKey = (kind: ApprovalKind, item: ApprovalItem) =>
   `${kind}/${item.repository}/${item.number}`;
 
+/** Names a Chat and not one of its questions, as it asks the next one in the same place. */
+export const chatKey = ({ environmentId, threadId }: ScopedThreadRef) =>
+  `chat/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
+
 /** What this document keeps of an item belongs to one account. The server may change its own. */
 export const ownKey = (accountId: string, key: string) => `${accountId}/${key}`;
 
-export const inFilter = (kind: ApprovalKind, filter: ApprovalFilter | undefined) =>
-  filter === undefined || filter === (kind === "request" ? "requests" : "reviews");
+const FILTER_OF = { request: "requests", review: "reviews", chat: "questions" } as const;
+
+export const inFilter = (kind: WaitingRow["kind"], filter: ApprovalFilter | undefined) =>
+  filter === undefined || filter === FILTER_OF[kind];
 
 export const includesLogin = (people: ReadonlyArray<PullRequestActor>, login: string) =>
   people.some((person) => sameLogin(person.login, login));
@@ -131,6 +142,26 @@ export interface ApprovalRow {
   readonly decidedAt: number | null;
 }
 
+/** A Chat that waits for an answer, with everything it asks. */
+export interface ChatRow {
+  readonly key: string;
+  readonly kind: "chat";
+  readonly thread: ScopedThreadRef;
+  readonly title: string;
+  readonly createdAt: string;
+}
+
+export type WaitingRow = ApprovalRow | ChatRow;
+
+const askedAt = (row: WaitingRow) =>
+  Date.parse(row.kind === "chat" ? row.createdAt : row.item.createdAt);
+
+export const newestFirst = (rows: ReadonlyArray<WaitingRow>) =>
+  rows.toSorted((a, b) => askedAt(b) - askedAt(a));
+
+/** Whether the person still has to do something about it. */
+export const isWaiting = (row: WaitingRow) => row.kind === "chat" || row.outcome === null;
+
 /** GitHub's search answers from an index that trails writes by a while. */
 export const SEARCH_LAG_MS = 2 * 60_000;
 
@@ -144,7 +175,7 @@ function decidedRow({ at, left, outcome }: ApprovalRecord, isListed: boolean, re
 }
 
 /**
- * The list with what the person just did laid over it, newest first. A decided item keeps its row
+ * GitHub's list with what the person just did laid over it. A decided item keeps its row
  * until they leave the page, or until a list read long enough after says it waits for them again.
  * Otherwise the record only corrects a list too old to know about it.
  */
@@ -175,7 +206,7 @@ export function approvalRows(
     const outcome = decidedRow(record, false, readAt);
     if (outcome !== undefined) rows.push({ key, kind, item, outcome, decidedAt: at });
   }
-  return rows.toSorted((a, b) => Date.parse(b.item.createdAt) - Date.parse(a.item.createdAt));
+  return rows;
 }
 
 export const approvalEffect = (work: PullRequestDetail): ApprovalEffect =>
@@ -209,12 +240,14 @@ export const isSameWork = (
 export const personName = (actor: PullRequestActor | null) =>
   actor?.name?.trim() || (actor?.login ?? "ghost");
 
-export function matchesApproval({ item }: ApprovalRow, query: string): boolean {
-  const text = normalizeSearchText(
-    [item.title, item.author?.name, item.author?.login, item.repository, `#${item.number}`].join(
-      " ",
-    ),
-  );
+const wordsOf = (row: WaitingRow) => {
+  if (row.kind === "chat") return [row.title];
+  const { author, number, repository, title } = row.item;
+  return [title, author?.name, author?.login, repository, `#${number}`];
+};
+
+export function matchesApproval(row: WaitingRow, query: string): boolean {
+  const text = normalizeSearchText(wordsOf(row).join(" "));
   return normalizeSearchText(query)
     .split(/\s+/)
     .every((word) => text.includes(word));
