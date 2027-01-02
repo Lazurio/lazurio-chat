@@ -1065,10 +1065,11 @@ export const make = Effect.gen(function* () {
     saved: ScanCache,
     wanted: NonNullable<typeof released>,
   ) {
-    const missing = [...wanted].filter(([filePath, { mtimeMs }]) => {
+    const missing = [...wanted].filter(([filePath, { provider, mtimeMs, recordCount: count }]) => {
       const entry = saved.get(filePath);
-      // An older read of a transcript lacks what was added to it later.
-      return entry === undefined || entry.mtimeMs < mtimeMs;
+      // Read again after a change, a transcript replaces its saved usage even with fewer records.
+      if (entry === undefined || entry.mtimeMs > mtimeMs) return entry === undefined;
+      return entry.mtimeMs < mtimeMs || entry.provider !== provider || recordCount(entry) < count;
     });
     if (missing.length === 0) return false;
     // What a scan by another server may drop: usage past the retention, and the former path of a

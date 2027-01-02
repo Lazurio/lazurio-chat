@@ -3180,7 +3180,8 @@ describe("UsageService", () => {
     yield* service.awaitPersisted;
     yield* Effect.promise(async () => {
       await NodeFSP.appendFile(growing, line(2, 7, "session-2"));
-      await NodeFSP.writeFile(added, line(3, 11, "session-3"));
+      // Unterminated, so its record is saved apart from the others.
+      await NodeFSP.writeFile(added, line(3, 11, "session-3").trimEnd());
     });
     assert.strictEqual(yield* read, 118);
     yield* service.awaitPersisted;
@@ -3219,28 +3220,46 @@ describe("UsageService", () => {
     };
   });
 
-  const editFiles = (raw: string, edit: (files: Record<string, { p: string }>) => void) => {
-    const document = decodeUnknownJsonString(raw) as { files: Record<string, { p: string }> };
+  interface SavedEntry {
+    p: string;
+    m: number;
+    r: unknown[];
+    t: unknown[];
+  }
+  const editFiles = (edit: (files: Record<string, SavedEntry>) => void) => (raw: string) => {
+    const document = decodeUnknownJsonString(raw) as { files: Record<string, SavedEntry> };
     edit(document.files);
     // The longer document changes the size too, not just the time.
     return encodeUnknownJsonString({ ...document, edited: "x".repeat(500) });
   };
-  const invalidate = (files: Record<string, { p: string }>) => {
+  const editEntry = (name: string, edit: (entry: SavedEntry) => void) =>
+    editFiles((files) => edit(Object.entries(files).find(([path]) => path.endsWith(name))![1]));
+  const invalidate = editFiles((files) => {
     Object.values(files)[0]!.p = "nobody";
-  };
-  /** Everything released is there, but usage that another server added is not readable. */
-  const addInvalid = (files: Record<string, { p: string }>) => {
-    files["/added/by/another/server.jsonl"] = { ...Object.values(files)[0]!, p: "nobody" };
-  };
-  const dropOne = (files: Record<string, unknown>) => {
+  });
+  const dropOne = editFiles((files) => {
     delete files[Object.keys(files)[0]!];
-  };
+  });
+  /** Everything released is there, but usage that another server added is not readable. */
+  const addInvalid = editFiles((files) => {
+    files["/added/by/another/server.jsonl"] = { ...Object.values(files)[0]!, p: "nobody" };
+  });
+  const dropRecord = (name: string) => editEntry(name, (entry) => void entry.r.pop());
+  const dropTail = editEntry("sessions-2.jsonl", (entry) => void entry.t.pop());
+  const changeProvider = editEntry("sessions-1.jsonl", (entry) => void (entry.p = "codex"));
+  // As before its last line was added.
+  const makeOlder = editEntry("sessions-1.jsonl", (entry) => void (entry.m -= 1));
 
   it.effect.each([
     { label: "one invalid entry", file: "snapshot", edit: invalidate },
     { label: "a missing entry", file: "snapshot", edit: dropOne },
+    { label: "a missing record", file: "snapshot", edit: dropRecord("session.jsonl") },
     { label: "one invalid entry", file: "changes", edit: invalidate },
     { label: "a missing entry", file: "changes", edit: dropOne },
+    { label: "a missing record", file: "changes", edit: dropRecord("sessions-1.jsonl") },
+    { label: "a missing unterminated record", file: "changes", edit: dropTail },
+    { label: "an entry of another provider", file: "changes", edit: changeProvider },
+    { label: "an older entry", file: "changes", edit: makeOlder },
     { label: "an added invalid entry", file: "changes", edit: addInvalid },
     { label: "nothing in it", file: "snapshot", edit: () => "null" },
     { label: "removed", file: "changes", edit: () => undefined },
@@ -3249,10 +3268,7 @@ describe("UsageService", () => {
       const released = yield* makeReleasedWithChanges;
       const { service, disk, cachePath, changesPath, files, near, line, read } = released;
       const target = file === "snapshot" ? cachePath : changesPath;
-      const result =
-        edit === invalidate || edit === dropOne || edit === addInvalid
-          ? editFiles(released[file], edit)
-          : edit({});
+      const result = edit(released[file]);
       yield* Effect.promise(async () => {
         if (typeof result === "string") await NodeFSP.writeFile(target, result);
         else await NodeFSP.rm(target);
@@ -3274,25 +3290,15 @@ describe("UsageService", () => {
     }),
   );
 
-  it.effect("refuses an older save that lacks the last usage of a released transcript", () =>
+  it.effect("loads a shorter transcript that another server read again after a rewrite", () =>
     Effect.gen(function* () {
-      const { cachePath, changes, changesPath, files, read } = yield* makeReleasedWithChanges;
-      // Every path is there, but one of them as it was before its last line.
-      const [growingPath, entry] = Object.entries(
-        (decodeUnknownJsonString(changes) as { files: Record<string, { m: number }> }).files,
-      ).find(([path]) => path.endsWith("sessions-1.jsonl"))!;
-      yield* Effect.promise(() =>
-        NodeFSP.writeFile(
-          changesPath,
-          editFiles(changes, (saved) => {
-            Object.assign(saved[growingPath]!, { m: entry.m - 1 });
-          }),
-        ),
-      );
-      const before = files();
-      assert.strictEqual((yield* Effect.flip(read)).reason, "scanFailed");
-      assert.deepStrictEqual(files(), before);
-      assert.isTrue(NodeFS.existsSync(cachePath));
+      const released = yield* makeReleasedWithChanges;
+      const { growing, line, otherServer, read } = released;
+      yield* Effect.promise(() => NodeFSP.writeFile(growing, line(1, 5, "session-2")));
+      assert.strictEqual(yield* otherServer, 111);
+      yield* Effect.promise(() => NodeFSP.rm(growing));
+      assert.strictEqual(yield* read, 111);
+      released.assertReloads();
     }),
   );
 
