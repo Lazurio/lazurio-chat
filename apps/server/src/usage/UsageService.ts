@@ -117,6 +117,13 @@ const SUMMARY_CACHE_CAPACITY = 16;
 const PERSISTED_SUMMARY_LIMIT = 6;
 const SUMMARY_DISK_CACHE_FILE_NAME = "usage-summary-cache-v1.json";
 const FILE_ROLLUP_CONTEXT_LIMIT = 2;
+/** Parsed history is large and only read while someone looks at Usage. */
+const IDLE_RELEASE_MS = 30 * 60 * 1000;
+const RELEASE_RETRY_MS = 5 * 60 * 1000;
+/** Saved history below this size, about 200,000 records, is not worth loading again. */
+const RELEASE_MIN_SAVED_BYTES = 20_000_000;
+/** Files taken into memory between two yields while a long history loads. */
+const LOAD_YIELD_FILES = 32;
 
 const transcriptReaders = BUILT_IN_USAGE_DRIVERS.flatMap((driver) =>
   driver.usage?.kind === "transcripts" ? [{ driver, reader: driver.usage }] : [],
@@ -1038,9 +1045,69 @@ export const make = Effect.gen(function* () {
   let base: ReturnType<typeof scanCacheBase> | undefined;
   let scanCacheLoaded = false;
   const unmergedLegacyPaths = new Set<string>();
+  // The saved files as this service last loaded or wrote them, while they hold all of its history.
+  let savedFiles: string | undefined;
+  /** Set while the history is released: every transcript that the saved files have to give back. */
+  let released:
+    | ReadonlyMap<
+        string,
+        {
+          readonly provider: UsageProviderKind;
+          readonly mtimeMs: number;
+          readonly recordCount: number;
+        }
+      >
+    | undefined;
+  const recordCount = (entry: CachedFile) => entry.records.length + entry.tailRecords.length;
+  const rolloutName = (filePath: string) => path.basename(filePath, ".zst");
+  /** Whether saved files, which another server may have written meanwhile, lack released usage. */
+  const missesReleased = Effect.fnUntraced(function* (
+    saved: ScanCache,
+    wanted: NonNullable<typeof released>,
+  ) {
+    const missing = [...wanted].filter(([filePath, { provider, mtimeMs, recordCount: count }]) => {
+      const entry = saved.get(filePath);
+      // Read again after a change, a transcript replaces its saved usage even with fewer records.
+      if (entry === undefined || entry.mtimeMs > mtimeMs) return entry === undefined;
+      return entry.mtimeMs < mtimeMs || entry.provider !== provider || recordCount(entry) < count;
+    });
+    if (missing.length === 0) return false;
+    // What a scan by another server may drop: usage past the retention, and the former path of a
+    // rollout that was archived or moved.
+    const { usageHistoryRetentionDays: days } = yield* readSettings;
+    const cutoffMs =
+      days === "unlimited"
+        ? 0
+        : (yield* Clock.currentTimeMillis) - Duration.toMillis(Duration.days(days));
+    return missing.some(
+      ([filePath, { provider, mtimeMs, recordCount: count }]) =>
+        saved.has(filePath) ||
+        (mtimeMs >= cutoffMs &&
+          !(
+            sharedSessionProviders.has(provider) &&
+            [...saved].some(
+              ([savedPath, entry]) =>
+                entry.provider === provider &&
+                !wanted.has(savedPath) &&
+                rolloutName(savedPath) === rolloutName(filePath) &&
+                recordCount(entry) >= count,
+            )
+          )),
+    );
+  });
+  const statSavedFiles = Effect.all([
+    statFingerprint(scanCachePath),
+    statFingerprint(changesPath),
+  ]).pipe(
+    Effect.map((files) => ({
+      bytes: files.reduce((sum, { size }) => sum + size, 0),
+      fingerprint: files.map(({ size, mtimeMs }) => `${size}:${mtimeMs}`).join("/"),
+    })),
+  );
   // Share first loads so concurrent readers cannot scan against a still-empty cache.
-  const ensureScanCacheLoaded = yield* Effect.cached(
+  const loadScanCache = yield* Effect.cachedWithTTL(
     Effect.gen(function* () {
+      const files = (yield* statSavedFiles).fingerprint;
       const readDocument = (filePath: string) =>
         fileSystem.readFileString(filePath).pipe(
           Effect.flatMap((raw) => decodeScanCacheFile(raw)),
@@ -1056,10 +1123,12 @@ export const make = Effect.gen(function* () {
       const snapshot = decodeSnapshot(document, pool);
       let decoded = snapshot.files;
       let complete = snapshot.complete;
+      let unreadable = saved === "unreadable";
       if (snapshot.id !== undefined) {
         const loaded = scanCacheBase(snapshot.id, decoded, snapshot.paths);
         if (complete) base = loaded;
         const changes = yield* readDocument(changesPath);
+        unreadable ||= changes === "unreadable";
         if (changes !== null && changes !== "unreadable") {
           const patch = decodeSnapshot(changes, pool);
           if (patch.id === snapshot.id) {
@@ -1070,6 +1139,22 @@ export const make = Effect.gen(function* () {
             document = changes;
           }
         }
+      }
+      // Going on with less than was released would save over the only copy of deleted transcripts,
+      // so fail and write nothing. Only a removed snapshot is accepted, as a person's way to start
+      // over: it gives up deleted transcripts, with what is left in the changes file. A removed
+      // changes file alone is not starting over.
+      if (
+        released !== undefined &&
+        (saved !== null ||
+          (yield* fileSystem.exists(scanCachePath).pipe(Effect.orElseSucceed(() => true)))) &&
+        (unreadable || !complete || (yield* missesReleased(decoded, released)))
+      ) {
+        base = undefined;
+        return yield* new UsageReadError({
+          reason: "scanFailed",
+          detail: "The saved usage history could not be read. Try again.",
+        });
       }
       // An older server sharing this directory may have saved usage this cache never held, and an
       // older version's changes file holds usage its snapshot lacks, deleted transcripts included.
@@ -1116,9 +1201,18 @@ export const make = Effect.gen(function* () {
           cacheDirty = true;
         }
       }
-      for (const [path, entry] of decoded) setFileCache(path, entry);
-      if (current && !cacheDirty) persistedFileCacheVersion = fileCacheVersion;
+      let taken = 0;
+      for (const [path, entry] of decoded) {
+        // Nothing reads or saves the cache before it is marked loaded below.
+        if (taken++ % LOAD_YIELD_FILES === 0) yield* Effect.yieldNow;
+        setFileCache(path, entry);
+      }
+      if (current && !cacheDirty) {
+        persistedFileCacheVersion = fileCacheVersion;
+        savedFiles = complete && !unreadable ? files : undefined;
+      }
       scanCacheLoaded = true;
+      released = undefined;
       const sources = decodeCachedSources(document);
       if (Option.isSome(sources)) {
         for (const [key, source] of Object.entries(sources.value.sources))
@@ -1130,6 +1224,11 @@ export const make = Effect.gen(function* () {
         }
       }
     }),
+    // Only a load in progress is shared: `scanCacheLoaded` says whether another one is needed.
+    0,
+  );
+  const ensureScanCacheLoaded = Effect.suspend(() =>
+    scanCacheLoaded ? Effect.void : loadScanCache,
   );
 
   interface PersistedSummaryEntry {
@@ -1265,7 +1364,8 @@ export const make = Effect.gen(function* () {
     summaryCacheDirty = true;
   };
 
-  const ensurePersistedSummariesLoaded = yield* Effect.cached(
+  // Read again after a release, when memory holds no summaries either.
+  const ensurePersistedSummariesLoaded = yield* Effect.cachedWithTTL(
     Effect.gen(function* () {
       const raw = yield* fileSystem.readFileString(summaryCachePath);
       const saved = yield* decodePersistedSummaryCache(raw);
@@ -1283,6 +1383,7 @@ export const make = Effect.gen(function* () {
         }
       }
     }).pipe(Effect.ignoreCause),
+    0,
   );
 
   // Serialize writes so concurrently finished window scans cannot overwrite newer snapshots.
@@ -1402,10 +1503,18 @@ export const make = Effect.gen(function* () {
     }
   }).pipe(persistLock.withPermit, Effect.withSpan("UsageService.persistCaches"));
 
+  const isSaved = () => !cacheDirty && persistedFileCacheVersion === fileCacheVersion;
+  const noteSavedFiles = Effect.gen(function* () {
+    if (!scanCacheLoaded) return;
+    savedFiles = undefined;
+    const { fingerprint } = yield* statSavedFiles;
+    if (isSaved()) savedFiles = fingerprint;
+  });
+
   let persistDebounceFiber: Fiber.Fiber<void> | undefined;
   const pendingPersists = new Set<Fiber.Fiber<void>>();
   const trackPersist = (effect: Effect.Effect<void>) =>
-    Effect.forkDetach(effect).pipe(
+    Effect.forkDetach(Effect.andThen(effect, noteSavedFiles)).pipe(
       Effect.map((fiber) => {
         pendingPersists.add(fiber);
         fiber.addObserver(() => pendingPersists.delete(fiber));
@@ -1798,7 +1907,6 @@ export const make = Effect.gen(function* () {
         // Archiving moves a rollout to another folder under the same name. Its saved legacy records
         // have no key and other timestamps than the keyed ones read now, so they cannot deduplicate.
         const walkedPaths = new Set(walked);
-        const rolloutName = (filePath: string) => path.basename(filePath, ".zst");
         let liveRecords: Map<string, readonly UsageRecord[]> | undefined;
         for (const [filePath, entry] of fileCache) {
           if (
@@ -2794,9 +2902,74 @@ export const make = Effect.gen(function* () {
       !provisional ? (input.maxStaleMs ?? 0) : 0,
     ]);
 
+  /**
+   * Drops the parsed history when the saved files already hold all of it, unchanged since this
+   * service loaded or wrote them. Never saves: what is not saved yet stays. The next read loads it
+   * back as after a restart.
+   */
+  const releaseHistory = Effect.gen(function* () {
+    const { bytes, fingerprint } = yield* statSavedFiles;
+    // From here on in one step, so no scan or save can start in between.
+    if (
+      !scanCacheLoaded ||
+      !isSaved() ||
+      bytes < RELEASE_MIN_SAVED_BYTES ||
+      fingerprint !== savedFiles ||
+      inflightScans.size > 0 ||
+      coldReads.size > 0 ||
+      pendingPersists.size > 0 ||
+      persistDebounceFiber !== undefined
+    ) {
+      return false;
+    }
+    released = new Map(
+      [...fileCache].map(([filePath, entry]) => [
+        filePath,
+        { provider: entry.provider, mtimeMs: entry.mtimeMs, recordCount: recordCount(entry) },
+      ]),
+    );
+    scanCacheLoaded = false;
+    scanCacheChangedSinceBoot = false;
+    base = undefined;
+    for (const loaded of [
+      fileCache,
+      claudeRecords,
+      dedupeKeyCounts,
+      sourceCache,
+      coveredSince,
+      lastFullScans,
+      summaryCache,
+      persistedSummaries,
+    ]) {
+      loaded.clear();
+    }
+    return true;
+  }).pipe(Effect.withSpan("UsageService.releaseHistory"));
+
+  let lastReadAtMs = 0;
+  let watchingIdle = false;
+  const releaseWhenIdle = Effect.gen(function* () {
+    let waitMs = IDLE_RELEASE_MS;
+    while (true) {
+      yield* Effect.sleep(waitMs);
+      const idleMs = (yield* Clock.currentTimeMillis) - lastReadAtMs;
+      if (idleMs < IDLE_RELEASE_MS) {
+        waitMs = IDLE_RELEASE_MS - idleMs;
+        continue;
+      }
+      if (yield* releaseHistory) return;
+      waitMs = RELEASE_RETRY_MS;
+    }
+  }).pipe(Effect.ensuring(Effect.sync(() => void (watchingIdle = false))));
+
   const readSummary = Effect.fn("UsageService.readSummary")(function* (
     requested: UsageSummaryInput,
   ) {
+    lastReadAtMs = yield* Clock.currentTimeMillis;
+    if (!watchingIdle) {
+      watchingIdle = true;
+      yield* Effect.forkIn(releaseWhenIdle, serviceScope);
+    }
     const { modelFilter: requestedFilter, ifRevision, ...unfiltered } = requested;
     const modelFilter = canonicalModelFilter(requestedFilter);
     const input = modelFilter === undefined ? unfiltered : { ...unfiltered, modelFilter };

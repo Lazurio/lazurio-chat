@@ -1,6 +1,7 @@
 import * as CodexSampleUsage from "./CodexSampleUsage.ts";
 // oxlint-disable effecttsgo/node-builtin-import -- the suite seeds and grows real
 // transcript trees on disk, outside the service's Effect FileSystem.
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -25,6 +26,7 @@ import {
   type UsageSummary,
   type UsageSummaryInput,
 } from "@t3tools/contracts/usage";
+import * as ByteSize from "effect/ByteSize";
 import * as Duration from "effect/Duration";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -2932,6 +2934,520 @@ describe("UsageService", () => {
         assert.strictEqual(cached.pricing.status, "cached");
         assert.deepStrictEqual(cached.buckets, summary.buckets);
         assert.strictEqual(requests.length, 2);
+      }),
+  );
+
+  /** A service over a disk that the test can watch, stall and break. */
+  const makeReleasable = Effect.fnUntraced(function* (options?: {
+    readonly small?: boolean;
+    readonly retentionDays?: 90;
+  }) {
+    const { settings, home, transcript } = yield* setup;
+    yield* Effect.promise(() => NodeFSP.writeFile(transcript, claudeLine(1, 5, "claude-unlisted")));
+    const disk = {
+      cacheReads: 0,
+      ratesFetches: 0,
+      writes: 0,
+      failWrites: false,
+      unreadable: undefined as string | undefined,
+      /** Damage that leaves the size and time of the file as they were. */
+      mtime: Option.none<Date>(),
+      stall: undefined as Deferred.Deferred<void> | undefined,
+    };
+    const stalled = yield* Deferred.make<void>();
+    const context = yield* Layer.build(
+      layerService({
+        prefix: "usage-service-release",
+        home,
+        settings:
+          options?.retentionDays === undefined
+            ? settings
+            : { ...settings, usageHistoryRetentionDays: options.retentionDays },
+        onRatesFetch: () => void (disk.ratesFetches += 1),
+        ratesDocument: COPY_RATES,
+      }),
+    );
+    const { stateDir } = Context.get(context, ServerConfig.ServerConfig);
+    const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
+    const real = Context.get(context, FileSystem.FileSystem);
+    const denied = yield* Effect.flip(real.readFileString(stateDir));
+    const fileSystem = FileSystem.FileSystem.of({
+      ...real,
+      // Stands in for a history large enough to be worth releasing.
+      stat: (path) =>
+        real.stat(path).pipe(
+          Effect.map((info) =>
+            path === cachePath && options?.small !== true
+              ? {
+                  ...info,
+                  size: ByteSize.bytes(ByteSize.toBigInt(info.size) + 20_000_000n),
+                  mtime: Option.orElse(disk.mtime, () => info.mtime),
+                }
+              : info,
+          ),
+        ),
+      readFileString: (path, encoding) => {
+        if (path === cachePath) disk.cacheReads += 1;
+        return path === disk.unreadable ? Effect.fail(denied) : real.readFileString(path, encoding);
+      },
+      exists: (path) => {
+        const stall = disk.stall;
+        return stall === undefined || !path.endsWith("projects")
+          ? real.exists(path)
+          : Deferred.succeed(stalled, undefined).pipe(
+              Effect.andThen(Deferred.await(stall)),
+              Effect.andThen(real.exists(path)),
+            );
+      },
+      makeTempDirectory: (request) => {
+        disk.writes += 1;
+        return disk.failWrites ? Effect.fail(denied) : real.makeTempDirectory(request);
+      },
+    });
+    const start = (scope: Scope.Scope) =>
+      UsageService.make.pipe(
+        Scope.provide(scope),
+        Effect.provideContext(Context.add(context, FileSystem.FileSystem, fileSystem)),
+      );
+    const scope = yield* Scope.make();
+    yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
+    const service = yield* start(scope);
+    const read = service.readSummary(WINDOW).pipe(Effect.map(totalOutputTokens));
+    /** Reads, saves, and removes the transcript, so that only the saved history has its usage. */
+    const readAndLoseTranscript = Effect.gen(function* () {
+      assert.strictEqual(yield* read, 5);
+      yield* service.awaitPersisted;
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
+    });
+    return {
+      fileSystem,
+      service,
+      disk,
+      stalled,
+      transcript,
+      cachePath,
+      start,
+      scope,
+      read,
+      readAndLoseTranscript,
+    };
+  });
+
+  // The check before a release reads the real disk, so give it real time between steps.
+  const passMinutes = (minutes: number) =>
+    Effect.forEach(
+      Array.from({ length: minutes / 5 }),
+      () =>
+        TestClock.adjust(Duration.minutes(5)).pipe(
+          Effect.andThen(TestClock.withLive(Effect.sleep(20))),
+        ),
+      { discard: true },
+    );
+
+  it.effect("drops a long parsed history after thirty idle minutes and loads it back", () =>
+    Effect.gen(function* () {
+      const { service, disk, cachePath, read, readAndLoseTranscript } = yield* makeReleasable();
+      yield* readAndLoseTranscript;
+      yield* passMinutes(25);
+      yield* read;
+      yield* service.awaitPersisted;
+      yield* passMinutes(25);
+      assert.strictEqual(yield* read, 5);
+      yield* service.awaitPersisted;
+      assert.strictEqual(disk.cacheReads, 1);
+
+      const { ratesFetches, writes } = disk;
+      const saved = yield* Effect.promise(() => NodeFSP.readFile(cachePath));
+      yield* passMinutes(40);
+      // Letting go never writes anything.
+      assert.strictEqual(disk.writes, writes);
+      assert.deepStrictEqual(yield* Effect.promise(() => NodeFSP.readFile(cachePath)), saved);
+
+      const reads = yield* Effect.forEach(
+        [WINDOW, { ...WINDOW, provisional: true }, { ...WINDOW, maxStaleMs: 60_000 }],
+        (input) => service.readSummary(input),
+        { concurrency: "unbounded" },
+      );
+      assert.deepStrictEqual(reads.map(totalOutputTokens), [5, 5, 5]);
+      assert.strictEqual(disk.cacheReads, 2);
+      // A model without a listed price is not looked up online again after a release.
+      assert.strictEqual(disk.ratesFetches, ratesFetches);
+
+      yield* service.awaitPersisted;
+      yield* passMinutes(40);
+      assert.strictEqual(yield* read, 5);
+      assert.strictEqual(disk.cacheReads, 3);
+    }),
+  );
+
+  it.effect("answers from the saved summary right after a release", () =>
+    Effect.gen(function* () {
+      const { service, disk, readAndLoseTranscript } = yield* makeReleasable();
+      yield* readAndLoseTranscript;
+      yield* passMinutes(40);
+      disk.stall = yield* Deferred.make<void>();
+      const summary = yield* service.readSummary({ ...WINDOW, provisional: true });
+      assert.strictEqual(totalOutputTokens(summary), 5);
+      assert.isTrue(summary.sources.some((source) => source.refreshing === true));
+    }),
+  );
+
+  it.effect("keeps a short history loaded", () =>
+    Effect.gen(function* () {
+      const { disk, read, readAndLoseTranscript } = yield* makeReleasable({ small: true });
+      yield* readAndLoseTranscript;
+      yield* passMinutes(60);
+      assert.strictEqual(yield* read, 5);
+      assert.strictEqual(disk.cacheReads, 1);
+    }),
+  );
+
+  it.effect("keeps history while a scan runs whose caller has disconnected", () =>
+    Effect.gen(function* () {
+      const { service, disk, stalled, read, readAndLoseTranscript } = yield* makeReleasable();
+      yield* readAndLoseTranscript;
+      const stall = yield* Deferred.make<void>();
+      disk.stall = stall;
+      const caller = yield* Effect.forkChild(service.readSummary(WINDOW));
+      yield* Deferred.await(stalled);
+      yield* Fiber.interrupt(caller);
+      yield* passMinutes(50);
+      const second = yield* Effect.forkChild(read);
+      disk.stall = undefined;
+      yield* Deferred.succeed(stall, undefined);
+      assert.strictEqual(yield* Fiber.join(second), 5);
+      assert.strictEqual(disk.cacheReads, 1);
+    }),
+  );
+
+  it.effect("keeps history that could not be saved", () =>
+    Effect.gen(function* () {
+      const { service, disk, transcript, read } = yield* makeReleasable();
+      yield* read;
+      yield* service.awaitPersisted;
+      // An older save stays on disk, without the usage that follows.
+      disk.failWrites = true;
+      yield* Effect.promise(() =>
+        NodeFSP.appendFile(transcript, claudeLine(2, 7, "claude-unlisted")),
+      );
+      assert.strictEqual(yield* read, 12);
+      yield* service.awaitPersisted;
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
+      yield* passMinutes(60);
+      assert.strictEqual(yield* read, 12);
+      assert.strictEqual(disk.cacheReads, 1);
+      // The save after the next read succeeds, and then it may go.
+      disk.failWrites = false;
+      yield* service.awaitPersisted;
+      yield* passMinutes(60);
+      assert.strictEqual(yield* read, 12);
+      assert.strictEqual(disk.cacheReads, 2);
+    }),
+  );
+
+  it.effect.each(["changed", "removed"] as const)(
+    "keeps history whose saved file was %s by someone else",
+    (change) =>
+      Effect.gen(function* () {
+        const { disk, cachePath, read, readAndLoseTranscript } = yield* makeReleasable();
+        yield* readAndLoseTranscript;
+        yield* Effect.promise(() =>
+          change === "changed" ? NodeFSP.appendFile(cachePath, " ") : NodeFSP.rm(cachePath),
+        );
+        yield* passMinutes(60);
+        assert.strictEqual(yield* read, 5);
+        assert.strictEqual(disk.cacheReads, 1);
+      }),
+  );
+
+  /** A released history whose transcripts are gone: 100 tokens in the snapshot, 18 in changes. */
+  const makeReleasedWithChanges = Effect.gen(function* () {
+    const releasable = yield* makeReleasable();
+    const { service, disk, transcript, cachePath, read, start } = releasable;
+    const changesPath = `${cachePath}.changes`;
+    const near = (name: string) => NodePath.join(NodePath.dirname(transcript), name);
+    const growing = near("sessions-1.jsonl");
+    const added = near("sessions-2.jsonl");
+    const line = (id: number, tokens: number, session: string) =>
+      claudeLine(id, tokens, "claude-unlisted", session);
+    yield* Effect.promise(async () => {
+      // Long, so that what follows is saved as changes to it.
+      const lines = Array.from({ length: 19 }, (_, index) => line(100 + index, 5, "session-1"));
+      await NodeFSP.writeFile(transcript, lines.join(""));
+      await NodeFSP.writeFile(growing, line(1, 5, "session-2"));
+    });
+    assert.strictEqual(yield* read, 100);
+    yield* service.awaitPersisted;
+    yield* Effect.promise(async () => {
+      await NodeFSP.appendFile(growing, line(2, 7, "session-2"));
+      // Unterminated, so its record is saved apart from the others.
+      await NodeFSP.writeFile(added, line(3, 11, "session-3").trimEnd());
+    });
+    assert.strictEqual(yield* read, 118);
+    yield* service.awaitPersisted;
+    yield* Effect.promise(async () => {
+      for (const file of [transcript, growing, added]) await NodeFSP.rm(file);
+    });
+    yield* passMinutes(40);
+    const files = () =>
+      [cachePath, changesPath].map((file) =>
+        NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8") : undefined,
+      );
+    const [snapshot, changes] = files();
+    assert.isDefined(changes);
+    /** Another server on the same directory reads and saves once. */
+    const otherServer = Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      const other = yield* start(scope);
+      const total = totalOutputTokens(yield* other.readSummary(WINDOW));
+      yield* other.awaitPersisted;
+      yield* Scope.close(scope, Exit.void);
+      return total;
+    });
+    const cacheReads = disk.cacheReads;
+    const assertReloads = () => assert.isAbove(disk.cacheReads, cacheReads);
+    return {
+      ...releasable,
+      changesPath,
+      growing,
+      near,
+      line,
+      files,
+      snapshot: snapshot!,
+      changes: changes!,
+      otherServer,
+      assertReloads,
+    };
+  });
+
+  interface SavedEntry {
+    p: string;
+    m: number;
+    r: unknown[];
+    t: unknown[];
+  }
+  const editFiles = (edit: (files: Record<string, SavedEntry>) => void) => (raw: string) => {
+    const document = decodeUnknownJsonString(raw) as { files: Record<string, SavedEntry> };
+    edit(document.files);
+    // The longer document changes the size too, not just the time.
+    return encodeUnknownJsonString({ ...document, edited: "x".repeat(500) });
+  };
+  const editEntry = (name: string, edit: (entry: SavedEntry) => void) =>
+    editFiles((files) => edit(Object.entries(files).find(([path]) => path.endsWith(name))![1]));
+  const invalidate = editFiles((files) => {
+    Object.values(files)[0]!.p = "nobody";
+  });
+  const dropOne = editFiles((files) => {
+    delete files[Object.keys(files)[0]!];
+  });
+  /** Everything released is there, but usage that another server added is not readable. */
+  const addInvalid = editFiles((files) => {
+    files["/added/by/another/server.jsonl"] = { ...Object.values(files)[0]!, p: "nobody" };
+  });
+  const dropRecord = (name: string) => editEntry(name, (entry) => void entry.r.pop());
+  const dropTail = editEntry("sessions-2.jsonl", (entry) => void entry.t.pop());
+  const changeProvider = editEntry("sessions-1.jsonl", (entry) => void (entry.p = "codex"));
+  // As before its last line was added.
+  const makeOlder = editEntry("sessions-1.jsonl", (entry) => void (entry.m -= 1));
+
+  it.effect.each([
+    { label: "one invalid entry", file: "snapshot", edit: invalidate },
+    { label: "a missing entry", file: "snapshot", edit: dropOne },
+    { label: "a missing record", file: "snapshot", edit: dropRecord("session.jsonl") },
+    { label: "one invalid entry", file: "changes", edit: invalidate },
+    { label: "a missing entry", file: "changes", edit: dropOne },
+    { label: "a missing record", file: "changes", edit: dropRecord("sessions-1.jsonl") },
+    { label: "a missing unterminated record", file: "changes", edit: dropTail },
+    { label: "an entry of another provider", file: "changes", edit: changeProvider },
+    { label: "an older entry", file: "changes", edit: makeOlder },
+    { label: "an added invalid entry", file: "changes", edit: addInvalid },
+    { label: "nothing in it", file: "snapshot", edit: () => "null" },
+    { label: "removed", file: "changes", edit: () => undefined },
+  ] as const)("refuses a released history after its $file file changed: $label", ({ file, edit }) =>
+    Effect.gen(function* () {
+      const released = yield* makeReleasedWithChanges;
+      const { service, disk, cachePath, changesPath, files, near, line, read } = released;
+      const target = file === "snapshot" ? cachePath : changesPath;
+      const result = edit(released[file]);
+      yield* Effect.promise(async () => {
+        if (typeof result === "string") await NodeFSP.writeFile(target, result);
+        else await NodeFSP.rm(target);
+        await NodeFSP.writeFile(near("sessions-4.jsonl"), line(4, 13, "session-4"));
+      });
+      const before = files();
+      const { writes } = disk;
+      for (const input of [WINDOW, { ...WINDOW, provisional: true }]) {
+        const error = yield* Effect.flip(service.readSummary(input));
+        assert.strictEqual(error.reason, "scanFailed");
+      }
+      yield* service.awaitPersisted;
+      yield* passMinutes(40);
+      assert.deepStrictEqual(files(), before);
+      assert.strictEqual(disk.writes, writes);
+
+      yield* Effect.promise(() => NodeFSP.writeFile(target, released[file]));
+      assert.strictEqual(yield* read, 131);
+    }),
+  );
+
+  it.effect("loads a shorter transcript that another server read again after a rewrite", () =>
+    Effect.gen(function* () {
+      const released = yield* makeReleasedWithChanges;
+      const { growing, line, otherServer, read } = released;
+      yield* Effect.promise(() => NodeFSP.writeFile(growing, line(1, 5, "session-2")));
+      assert.strictEqual(yield* otherServer, 111);
+      yield* Effect.promise(() => NodeFSP.rm(growing));
+      assert.strictEqual(yield* read, 111);
+      released.assertReloads();
+    }),
+  );
+
+  it.effect("loads a newer complete history that another server saved after a release", () =>
+    Effect.gen(function* () {
+      const released = yield* makeReleasedWithChanges;
+      const { service, near, line, files, snapshot, changes, otherServer, read } = released;
+      const fourth = near("sessions-4.jsonl");
+      // Large enough that the other server rewrites the snapshot as well.
+      const lines = Array.from({ length: 30 }, (_, index) => line(200 + index, 1, "session-4"));
+      yield* Effect.promise(() => NodeFSP.writeFile(fourth, lines.join("")));
+      assert.strictEqual(yield* otherServer, 148);
+      assert.notStrictEqual(files()[0], snapshot);
+      assert.notStrictEqual(files()[1], changes);
+      yield* Effect.promise(() => NodeFSP.rm(fourth));
+      assert.strictEqual(yield* read, 148);
+      released.assertReloads();
+      yield* service.awaitPersisted;
+      assert.strictEqual(yield* otherServer, 148);
+    }),
+  );
+
+  it.effect("loads a history from which another server dropped usage past the retention", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(Date.parse("2026-08-02T10:00:00Z"));
+      const releasable = yield* makeReleasable({ retentionDays: 90 });
+      const { service, disk, transcript, cachePath, start, read } = releasable;
+      const kept = NodePath.join(NodePath.dirname(transcript), "kept.jsonl");
+      const expiring = Date.parse("2026-05-04T10:10:00Z") / 1000;
+      yield* Effect.promise(async () => {
+        await NodeFSP.utimes(transcript, expiring, expiring);
+        await NodeFSP.writeFile(kept, claudeLine(2, 7, "claude-unlisted", "session-2"));
+      });
+      // Wide enough to read the file that is about to expire.
+      yield* service.readSummary({ ...WINDOW, sinceDay: UsageDay.make("2026-05-04") });
+      yield* service.awaitPersisted;
+      assert.include(NodeFS.readFileSync(cachePath, "utf8"), "session.jsonl");
+      yield* Effect.promise(() => NodeFSP.rm(transcript));
+      yield* passMinutes(40);
+      const other = yield* start(yield* Effect.scope);
+      yield* other.readSummary(WINDOW);
+      yield* other.awaitPersisted;
+      assert.notInclude(NodeFS.readFileSync(cachePath, "utf8"), "session.jsonl");
+      const { cacheReads } = disk;
+      assert.strictEqual(yield* read, 7);
+      assert.strictEqual(disk.cacheReads, cacheReads + 1);
+    }),
+  );
+
+  it.effect("loads a history in which another server replaced a rollout by its archive", () =>
+    Effect.gen(function* () {
+      const { service, disk, transcript, cachePath, start, read } = yield* makeReleasable();
+      const sessions = NodePath.join(transcript, "../../../../codex/sessions");
+      const rollout = NodePath.join(sessions, "rollout-1.jsonl");
+      const contents =
+        [
+          { type: "session_meta", payload: { id: "rollout-1" } },
+          { type: "turn_context", payload: { model: "gpt-6-astra" } },
+          {
+            type: "event_msg",
+            timestamp: "2026-08-01T10:00:00Z",
+            payload: {
+              type: "token_count",
+              info: { last_token_usage: { input_tokens: 0, output_tokens: 23 } },
+            },
+          },
+        ]
+          .map((entry) => encodeUnknownJsonString(entry))
+          .join("\n") + "\n";
+      yield* Effect.promise(async () => {
+        await NodeFSP.mkdir(sessions, { recursive: true });
+        await NodeFSP.writeFile(rollout, contents);
+      });
+      assert.strictEqual(yield* read, 28);
+      yield* service.awaitPersisted;
+      yield* passMinutes(40);
+      yield* Effect.promise(async () => {
+        await NodeFSP.writeFile(`${rollout}.zst`, NodeZlib.zstdCompressSync(contents));
+        await NodeFSP.rm(rollout);
+      });
+      const other = yield* start(yield* Effect.scope);
+      yield* other.readSummary(WINDOW);
+      yield* other.awaitPersisted;
+      assert.notInclude(NodeFS.readFileSync(cachePath, "utf8"), 'rollout-1.jsonl"');
+      const { cacheReads } = disk;
+      assert.strictEqual(yield* read, 28);
+      assert.strictEqual(disk.cacheReads, cacheReads + 1);
+    }),
+  );
+
+  it.effect("starts over when someone removes the snapshot of a released history", () =>
+    Effect.gen(function* () {
+      const released = yield* makeReleasedWithChanges;
+      const { service, cachePath, near, line, read, otherServer } = released;
+      yield* Effect.promise(async () => {
+        await NodeFSP.rm(cachePath);
+        await NodeFSP.writeFile(near("sessions-4.jsonl"), line(4, 13, "session-4"));
+      });
+      // Transcripts on disk count again; the deleted ones are given up, as after a restart.
+      const summary = yield* service.readSummary({ ...WINDOW, provisional: true });
+      assert.strictEqual(totalOutputTokens(summary), 13);
+      yield* service.awaitPersisted;
+      assert.strictEqual(yield* read, 13);
+      assert.strictEqual(yield* otherServer, 13);
+    }),
+  );
+
+  it.effect.each(["unreadable", "damaged", "missing an entry"] as const)(
+    "does not write over a released history that comes back %s",
+    (problem) =>
+      Effect.gen(function* () {
+        const releasable = yield* makeReleasable();
+        const { service, disk, transcript, cachePath, fileSystem, start, scope, read } = releasable;
+        yield* releasable.readAndLoseTranscript;
+        yield* passMinutes(40);
+
+        const saved = yield* Effect.promise(() => NodeFSP.readFile(cachePath, "utf8"));
+        disk.mtime = (yield* fileSystem.stat(cachePath)).mtime;
+        const broken = {
+          unreadable: saved,
+          damaged: `#${saved.slice(1)}`,
+          // One value of the wrong type: the decoder drops that transcript.
+          "missing an entry": saved.replace('"p":"claude"', '"p":"clau  "'),
+        }[problem];
+        yield* Effect.promise(async () => {
+          await NodeFSP.writeFile(cachePath, broken);
+          await NodeFSP.writeFile(transcript, claudeLine(2, 7, "claude-unlisted"));
+        });
+        if (problem === "unreadable") disk.unreadable = cachePath;
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          assert.strictEqual((yield* Effect.flip(read)).reason, "scanFailed");
+        }
+        yield* service.awaitPersisted;
+        yield* passMinutes(40);
+        assert.strictEqual(
+          yield* Effect.promise(() => NodeFSP.readFile(cachePath, "utf8")),
+          broken,
+        );
+
+        // Once the file is back, so is its usage: here, and after a restart.
+        disk.unreadable = undefined;
+        yield* Effect.promise(async () => {
+          await NodeFSP.rm(transcript);
+          await NodeFSP.writeFile(cachePath, saved);
+        });
+        assert.strictEqual(yield* read, 5);
+        yield* Scope.close(scope, Exit.void);
+        const restarted = yield* start(yield* Effect.scope);
+        assert.strictEqual(totalOutputTokens(yield* restarted.readSummary(WINDOW)), 5);
       }),
   );
 
