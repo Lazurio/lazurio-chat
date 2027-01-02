@@ -218,6 +218,21 @@ export function useIsMainChat(ref: ScopedThreadRef | null): boolean {
 
 const noMainChatAtom = Atom.make(undefined);
 
+/**
+ * Whether the thread is Buddy's conversation in the Environment that serves this page. His Control
+ * Plane is read from the page's own address, so another Environment's is never asked for.
+ */
+export function useIsOwnBuddyChat(ref: ScopedThreadRef | null): boolean {
+  const primary = useAtomValue(primaryEnvironmentIdAtom);
+  const mainChat = useAtomValue(ref === null ? noMainChatAtom : mainChatAtom(ref.environmentId));
+  return (
+    ref !== null &&
+    ref.environmentId === primary &&
+    mainChat?.buddy === true &&
+    mainChat.threadId === ref.threadId
+  );
+}
+
 /** Whether the project is the main Chat's own. Only that Chat and its side chats work there. */
 export function useIsMainChatProject(ref: ScopedProjectRef | null): boolean {
   const mainChat = useAtomValue(ref === null ? noMainChatAtom : mainChatAtom(ref.environmentId));

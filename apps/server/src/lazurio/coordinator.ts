@@ -237,6 +237,6 @@ const ensureThread = Effect.fn("Lazurio.ensureMainThread")(function* (
       ...(orderKey === null ? {} : { orderKey }),
     });
   }
-  managed.mainChat = { threadId, projectId: project.id };
+  managed.mainChat = { threadId, projectId: project.id, ...(isBuddy ? { buddy: true } : {}) };
   return { threadId, createdOn };
 });

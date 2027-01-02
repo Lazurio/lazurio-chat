@@ -159,7 +159,7 @@ it.effect("goes on in the conversation that Buddy had in the earlier Chat", () =
       });
 
       yield* server.start();
-      assert.deepEqual(Hosting.folders?.mainChat, { threadId: first, projectId });
+      assert.deepEqual(Hosting.folders?.mainChat, { threadId: first, projectId, buddy: true });
       const thread = yield* projections.getThread(first);
       assert.isNull(thread.archivedAt);
       assert.isNotNull(thread.pinnedAt ?? null);
