@@ -1,6 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, it, vi } from "@effect/vitest";
 import {
   CommandId,
   ContextTransferId,
@@ -58,6 +58,7 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
+import * as Hosting from "../lazurio/folder.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as SpawnGroup from "./spawnGroup.ts";
 
@@ -861,12 +862,21 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
         title: "Laptop asker",
       };
       const answering = { ...trusted, client: { ...trusted.client!, senderThread: sender } };
-      const answered = yield* call(answering, "t3_pending_request", {
-        action: "respond",
-        threadId,
-        requestId,
-        answers: { colour: "Green" },
-      });
+      const answer = { action: "respond", threadId, requestId, answers: { colour: "Green" } };
+      // In Buddy's conversation the question is for his person, whoever else has an answer.
+      const managed = vi
+        .spyOn(Hosting, "folders", "get")
+        .mockReturnValue({ root: "/lazurio", buddy: "/buddy", buddyThread: threadId });
+      const refused = yield* call(answering, "t3_pending_request", answer).pipe(
+        Effect.ensuring(Effect.sync(() => managed.mockRestore())),
+      );
+      assert.equal(refused.isError, true);
+      assert.include(JSON.stringify(refused.content), Hosting.ONLY_PERSON_ANSWERS);
+      const untouched = yield* projections.getThreadProjection(threadId);
+      assert.equal(untouched.runtimeRequests[0]?.status, "pending");
+      assert.lengthOf(untouched.messages, 0);
+
+      const answered = yield* call(answering, "t3_pending_request", answer);
       assert.equal(answered.isError, false, JSON.stringify(answered.content));
 
       const { messages, turnItems } = yield* projections.getThreadProjection(threadId);

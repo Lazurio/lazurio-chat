@@ -39,6 +39,7 @@ import { LinkDirection } from "../lazurio/linkDirection.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ManagedLimits from "../policy/managedLimits.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import { clientRequestNamespace } from "../lazurio/scriptSend.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import type * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import * as PayloadSigner from "./PayloadSigner.ts";
@@ -651,7 +652,7 @@ export const layerMcpClientAuthenticator = Layer.effect(
               Clock.currentTimeMillis,
               (client, issuedAt): McpInvocationContext.McpInvocationScope => ({
                 environmentId,
-                requestNamespace: `client:${client.sessionId}`,
+                requestNamespace: clientRequestNamespace(client),
                 thread: undefined,
                 client: {
                   sessionId: client.sessionId,

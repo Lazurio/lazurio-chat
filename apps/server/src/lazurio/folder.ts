@@ -84,6 +84,12 @@ export const permanentThread = (managed: ManagedFolders | undefined) =>
 export const isPermanentThread = (managed: ManagedFolders | undefined, id: ThreadId) =>
   managed !== undefined && id === mainThreadId(managed);
 
+/** Buddy's questions are for his person. No agent, script or linked environment answers them. */
+export const ONLY_PERSON_ANSWERS =
+  "Only the person answers Buddy's questions, in T3 Code. Nothing was sent.";
+export const onlyPersonAnswers = (managed: ManagedFolders | undefined, id: ThreadId) =>
+  isBuddyMain(managed) && id === mainThreadId(managed);
+
 /**
  * The folders whose projects agents and the CLI are never offered for work. Clients do get the
  * main Chat's project, because its thread opens like any other.
