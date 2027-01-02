@@ -1,4 +1,4 @@
-import { CommandId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import { CommandId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { DEFAULT_PROVIDER_INTERACTION_MODE } from "@t3tools/contracts/providerPolicy";
 import type { ServerSettings as ServerSettingsValues } from "@t3tools/contracts/settings";
@@ -6,6 +6,7 @@ import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { topOfPinnedRunOrderKey } from "@t3tools/shared/pinOrderKey";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -14,27 +15,35 @@ import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { COORDINATOR_THREAD_ID, coordinatorFolderProblem, folders } from "./folder.ts";
+import { mainFolderProblem, folders, isBuddyMain, mainFolder, mainThreadId } from "./folder.ts";
 
 /**
- * Keeps the Coordinator's project and its one thread, pinned. Each step looks before it writes, so
- * a start that stopped halfway is finished by the next one and a repeated start writes nothing.
- * Without a usable folder the server starts without a Coordinator. Run it before the root's
- * bootstrap, which archives the project of a Coordinator that did not start.
+ * Keeps the project of the Environment's main Chat and its one pinned thread. Each step looks before
+ * it writes, so a repeated start writes nothing. Without a usable folder the server starts without
+ * it. Runs before the root's bootstrap, which archives the project of a stopped Coordinator.
  */
-export const startCoordinator = Effect.fn("Lazurio.startCoordinator")(function* (
+export const startMainChat = Effect.fn("Lazurio.startMainChat")(function* (
   fallbackModel: ModelSelection,
 ) {
   const managed = folders;
-  const folder = managed?.coordinator;
+  const folder = mainFolder(managed);
   if (managed === undefined || folder === undefined) return;
   yield* ensureThread(managed, folder, fallbackModel).pipe(
-    Effect.flatMap((createdOn) => followDefaultModel(managed, fallbackModel, createdOn)),
+    Effect.flatMap(({ threadId, createdOn }) =>
+      followDefaultModel(managed, fallbackModel, threadId, createdOn),
+    ),
     Effect.catchCause((cause) => {
-      managed.coordinator = undefined;
-      return Effect.logWarning("Started without the Coordinator", { folder, cause });
+      // Buddy's project stays as it is, so his conversation can be read and comes back with the folder.
+      const name = isBuddyMain(managed) ? "Buddy" : "the Coordinator";
+      if (!isBuddyMain(managed)) {
+        managed.coordinator = undefined;
+        managed.coordinatorStopped = true;
+      } else if (folder === managed.root) managed.buddy = undefined;
+      else managed.buddyStopped = true;
+      return Effect.logWarning(`Started without ${name}`, { folder, cause });
     }),
   );
 });
@@ -52,13 +61,38 @@ const newThreadSettings = Effect.fn("Lazurio.newThreadSettings")(function* (
 });
 
 /**
- * Until its first run the Coordinator's thread follows the model that a new thread starts on, unless
+ * Buddy's conversation in `projectId`: its oldest root thread, by the rule the earlier Chat used. An
+ * Environment raised from it goes on in the same thread, so its tasks, links and Control Plane hold.
+ */
+const findBuddyThread = Effect.fn("Lazurio.findBuddyThread")(function* (projectId: ProjectId) {
+  const threads = yield* ProjectionStore.ProjectionStoreV2;
+  const snapshots = yield* Effect.all([
+    threads.getShellSnapshot({ location: "active", projectId }),
+    threads.getShellSnapshot({ location: "archive", projectId }),
+  ]);
+  return snapshots
+    .flatMap((snapshot) => [...snapshot.threads, ...snapshot.archivedThreads])
+    .filter(
+      (thread) =>
+        thread.projectId === projectId &&
+        thread.lineage.parentThreadId === null &&
+        thread.delegatedFrom === undefined,
+    )
+    .toSorted(
+      (left, right) =>
+        DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt),
+    )[0]?.id;
+});
+
+/**
+ * Until its first run the main Chat's thread follows the model that a new thread starts on, unless
  * somebody picked another. The host sets that default only after the first start, by the AI that is
  * signed in, and may change it later.
  */
 const followDefaultModel = Effect.fn("Lazurio.followDefaultModel")(function* (
   managed: ManagedFolders,
   fallbackModel: ModelSelection,
+  threadId: ThreadId,
   /** The default that this start created the thread on. */
   createdOn: ModelSelection | undefined,
 ) {
@@ -73,7 +107,7 @@ const followDefaultModel = Effect.fn("Lazurio.followDefaultModel")(function* (
     if (followed !== undefined && !modelSelectionsEqual(followed, modelSelection)) {
       yield* orchestrator.changeModelBeforeFirstRun({
         commandId: CommandId.make(yield* random.uuidV4()),
-        threadId: COORDINATOR_THREAD_ID,
+        threadId,
         from: followed,
         to: modelSelection,
       });
@@ -81,7 +115,7 @@ const followDefaultModel = Effect.fn("Lazurio.followDefaultModel")(function* (
     followed = modelSelection;
   }).pipe(
     // Such as a default of a provider that has no adapter here. The next one may work.
-    Effect.catchCause((cause) => Effect.logWarning("Left the Coordinator on its model", { cause })),
+    Effect.catchCause((cause) => Effect.logWarning("Left the main Chat on its model", { cause })),
   );
   // Once now, for a change since the thread was created and before the subscription.
   yield* follow;
@@ -91,8 +125,8 @@ const followDefaultModel = Effect.fn("Lazurio.followDefaultModel")(function* (
   );
 });
 
-/** Answers with the model it created the thread on, or with nothing for a thread that was there. */
-const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
+/** Answers with the thread, and the model it created it on unless the thread was there. */
+const ensureThread = Effect.fn("Lazurio.ensureMainThread")(function* (
   managed: ManagedFolders,
   folder: string,
   fallbackModel: ModelSelection,
@@ -102,14 +136,23 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
   const projects = yield* ProjectService.ProjectService;
   const threads = yield* ProjectionStore.ProjectionStoreV2;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const problem = yield* coordinatorFolderProblem(
+  const isBuddy = isBuddyMain(managed);
+  if (isBuddy && folder !== managed.root) {
+    // Before the folder is checked: the thread is his, and stays, also while the folder is missing.
+    const home = Option.getOrUndefined(
+      yield* (yield* ProjectStore.ProjectStoreV2).findActiveByWorkspaceRoot(folder),
+    );
+    managed.buddyThread = home && (yield* findBuddyThread(home.projectId));
+  }
+  const problem = yield* mainFolderProblem(
     yield* FileSystem.FileSystem,
     yield* Path.Path,
     managed,
     folder,
   );
   if (problem !== undefined) return yield* Effect.fail(problem);
-  let thread = yield* threads.findThread(COORDINATOR_THREAD_ID);
+  const existingId = mainThreadId(managed);
+  let thread = existingId === undefined ? null : yield* threads.findThread(existingId);
   if (thread !== null) {
     // Checked before the bootstrap, so a thread that cannot be used leaves no project behind.
     if (thread.deletedAt !== null)
@@ -123,8 +166,10 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     commandId: yield* commandId,
     projectId: ProjectId.make(yield* random.uuidV4()),
     workspaceRoot: folder,
-    title: "Coordinator",
+    title: isBuddy ? "Buddy" : "Coordinator",
   });
+  const threadId = existingId ?? ThreadId.make(`lazurio-buddy:${project.id}`);
+  if (isBuddy) managed.buddyThread = threadId;
   let createdOn: ModelSelection | undefined;
   if (thread === null) {
     const service = yield* ServerSettings.ServerSettingsService;
@@ -133,32 +178,49 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     yield* orchestrator.dispatch({
       type: "thread.create",
       commandId: yield* commandId,
-      threadId: COORDINATOR_THREAD_ID,
+      threadId,
       projectId: project.id,
-      title: "Chat Coordinator",
+      title: isBuddy ? "Buddy" : "Chat Coordinator",
       titleRenamed: true,
       modelSelection: createdOn,
-      runtimeMode: settings.defaultRuntimeMode,
+      // Buddy works with the full rights of his person's Environment (root decision 0210).
+      runtimeMode: isBuddy ? "full-access" : settings.defaultRuntimeMode,
       interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
       branch: null,
       worktreePath: null,
       createdBy: "system",
       creationSource: "server",
     });
-    thread = yield* threads.getThread(COORDINATOR_THREAD_ID);
+    thread = yield* threads.getThread(threadId);
   }
   if (thread.archivedAt !== null) {
     yield* orchestrator.dispatch({
       type: "thread.unarchive",
       commandId: yield* commandId,
-      threadId: COORDINATOR_THREAD_ID,
+      threadId,
+    });
+  }
+  if (thread.settledOverride === "settled") {
+    yield* orchestrator.dispatch({
+      type: "thread.unsettle",
+      commandId: yield* commandId,
+      threadId,
+      reason: "user",
+    });
+  }
+  if (thread.snoozedUntil != null) {
+    yield* orchestrator.dispatch({
+      type: "thread.unsnooze",
+      commandId: yield* commandId,
+      threadId,
+      reason: "user",
     });
   }
   if (thread.autoSettleDisabledAt == null) {
     yield* orchestrator.dispatch({
       type: "thread.auto-settle.set",
       commandId: yield* commandId,
-      threadId: COORDINATOR_THREAD_ID,
+      threadId,
       enabled: false,
     });
   }
@@ -172,10 +234,10 @@ const ensureThread = Effect.fn("Lazurio.ensureCoordinatorThread")(function* (
     yield* orchestrator.dispatch({
       type: "thread.pin",
       commandId: yield* commandId,
-      threadId: COORDINATOR_THREAD_ID,
+      threadId,
       ...(orderKey === null ? {} : { orderKey }),
     });
   }
-  managed.mainChat = { threadId: COORDINATOR_THREAD_ID, projectId: project.id };
-  return createdOn;
+  managed.mainChat = { threadId, projectId: project.id };
+  return { threadId, createdOn };
 });

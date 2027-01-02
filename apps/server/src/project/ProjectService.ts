@@ -1,4 +1,10 @@
-import { folders, isHiddenFolder, validFolders } from "../lazurio/folder.ts";
+import {
+  folders,
+  isBuddyMain,
+  isHiddenFolder,
+  mainFolder,
+  validFolders,
+} from "../lazurio/folder.ts";
 import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
@@ -890,10 +896,10 @@ export const make = Effect.gen(function* () {
   const bootstrap: ProjectService["Service"]["bootstrap"] = Effect.fn("ProjectService.bootstrap")(
     function* (input) {
       if (folders) {
-        const coordinator = input.workspaceRoot === folders.coordinator;
-        const title = coordinator ? "Coordinator" : "Lazurio";
+        const main = input.workspaceRoot === mainFolder(folders);
+        const title = !main ? "Lazurio" : isBuddyMain(folders) ? "Buddy" : "Coordinator";
         if (
-          (!coordinator && input.workspaceRoot !== folders.root) ||
+          (!main && input.workspaceRoot !== folders.root) ||
           !(yield* validFolders(fileSystem, path, folders)) ||
           input.title !== title
         )
@@ -911,7 +917,7 @@ export const make = Effect.gen(function* () {
         for (const row of rows) {
           const root = row === roots[0];
           if (
-            (!root && (coordinator || isHiddenFolder(folders, row.workspaceRoot))) ||
+            (!root && (main || isHiddenFolder(folders, row.workspaceRoot))) ||
             (root ? row.archivedAt === null && row.title === title : row.archivedAt !== null)
           )
             continue;

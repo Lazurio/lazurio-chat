@@ -1,4 +1,4 @@
-import { folders, isPermanentThread, PERMANENT_THREAD } from "../lazurio/folder.ts";
+import { folders, isPermanentThread, permanentThread } from "../lazurio/folder.ts";
 import {
   CommandId,
   MessageId,
@@ -1969,7 +1969,7 @@ const make = Effect.gen(function* () {
       return yield* new Orchestrator.OrchestratorDispatchError({
         commandId: input.commandId,
         commandType: `thread.${input.action}`,
-        cause: PERMANENT_THREAD,
+        cause: permanentThread(folders),
       });
     }
     const shell = input.byOwnAgent ? yield* orchestrator.getThreadShell(input.threadId) : null;

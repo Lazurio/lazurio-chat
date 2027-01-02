@@ -720,7 +720,7 @@ const make = Effect.gen(function* () {
         input.reusedWorktree !== undefined ||
         !(yield* allowedWorkspace(
           fileSystem,
-          workFolder(folders, { id: threadId }),
+          workFolder(folders, { id: threadId }, project.workspaceRoot),
           project,
           null,
         )))
@@ -1655,7 +1655,7 @@ const make = Effect.gen(function* () {
         (input.workspaceStrategy.type !== "root" ||
           !(yield* allowedWorkspace(
             fileSystem,
-            workFolder(folders, { id: input.threadId }),
+            workFolder(folders, { id: input.threadId }, project.workspaceRoot),
             project,
             null,
           )))

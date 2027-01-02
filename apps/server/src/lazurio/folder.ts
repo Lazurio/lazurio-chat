@@ -18,9 +18,16 @@ const coordinator = process.env.T3CODE_LAZURIO_COORDINATOR_FOLDER;
 
 interface ManagedFolders {
   readonly root: string;
-  readonly buddy: string | undefined;
+  /** Startup clears it when it is the root itself, which then stays an ordinary Folder. */
+  buddy: string | undefined;
+  /** Set when Buddy cannot start: his conversation stays to be read and nothing works in his folder. */
+  buddyStopped?: true;
   /** Startup clears it when the Coordinator cannot start, before any request is served. */
   coordinator?: string | undefined;
+  /** Set with that, so the Coordinator's place stays its own and never becomes Buddy's. */
+  coordinatorStopped?: true;
+  /** Buddy's conversation, once startup has found or made it. */
+  buddyThread?: ThreadId | undefined;
   /** The Environment's main Chat, once startup has it ready. */
   mainChat?: ServerConfig["lazurioMainChat"];
 }
@@ -35,6 +42,30 @@ export const folders: ManagedFolders | undefined =
  */
 export const COORDINATOR_THREAD_ID = ThreadId.make("lazurio-coordinator");
 
+/**
+ * The folder of the Environment's one main Chat: the Coordinator's in a Work Environment, Buddy's in
+ * a Personal one. An Environment has one of them. With both named, Buddy's folder stays closed.
+ */
+export const mainFolder = (managed: ManagedFolders | undefined) =>
+  isBuddyMain(managed) ? managed?.buddy : managed?.coordinator;
+
+/** Whether the main Chat is Buddy's. */
+export const isBuddyMain = (managed: ManagedFolders | undefined) =>
+  managed?.buddy !== undefined &&
+  managed.coordinator === undefined &&
+  managed.coordinatorStopped === undefined;
+
+/**
+ * The main Chat's thread. Buddy's is the conversation the person already had, so its id is known
+ * only once startup has found it.
+ */
+export const mainThreadId = (managed: ManagedFolders | undefined) =>
+  managed === undefined
+    ? undefined
+    : isBuddyMain(managed)
+      ? managed.buddyThread
+      : COORDINATOR_THREAD_ID;
+
 /** A thread, or the id of one that does not exist yet and so has no lineage. */
 interface FolderThread {
   readonly id: ThreadId | undefined;
@@ -46,27 +77,42 @@ const isCoordinatorThread = ({ id, lineage }: FolderThread) =>
   id === COORDINATOR_THREAD_ID ||
   (lineage?.sideChat === true && lineage.parentThreadId === COORDINATOR_THREAD_ID);
 
-export const PERMANENT_THREAD =
-  "The Coordinator's thread is permanent. It cannot be archived, deleted, moved, settled, snoozed, or unpinned.";
+export const permanentThread = (managed: ManagedFolders | undefined) =>
+  `${isBuddyMain(managed) ? "Buddy" : "The Coordinator"}'s thread is permanent. It cannot be archived, deleted, moved, settled, snoozed, or unpinned.`;
 
 /** Whether the thread is one that nothing may hide, close, or take away. */
 export const isPermanentThread = (managed: ManagedFolders | undefined, id: ThreadId) =>
-  managed !== undefined && id === COORDINATOR_THREAD_ID;
+  managed !== undefined && id === mainThreadId(managed);
 
 /**
  * The folders whose projects agents and the CLI are never offered for work. Clients do get the
- * Coordinator's project, because its thread opens like any other.
+ * main Chat's project, because its thread opens like any other.
  */
 export const isHiddenFolder = (managed: ManagedFolders | undefined, workspaceRoot: string) =>
   managed !== undefined &&
   (workspaceRoot === managed.buddy || workspaceRoot === managed.coordinator);
 
+/** Whether even clients are not told of the folder's project: Buddy's where he is not the main Chat. */
+export const isClosedFolder = (managed: ManagedFolders | undefined, workspaceRoot: string) =>
+  managed !== undefined && workspaceRoot === managed.buddy && !isBuddyMain(managed);
+
 /**
  * The only folder a thread may work in: the Coordinator's thread and its side chats in its own
- * folder, every other thread in the root. Nothing works in Buddy's folder.
+ * folder, every thread of Buddy's project in his, and every other thread in the root. Buddy's
+ * project keeps the threads that his scheduled tasks open, as in the earlier Chat.
  */
-export const workFolder = (managed: ManagedFolders | undefined, thread: FolderThread) =>
-  isCoordinatorThread(thread) ? managed?.coordinator : managed?.root;
+export const workFolder = (
+  managed: ManagedFolders | undefined,
+  thread: FolderThread,
+  workspaceRoot: string | undefined,
+) =>
+  isBuddyMain(managed) && workspaceRoot === managed?.buddy
+    ? managed?.buddyStopped
+      ? undefined
+      : managed?.buddy
+    : isCoordinatorThread(thread)
+      ? managed?.coordinator
+      : managed?.root;
 
 export const COORDINATOR_THREADS_ONLY =
   "The Coordinator's folder holds only its own thread and its side chats.";
@@ -85,11 +131,14 @@ export const workspaceRefusal = (
       : otherwise;
 
 /**
- * Why the Coordinator's thread cannot take an event. It stays pinned, and it is only ever cleared:
+ * Why the main Chat's thread cannot take an event. It stays pinned, and it is only ever cleared:
  * nothing may hide it, close it, or take it away.
  */
-export const permanentThreadRefusal = (event: OrchestrationV2DomainEvent) => {
-  if (event.threadId !== COORDINATOR_THREAD_ID) return undefined;
+export const permanentThreadRefusal = (
+  managed: ManagedFolders | undefined,
+  event: OrchestrationV2DomainEvent,
+) => {
+  if (!isPermanentThread(managed, event.threadId)) return undefined;
   switch (event.type) {
     case "thread.archived":
     case "thread.deleted":
@@ -111,7 +160,7 @@ export const permanentThreadRefusal = (event: OrchestrationV2DomainEvent) => {
     default:
       return undefined;
   }
-  return PERMANENT_THREAD;
+  return permanentThread(managed);
 };
 
 /**
@@ -163,7 +212,8 @@ export const validFolders = Effect.fn("Lazurio.validFolders")(function* (
   input: NonNullable<typeof folders>,
 ) {
   if (!path.isAbsolute(input.root) || !(yield* canonicalDirectory(fs, input.root))) return false;
-  if (input.buddy === undefined) return true;
+  // Buddy's own folder stops only him: startMainChat says why and Chat starts without him.
+  if (input.buddy === undefined || isBuddyMain(input)) return true;
   if (!path.isAbsolute(input.buddy) || !(yield* canonicalDirectory(fs, input.buddy))) return false;
   return areApart(path, input.root, input.buddy);
 });
@@ -173,8 +223,8 @@ const areApart = (path: Path.Path, a: string, b: string) =>
     (p) => p === ".." || p.startsWith(".." + path.sep),
   );
 
-/** Why the Coordinator cannot use its folder. Unlike the other two, a bad one stops only itself. */
-export const coordinatorFolderProblem = Effect.fn("Lazurio.coordinatorFolderProblem")(function* (
+/** Why the main Chat cannot use its folder. Unlike the root, a bad one stops only itself. */
+export const mainFolderProblem = Effect.fn("Lazurio.mainFolderProblem")(function* (
   fs: Files,
   path: Path.Path,
   managed: ManagedFolders,
@@ -182,7 +232,7 @@ export const coordinatorFolderProblem = Effect.fn("Lazurio.coordinatorFolderProb
 ) {
   if (!path.isAbsolute(folder) || !(yield* canonicalDirectory(fs, folder)))
     return "The path is not an existing folder, or it is relative or leads through a link.";
-  return [managed.root, managed.buddy].every(
+  return [managed.root, isBuddyMain(managed) ? undefined : managed.buddy].every(
     (other) => other === undefined || areApart(path, other, folder),
   )
     ? undefined

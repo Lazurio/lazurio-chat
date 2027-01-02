@@ -1034,7 +1034,8 @@ it.layer(layerProjectDeletionTest)("project deletion during thread commands", (i
         }
         yield* Effect.flip(create(projectId, "outside", old));
         yield* Effect.flip(create(history, "new-history"));
-        yield* Effect.flip(create(hidden, "new-buddy"));
+        // Buddy's project is not offered, but his own threads and tasks work in it.
+        yield* create(hidden, "new-buddy");
         const messageId = MessageId.make("managed-first-message");
         yield* Effect.flip(create(history, "history-send", null, messageId));
         yield* Effect.flip(create(projectId, "outside-send", old, messageId));

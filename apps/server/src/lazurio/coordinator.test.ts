@@ -55,7 +55,7 @@ import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts
 import * as ServerSettings from "../serverSettings.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as VcsProvisioningService from "../vcs/VcsProvisioningService.ts";
-import { startCoordinator } from "./coordinator.ts";
+import { startMainChat } from "./coordinator.ts";
 
 const driver = ProviderDriverKind.make("claudeAgent");
 const instanceId = ProviderInstanceId.make("claudeAgent");
@@ -158,7 +158,7 @@ const startedServer = Effect.fn("test.startedServer")(function* (
         return whileCreating.pipe(Effect.provide(services), Effect.andThen(dispatch(command)));
       });
     }
-    yield* startCoordinator(modelSelection);
+    yield* startMainChat(modelSelection);
     const { project } = yield* projects.bootstrap({
       commandId: CommandId.make("root"),
       projectId: ProjectId.make("project:root"),
@@ -597,7 +597,11 @@ it.effect.each([
         if (missing) {
           // A start without the folder archives its project and leaves the thread in it.
           const { root, buddy } = Hosting.folders!;
-          vi.spyOn(Hosting, "folders", "get").mockReturnValue({ root, buddy });
+          vi.spyOn(Hosting, "folders", "get").mockReturnValue({
+            root,
+            buddy,
+            coordinatorStopped: true,
+          });
           const input = { projectId: rootProject, workspaceRoot: root, title: "Lazurio" };
           yield* projects.bootstrap({ ...input, commandId: commandId() });
         }
@@ -971,7 +975,7 @@ it.effect("starts the Coordinator on the latest default and keeps a pick over a 
         threadId: id,
         modelSelection: picked,
       });
-      yield* startCoordinator(modelSelection);
+      yield* startMainChat(modelSelection);
       assert.deepEqual(yield* model, picked);
     }).pipe(Effect.provide(services));
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

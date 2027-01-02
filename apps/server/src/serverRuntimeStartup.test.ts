@@ -570,11 +570,9 @@ const managedServer = Effect.fn("test.managedServer")(function* (
   const warnings: Array<unknown> = [];
   /** One start with the host's Coordinator variable; answers what the server then runs with. */
   const start = Effect.fn("test.start")(function* (variable: string | undefined) {
-    const managed: NonNullable<typeof Hosting.folders> = {
-      root,
-      buddy,
-      ...(variable === undefined ? {} : { coordinator: variable }),
-    };
+    // An Environment has the Coordinator or Buddy as its main Chat, so without the one there is neither.
+    const managed: NonNullable<typeof Hosting.folders> =
+      variable === undefined ? { root, buddy: undefined } : { root, buddy, coordinator: variable };
     vi.spyOn(Hosting, "folders", "get").mockReturnValue(managed);
     yield* Effect.gen(function* () {
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
