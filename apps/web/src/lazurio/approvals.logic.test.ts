@@ -1,3 +1,4 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ApprovalItem, ApprovalsResult } from "@t3tools/contracts/lazurioApprovals";
 import type { PullRequestDetail } from "@t3tools/contracts/pullRequest";
 import { describe, expect, it } from "vite-plus/test";
@@ -8,8 +9,10 @@ import {
   approvalsPlace,
   approvalsSearch,
   askedThrough,
+  chatKey,
   isSameWork,
   matchesApproval,
+  newestFirst,
   ownKey,
   SEARCH_LAG_MS,
   type ApprovalOutcome,
@@ -62,7 +65,9 @@ const records = (...changes: ReadonlyArray<Partial<ApprovalRecord>>) =>
 describe("approvalsSearch", () => {
   it.each([
     [{ filter: "requests", item: "request/acme/web/12" }, true],
+    [{ filter: "questions", item: "chat/env-1/mcp%3A48" }, true],
     [{ filter: "nonsense", item: "issue/acme/web/12" }, false],
+    [{ item: "chat/env-1/a/b" }, false],
     [{ filter: 3, item: "request/acme/web/0" }, false],
     [{ item: "request/acme/../../12" }, false],
   ])("reads %j", (raw, valid) => {
@@ -103,10 +108,20 @@ describe("approvalRows", () => {
   const outcomesOf = (reviews: ReadonlyArray<ApprovalItem>, readAt: number, all = records()) =>
     approvalRows(result([], reviews), readAt, all).map(({ outcome }) => outcome);
 
-  it("puts requests and reviews in one list, newest first", () => {
-    const rows = approvalRows(result([older], [newer]), 0, new Map());
+  it("puts requests, reviews and Chats in one list, newest first", () => {
+    const thread = { environmentId: EnvironmentId.make("env"), threadId: ThreadId.make("mcp:1") };
+    const chat = {
+      key: chatKey(thread),
+      kind: "chat",
+      thread,
+      title: "Export",
+      createdAt: "2026-10-01T18:00:00Z",
+    } as const;
+    expect(approvalsSearch({ item: chat.key }).item).toBe(chat.key);
+    const rows = newestFirst([chat, ...approvalRows(result([older], [newer]), 0, new Map())]);
     expect(rows).toEqual([
       { key: KEY, kind: "review", item: newer, outcome: null, decidedAt: null },
+      chat,
       { key: "request/acme/web/1", kind: "request", item: older, outcome: null, decidedAt: null },
     ]);
   });

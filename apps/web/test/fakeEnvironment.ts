@@ -695,6 +695,30 @@ export function installFakeEnvironment(
 }
 
 /** Answers the oldest unanswered command with the server's rejection. */
+/** The thread is now like this on the server, which tells whoever follows it or the list. */
+export function updateThread(thread: FakeThread): void {
+  threads = threads.map((known) => (known.id === thread.id ? thread : known));
+  sequence += 1;
+  const following = threadSubscribers.get(thread.id);
+  if (following !== undefined)
+    Effect.runSync(
+      Queue.offer(following, {
+        kind: "snapshot",
+        snapshotSequence: sequence,
+        projection: projectionOf(thread),
+      }),
+    );
+  if (shellSubscriber !== null)
+    Effect.runSync(
+      Queue.offer(shellSubscriber, {
+        kind: "thread.updated",
+        sequence,
+        location: "active",
+        thread: shellOf(thread),
+      }),
+    );
+}
+
 /** Delivers a live event to the open thread's subscription, as the server streams one. */
 export function pushThreadEvent(event: OrchestrationV2DomainEvent): void {
   const subscriber = threadSubscribers.get(event.threadId);
