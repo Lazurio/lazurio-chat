@@ -35,7 +35,7 @@ import {
 } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { projectComposerContextForProvider } from "../lazurio/buddyPrompt.ts";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";

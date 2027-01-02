@@ -1,4 +1,4 @@
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { projectComposerContextForProvider } from "../lazurio/buddyPrompt.ts";
 import { Quiescence } from "@t3tools/shared/Quiescence";
 import {
   MessageId,

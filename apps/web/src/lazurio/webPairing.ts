@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { readPrimaryEnvironmentTarget } from "../environments/primary/target";
+import { isBuddyWindow } from "./buddyOrigin";
 
 const decodePairing = Schema.decodeUnknownSync(
   Schema.Struct({
@@ -21,9 +22,9 @@ const PAIRING_TIMEOUT_MS = 30_000;
 export async function requestWebPairing(
   externalOrigin: string | undefined,
 ): Promise<string | null> {
+  const { origin } = window.location;
   if (
-    externalOrigin === undefined ||
-    externalOrigin !== window.location.origin ||
+    !(externalOrigin === origin || isBuddyWindow()) ||
     window.desktopBridge !== undefined ||
     window.location.protocol !== "https:" ||
     readPrimaryEnvironmentTarget()?.source !== "window-origin"
@@ -31,7 +32,7 @@ export async function requestWebPairing(
     return null;
   }
 
-  const url = new URL("/.lazurio/chat/pairing", externalOrigin);
+  const url = new URL("/.lazurio/chat/pairing", origin);
   try {
     const response = await fetch(url.href, {
       mode: "same-origin",

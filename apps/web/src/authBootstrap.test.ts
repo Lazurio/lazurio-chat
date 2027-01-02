@@ -183,6 +183,25 @@ describe("resolveInitialServerAuthGateState", () => {
   });
 
   it.each([
+    ["https://buddy.workspace.example", "authenticated"],
+    ["https://other.workspace.example", "requires-auth"],
+  ] as const)(
+    "pairs Buddy's window on its own address, and no other one: %s",
+    async (page, status) => {
+      const auth = { ...gatewayAuth, lazurioBuddyOrigin: "https://buddy.workspace.example" };
+      installTestBrowser(page);
+      const pairing = mockPairing(answer, 200, `${page}/.lazurio/chat/pairing`);
+      await installAuthApi({
+        session: sequence(unauthenticatedSession(auth), authenticatedSession(auth)),
+        browserSession: () => Effect.succeed(browserSession(["orchestration:read"])),
+      });
+      const { resolveInitialServerAuthGateState: enter } = await import("./environments/primary");
+      expect((await enter()).status).toBe(status);
+      expect(pairing).toHaveBeenCalledTimes(status === "authenticated" ? 1 : 0);
+    },
+  );
+
+  it.each([
     { status: 403, body: null },
     { status: 409, body: { kind: "blocked" } },
     { status: 200, body: { ...answer, expiresAt: "2000-01-01T00:00:00Z" } },

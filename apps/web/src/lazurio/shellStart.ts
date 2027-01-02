@@ -1,5 +1,6 @@
 import { setHostLocale } from "../i18n/runtime";
 import { followAppsLocale } from "./AppsLanguage";
+import { buddyHostOfWindow } from "./buddySurfaceFrame";
 import { loadShell } from "./shellScript";
 
 /** How much later Chat may open for the shell. A later answer changes the page as it always could. */
@@ -31,6 +32,8 @@ async function askShell(load: () => Promise<unknown>): Promise<void> {
  * Apps and the shell's panel, which would otherwise change under the person's eyes.
  */
 export function startShell(load = loadShell): void {
+  // Buddy's window takes the language of the page around it.
+  if (buddyHostOfWindow(window) !== null) return;
   answered ??= askShell(load).catch(() => {
     // Without the shell Chat opens as it is.
   });

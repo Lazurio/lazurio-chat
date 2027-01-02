@@ -358,6 +358,7 @@ import {
   resolveProviderSlashCommandsForCwd,
 } from "@t3tools/client-runtime/providerSkills";
 import { PHONE_MEDIA_QUERY, useMediaQuery } from "../../hooks/useMediaQuery";
+import { isBuddyWindow } from "~/lazurio/buddyOrigin";
 import { openAttachPicker } from "~/lazurio/PhoneAttach";
 import { keepComposerFocus, phoneComposerSlot, useFoldAfterPress } from "~/lazurio/PhoneComposer";
 import { Kbd } from "../ui/kbd";
@@ -5267,6 +5268,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     <span dir="auto" className="block truncate text-start">
                       {offeredPromptSuggestion}
                     </span>
+                  ) : isBuddyWindow() ? (
+                    gt`Message Buddy…`
                   ) : (
                     gt`Ask anything...`
                   )}
@@ -5475,9 +5478,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                             : showProviderUnavailable
                               ? gt`Enable a provider in Settings to send a message`
                               : (offeredPromptSuggestion ??
-                                (isMobileViewport
-                                  ? gt`Ask anything...`
-                                  : m(DEFAULT_COMPOSER_PLACEHOLDER)))
+                                (isBuddyWindow()
+                                  ? gt`Message Buddy…`
+                                  : isMobileViewport
+                                    ? gt`Ask anything...`
+                                    : m(DEFAULT_COMPOSER_PLACEHOLDER)))
                     }
                     placeholderSuffix={
                       offeredPromptSuggestion !== null ? (

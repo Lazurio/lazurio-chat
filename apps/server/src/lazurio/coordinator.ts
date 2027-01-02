@@ -18,6 +18,7 @@ import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { refusesBuddyOrigin } from "./buddyWindow.ts";
 import { mainFolderProblem, folders, isBuddyMain, mainFolder, mainThreadId } from "./folder.ts";
 
 /**
@@ -31,6 +32,10 @@ export const startMainChat = Effect.fn("Lazurio.startMainChat")(function* (
   const managed = folders;
   const folder = mainFolder(managed);
   if (managed === undefined || folder === undefined) return;
+  if (isBuddyMain(managed) && refusesBuddyOrigin())
+    yield* Effect.logWarning(
+      "Started without Buddy's window: its address is not a bare HTTPS origin",
+    );
   yield* ensureThread(managed, folder, fallbackModel).pipe(
     Effect.flatMap(({ threadId, createdOn }) =>
       followDefaultModel(managed, fallbackModel, threadId, createdOn),

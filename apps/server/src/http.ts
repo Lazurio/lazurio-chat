@@ -88,6 +88,7 @@ import {
 } from "./httpCors.ts";
 import { matchesConditionalHeaders, matchesIfNoneMatch, weakFileEtag } from "./httpConditional.ts";
 import { allowLongUpload } from "./httpResponseErrorGuard.ts";
+import { framedByGateway } from "./lazurio/buddyWindow.ts";
 import { requestUrl } from "./requestUrl.ts";
 
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces";
@@ -1159,6 +1160,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
       () => mediaMimeTypeFromExtension(path.extname(filePath)) ?? "application/octet-stream",
     );
     const isHtml = mimeType === "text/html";
+    const frameHeaders = isHtml && !framedByGateway(url.value) ? SPA_FRAME_HEADERS : {};
 
     // A hash-like name is not enough: custom static files can use the same naming pattern.
     const relativePath = path.relative(staticRoot, filePath).replaceAll("\\", "/");
@@ -1179,7 +1181,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
     };
     const headers: Record<string, string> = {
       "Cache-Control": cacheControl,
-      ...(isHtml ? SPA_FRAME_HEADERS : {}),
+      ...frameHeaders,
       ...validators(fileInfo),
     };
     const etag = headers.ETag;
@@ -1232,7 +1234,7 @@ const handleStaticAndDevRequest = Effect.fn("handleStaticAndDevRequest")(
         HttpServerResponse.uint8Array(bytes, {
           headers: {
             "Cache-Control": cacheControl,
-            ...(isHtml ? SPA_FRAME_HEADERS : {}),
+            ...frameHeaders,
             ...fallbackValidators,
           },
           contentType,

@@ -63,6 +63,7 @@ import { resolveShortcutCommand, shortcutConflictKey } from "~/keybindings";
 import { normalizeModifierKey } from "~/shortcutModifierState";
 import { useOpenIssueLink } from "~/lib/openIssueLink";
 import { useOpenChangeRequestLink } from "~/lib/openPullRequestLink";
+import { buddyHostOfWindow } from "~/lazurio/buddySurfaceFrame";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { readLocalApi } from "~/localApi";
 import { cn } from "~/lib/utils";
@@ -144,6 +145,8 @@ function PdfDocumentRevision(props: {
     props.isLocalFile &&
     !isElectron &&
     navigator.pdfViewerEnabled &&
+    // The page around Buddy's window sandboxes it, and Chromium then blocks its own viewer.
+    buddyHostOfWindow(window) === null &&
     !/iPad|iPhone|iPod/.test(navigator.userAgent) &&
     !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   return native ? (

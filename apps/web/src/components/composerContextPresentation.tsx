@@ -49,6 +49,7 @@ import {
   terminalContextReference,
   uploadedAttachmentContextRecord,
 } from "~/lib/composerContextRecords";
+import { buddyPageReferenceChip } from "~/lazurio/BuddySurfacePageChip";
 import type { TerminalContextDraft } from "~/lib/terminalContext";
 import type { ReviewCommentContext } from "~/reviewCommentContext";
 import { isQueuedFileAttachment, isQueuedImageAttachment } from "./chat/queuedMessageEdit";
@@ -705,7 +706,8 @@ const composerContextPresentationRegistry = createContextPresentationRegistry<
         ),
     },
   ],
-  fallback: (_kind, _entry, context) => <UnresolvedContextChip label={context.label} />,
+  fallback: (kind, _entry, context) =>
+    buddyPageReferenceChip(kind, context.label) ?? <UnresolvedContextChip label={context.label} />,
 });
 
 export function ComposerContextReferenceChip(props: {

@@ -187,6 +187,8 @@ export const ServerAuthDescriptor = Schema.Struct({
   policy: ServerAuthPolicy,
   /** Managed HTTPS origin for browser pairing. It grants no access. */
   externalOrigin: Schema.optionalKey(TrimmedNonEmptyString),
+  /** The other address of a Personal Environment's server, which shows only Buddy's window. */
+  lazurioBuddyOrigin: Schema.optionalKey(TrimmedNonEmptyString),
   bootstrapMethods: Schema.Array(ServerAuthBootstrapMethod),
   sessionMethods: Schema.Array(ServerAuthSessionMethod),
   sessionCookieName: TrimmedNonEmptyString,

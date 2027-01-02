@@ -21,6 +21,7 @@ import {
 import { PrimaryEnvironmentHttpClient } from "./httpClient";
 import { readDesktopPrimaryBearerToken } from "./desktopAuth";
 import { runPrimaryHttp } from "../../lib/runtime";
+import { noteServerOrigins } from "../../lazurio/buddyOrigin";
 import { requestWebPairing } from "../../lazurio/webPairing";
 import { getMessages, msg } from "gt-react";
 
@@ -194,7 +195,9 @@ async function requestSessionState(): Promise<AuthSessionState> {
 export async function fetchSessionState(): Promise<AuthSessionState> {
   return retryTransientBootstrap(async () => {
     try {
-      return await requestSessionState();
+      const session = await requestSessionState();
+      noteServerOrigins(session.auth);
+      return session;
     } catch (error) {
       throw PrimaryEnvironmentRequestError.fromCause({
         operation: "fetch-session-state",

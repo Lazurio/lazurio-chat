@@ -6,6 +6,7 @@ import { use } from "react";
 
 import type { SettingsSearchItem } from "~/components/settings/settingsSearch";
 import { environmentServerConfigsAtom } from "~/state/server";
+import { useOffersPanels } from "./buddyPanels";
 import { ShellPanel } from "./shellPanelState";
 import { worksInFolder } from "./workFolder";
 
@@ -20,10 +21,11 @@ const showsTerminal = (config: Config) => !worksInFolder(config) || config.setti
 export function useShowsTerminal(environmentId: EnvironmentId | null) {
   // Until the server answers, the Platform's panel says that this is a Lazurio Environment.
   const inLazurio = use(ShellPanel) !== null;
-  return useAtomValue(environmentServerConfigsAtom, (configs) => {
+  const shown = useAtomValue(environmentServerConfigsAtom, (configs) => {
     const config = environmentId === null ? undefined : configs.get(environmentId);
     return config === undefined ? !inLazurio : showsTerminal(config);
   });
+  return useOffersPanels() && shown;
 }
 
 /** Whether Settings has anything to say about the terminal: some environment shows it. */
