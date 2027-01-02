@@ -21,6 +21,16 @@ export const approvalsSearch = (raw: Record<string, unknown>): ApprovalsSearch =
   item: typeof raw["item"] === "string" && ITEM.test(raw["item"]) ? raw["item"] : undefined,
 });
 
+/** The same place as one text, for a tab of the right panel. Empty for the whole list. */
+export const approvalsPlace = ({ filter, item }: ApprovalsSearch) =>
+  new URLSearchParams({
+    ...(filter === undefined ? {} : { filter }),
+    ...(item === undefined ? {} : { item }),
+  }).toString();
+
+export const approvalsAt = (place: string | undefined) =>
+  approvalsSearch(Object.fromEntries(new URLSearchParams(place)));
+
 export const approvalKey = (kind: ApprovalKind, item: ApprovalItem) =>
   `${kind}/${item.repository}/${item.number}`;
 

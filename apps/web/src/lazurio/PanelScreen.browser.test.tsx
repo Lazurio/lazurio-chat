@@ -115,7 +115,7 @@ it("offers T3's own surfaces only while the shell is absent or cannot draw a scr
     expect(tabNames()).toEqual(["New tab"]);
     await offer("More").click();
     await expect.element(menuItem("Device")).toBeVisible();
-    for (const name of ["Apps", "Lazurio Files"])
+    for (const name of ["Approvals", "Apps", "Lazurio Files"])
       await expect.element(menuItem(name)).not.toBeInTheDocument();
     expect(screenElement()).toBeNull();
     useRightPanelStore.setState(useRightPanelStore.getInitialState());
@@ -210,7 +210,6 @@ it("opens everything the panel has by its letter, on the New tab and in its menu
   const opened: string[] = [];
   const adds = {
     onAddBrowser: "B",
-    onAddTerminal: "T",
     onAddFiles: "F",
     onAddDiff: "D",
     onAddPullRequest: "P",
@@ -219,6 +218,7 @@ it("opens everything the panel has by its letter, on the New tab and in its menu
     onAddSubagents: "A",
     onAddSideChat: "S",
   };
+  const screens: Record<string, string> = { approvals: "V", apps: "O", files: "Z" };
   const props = {
     ...T3_PANEL,
     browserAvailable: true,
@@ -234,7 +234,7 @@ it("opens everything the panel has by its letter, on the New tab and in its menu
     ),
     surfaces: [screenSurface("new")],
     activeSurfaceId: "lazurio:new",
-    onAddScreen: (screen: string) => opened.push(screen === "apps" ? "O" : "Z"),
+    onAddScreen: (screen: string) => opened.push(screens[screen]!),
     children: null,
   } as unknown as RightPanelTabsProps;
   await using _panel = await render(
@@ -243,7 +243,7 @@ it("opens everything the panel has by its letter, on the New tab and in its menu
     </ShellPanelHost>,
   );
   await expect.element(heading("App: root")).toBeVisible();
-  const letters = ["O", "Z", ...Object.values(adds)];
+  const letters = [...Object.values(screens), ...Object.values(adds)];
   for (const letter of letters) await userEvent.keyboard(letter.toLowerCase());
   expect(opened).toEqual(letters);
 
@@ -258,23 +258,36 @@ it("opens everything the panel has by its letter, on the New tab and in its menu
   }
   expect(opened).toEqual(letters);
 
-  // The arrows reach every choice: two by two through the first four, and on into the menu.
+  // The arrows reach every choice: two by two through the quick ones, and on into the menu. The
+  // terminal is not among them, as a Lazurio Environment hides it until someone turns it on.
   newTab.element().focus();
   const reached: string[] = [];
-  for (const key of ["Down", "Right", "Down", "Down", "Left", "Down", "Down", "Down", "Down"]) {
+  for (const key of [
+    "Down",
+    "Right",
+    "Left",
+    "Down",
+    "Down",
+    "Left",
+    "Down",
+    "Down",
+    "Down",
+    "Down",
+  ]) {
     await userEvent.keyboard(`{Arrow${key}}`);
     reached.push(document.activeElement?.textContent ?? "");
   }
   expect(reached).toEqual([
     "Browser",
-    "Terminal",
+    "Project files",
+    "Browser",
     "Changes",
     "More",
     "Changes",
     "More",
+    "ApprovalsV",
     "AppsO",
     "Lazurio FilesZ",
-    "Pull requestP",
   ]);
 });
 

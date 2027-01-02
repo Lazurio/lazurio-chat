@@ -111,11 +111,25 @@ export function recordApproval(record: Omit<ApprovalRecord, "at" | "left">) {
 export const readApprovalsAgain = (environmentId: EnvironmentId) =>
   appAtomRegistry.refresh(approvalsQuery({ environmentId, input: {} }));
 
+let views = 0;
+
+/**
+ * Approvals came on screen. Returns what to do when they leave it. A Chat in a window of its own may
+ * have them in its panel while this window shows their page, and the last one to go counts.
+ */
+export function enterApprovals() {
+  views += 1;
+  return () => {
+    views -= 1;
+    if (views === 0) leaveApprovals();
+  };
+}
+
 /**
  * Decided rows stay only while the person can see them. What they wrote stays, but not why the last
  * attempt failed, which may be long over when they return.
  */
-export function leaveApprovals() {
+function leaveApprovals() {
   const records = appAtomRegistry.get(approvalRecordsAtom);
   const drafts = appAtomRegistry.get(approvalDraftsAtom);
   appAtomRegistry.set(

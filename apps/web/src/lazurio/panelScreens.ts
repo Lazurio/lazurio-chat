@@ -1,11 +1,17 @@
 import { msg } from "gt-react";
-import { FolderIcon, LayoutGridIcon } from "lucide-react";
+import { CircleDotIcon, FolderIcon, LayoutGridIcon } from "lucide-react";
 
 import type { Screen } from "./screens";
 import { isNewTab, type NEW_TAB, type ScreenSurface } from "./screenSurface";
 
+/** Chat's own Approvals, which the shell does not draw. */
+export const APPROVALS = "approvals";
+
 /** Shows a screen at a place in it, or the New tab, in a thread's panel. */
-export type OpenPanelScreen = (screen: Screen | typeof NEW_TAB, at?: string) => void;
+export type OpenPanelScreen = (
+  screen: Screen | typeof APPROVALS | typeof NEW_TAB,
+  at?: string,
+) => void;
 
 /**
  * The right panel stands on the sidebar's color. Given to what Lazurio puts into it, the frame of a
@@ -16,10 +22,14 @@ export const PANEL_GROUND =
 
 /** The screens that the New tab offers, in its order. */
 const PANEL_SCREENS = [
+  { screen: APPROVALS, label: msg("Approvals"), icon: CircleDotIcon, shortcut: "V" },
   { screen: "apps", label: msg("Apps"), icon: LayoutGridIcon, shortcut: "O" },
   // Beside T3's own Files, which are the project's.
   { screen: "files", label: msg("Lazurio Files"), icon: FolderIcon, shortcut: "Z" },
-] as const satisfies ReadonlyArray<{ readonly screen: Screen; readonly [key: string]: unknown }>;
+] as const satisfies ReadonlyArray<{
+  readonly screen: Screen | typeof APPROVALS;
+  readonly [key: string]: unknown;
+}>;
 
 export const screenTabLabel = (surface: ScreenSurface) =>
   isNewTab(surface)

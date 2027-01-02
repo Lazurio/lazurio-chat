@@ -10,7 +10,14 @@ import {
   RefreshCwIcon,
   SearchIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 
 import { GhostBar } from "~/components/pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "~/components/pullRequest/PullRequestsUnavailableState";
@@ -27,6 +34,7 @@ import { Input } from "~/components/ui/input";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { Separator } from "~/components/ui/separator";
 import { SidebarInset } from "~/components/ui/sidebar";
+import { isHTMLElementOfAnyWindow, useOwnerWindow } from "~/lib/ownerWindow";
 import { cn } from "~/lib/utils";
 import { workspaceAreaProps } from "~/lib/workspaceFocus";
 import { textDirection } from "~/textDirection";
@@ -36,18 +44,20 @@ import { ApprovalDetail } from "./ApprovalDetail";
 import { ApprovalPane } from "./ApprovalPane";
 import {
   approvalRows,
+  approvalsAt,
+  approvalsPlace,
   EMPTY_DRAFT,
   inFilter,
   matchesApproval,
   ownKey,
   personName,
-  type ApprovalFilter,
   type ApprovalOutcome,
   type ApprovalRow,
+  type ApprovalsSearch,
 } from "./approvals.logic";
 import {
   changeApprovalDraft,
-  leaveApprovals,
+  enterApprovals,
   useApprovalDrafts,
   useApprovalRecords,
   useApprovals,
@@ -63,11 +73,37 @@ const notice = cn(
   "flex flex-wrap items-center justify-between gap-3 border border-warning/30 bg-warning-surface px-4 py-3.5 text-sm wrap-anywhere",
 );
 
-function ListHeading({ children }: { children?: ReactNode }) {
+/** Where the person is in Approvals, and the way to another place in them. */
+interface Place {
+  readonly search: ApprovalsSearch;
+  readonly go: (search: ApprovalsSearch, options?: { readonly replace: boolean }) => void;
+  /** What the list offers by its name where no header of a page does. */
+  readonly actions?: ReactNode;
+}
+
+function RefreshButton({ isPending, refresh }: ReturnType<typeof useApprovals>["query"]) {
+  const gt = useGT();
+  return (
+    <Button
+      size="icon-sm"
+      variant="ghost-muted"
+      aria-label={gt`Refresh approvals`}
+      onClick={refresh}
+      disabled={isPending}
+    >
+      <RefreshIcon size="md" refreshing={isPending} />
+    </Button>
+  );
+}
+
+function ListHeading({ actions, children }: { actions?: ReactNode; children?: ReactNode }) {
   const gt = useGT();
   return (
     <div className="mb-[13px] flex flex-wrap items-center gap-x-2 gap-y-4 @max-[641px]/list:mb-1.5 @max-[641px]/list:flex-col @max-[641px]/list:items-stretch">
-      <h1 className={cn(styles.heading, "wrap-anywhere")}>{gt`Approvals`}</h1>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <h1 className={cn(styles.heading, "min-w-0 wrap-anywhere")}>{gt`Approvals`}</h1>
+        {actions}
+      </div>
       {children}
     </div>
   );
@@ -114,22 +150,21 @@ function OutcomeTag({ outcome }: { outcome: ApprovalOutcome }) {
   );
 }
 
-function Row({
-  row,
-  filter,
-  selected,
-}: {
-  row: ApprovalRow;
-  filter: ApprovalFilter | undefined;
-  selected: boolean;
-}) {
+function Row({ row, place, selected }: { row: ApprovalRow; place: Place; selected: boolean }) {
   const gt = useGT();
   const time = useApprovalTime();
   const { item, kind, outcome } = row;
+  const there = { filter: place.search.filter, item: row.key };
   return (
     <Link
       to="/approvals"
-      search={{ filter, item: row.key }}
+      search={there}
+      onClick={(event: MouseEvent) => {
+        // With a key held, the browser opens the page's own address, also from the panel.
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        place.go(there);
+      }}
       aria-current={selected ? "true" : undefined}
       data-approval-row={row.key}
       className={cn(
@@ -212,18 +247,18 @@ function ApprovalList({
   data,
   upToDate,
   rows,
-  filter,
+  place,
   selectedKey,
 }: {
   data: ApprovalsResult;
   /** False when the last read failed, so an empty list does not prove that nothing waits. */
   upToDate: boolean;
   rows: ReadonlyArray<ApprovalRow>;
-  filter: ApprovalFilter | undefined;
+  place: Place;
   selectedKey: string | undefined;
 }) {
   const gt = useGT();
-  const navigate = useNavigate();
+  const { filter } = place.search;
   const [query, setQuery] = useState("");
   const area = useRef<HTMLDivElement>(null);
   const filtered = rows.filter(({ kind }) => inFilter(kind, filter));
@@ -237,7 +272,7 @@ function ApprovalList({
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const from = event.target;
-    if (!(from instanceof HTMLElement)) return;
+    if (!isHTMLElementOfAnyWindow(from)) return;
     const stops = [
       ...(area.current?.querySelectorAll<HTMLElement>("[type=search], [data-approval-row]") ?? []),
     ];
@@ -249,7 +284,7 @@ function ApprovalList({
 
   return (
     <div ref={area} onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col gap-3.5">
-      <ListHeading>
+      <ListHeading actions={place.actions}>
         <label
           className={cn(
             styles.search,
@@ -279,12 +314,9 @@ function ApprovalList({
           if (next === undefined) return;
           const wanted = next === "requests" || next === "reviews" ? next : undefined;
           const open = rows.find(({ key }) => key === selectedKey);
-          void navigate({
-            to: "/approvals",
-            search: {
-              filter: wanted,
-              item: open !== undefined && inFilter(open.kind, wanted) ? open.key : undefined,
-            },
+          place.go({
+            filter: wanted,
+            item: open !== undefined && inFilter(open.kind, wanted) ? open.key : undefined,
           });
         }}
       >
@@ -314,7 +346,7 @@ function ApprovalList({
           <ul className="flex flex-col gap-2.5">
             {found.map((row) => (
               <li key={row.key}>
-                <Row row={row} filter={filter} selected={row.key === selectedKey} />
+                <Row row={row} place={place} selected={row.key === selectedKey} />
               </li>
             ))}
           </ul>
@@ -362,11 +394,21 @@ function ScrollArea({ className, children }: { className?: string; children: Rea
   );
 }
 
-function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
+/** The list and the open item, beside each other or in each other's place, by the room they have. */
+function Content({
+  environmentId,
+  query,
+  place,
+  beside = false,
+}: ReturnType<typeof useApprovals> & {
+  place: Place;
+  /** Beside a Chat, which then keeps Buddy's figure. */
+  beside?: boolean;
+}) {
   const gt = useGT();
   const failureText = useApprovalsFailureText();
-  const navigate = useNavigate();
-  const search = useSearch({ from: "/_chat/approvals" });
+  const { search } = place;
+  const ownerDocument = useOwnerWindow().document;
   const records = useApprovalRecords();
   const drafts = useApprovalDrafts();
   const [remembered, setRemembered] = useState<(ApprovalRow & { account: string }) | null>(null);
@@ -395,29 +437,29 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
   const draftKey = ownKey(accountId, selectedKey ?? "");
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- decided rows go once the person leaves the page
-  useEffect(() => leaveApprovals, []);
+  useEffect(enterApprovals, []);
 
   const shownKey = useRef(selectedKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- in a narrow view the list and the detail replace each other, and the focus goes with them
   useEffect(() => {
     const before = shownKey.current;
     shownKey.current = selectedKey;
-    const focused = document.activeElement;
+    const focused = ownerDocument.activeElement;
     if (before === selectedKey) return;
-    if (focused !== null && focused !== document.body && focused.checkVisibility()) return;
+    if (focused !== null && focused !== ownerDocument.body && focused.checkVisibility()) return;
     const target =
       selectedKey === undefined
         ? `[data-approval-row="${CSS.escape(before ?? "")}"]`
         : "[data-approval-detail]";
     panes.current?.querySelector<HTMLElement>(target)?.focus();
-  }, [selectedKey]);
+  }, [selectedKey, ownerDocument]);
 
   if (data === null || environmentId === null) {
     const signedOut = isApprovalsError(failure) && failure.reason === "signed-out";
     return (
       <ScrollArea className="@container/list">
         <ListContainer>
-          <ListHeading />
+          <ListHeading actions={place.actions} />
           {error === null ? (
             <LoadingCards caption={gt`Asking GitHub what is waiting for you`} />
           ) : (
@@ -463,7 +505,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
               data={data}
               upToDate={error === null}
               rows={rows}
-              filter={search.filter}
+              place={place}
               selectedKey={selectedKey}
             />
           </ListContainer>
@@ -472,7 +514,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
           <Separator orientation="vertical" className="@max-3xl/approvals:hidden" />
         )}
         {selected === null ? null : (
-          <ApprovalPane key={draftKey}>
+          <ApprovalPane key={draftKey} beside={beside}>
             <ScrollArea>
               <section
                 tabIndex={-1}
@@ -487,11 +529,7 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
                   draft={drafts.get(draftKey) ?? EMPTY_DRAFT}
                   onDraft={(change) => changeApprovalDraft(draftKey, change)}
                   onBack={() =>
-                    void navigate({
-                      to: "/approvals",
-                      search: { filter: search.filter, item: undefined },
-                      replace: true,
-                    })
+                    place.go({ filter: search.filter, item: undefined }, { replace: true })
                   }
                 />
               </section>
@@ -507,6 +545,8 @@ function Content({ environmentId, query }: ReturnType<typeof useApprovals>) {
 export function ApprovalsPage() {
   const gt = useGT();
   const approvals = useApprovals();
+  const navigate = useNavigate();
+  const search = useSearch({ from: "/_chat/approvals" });
   const { isPending, refresh } = approvals.query;
   return (
     <SidebarInset
@@ -515,25 +555,45 @@ export function ApprovalsPage() {
     >
       <div className="@container/approvals flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
         <PageHeader
-          actions={
-            <Button
-              size="icon-sm"
-              variant="ghost-muted"
-              aria-label={gt`Refresh approvals`}
-              onClick={refresh}
-              disabled={isPending}
-            >
-              <RefreshIcon size="md" refreshing={isPending} />
-            </Button>
-          }
+          actions={<RefreshButton {...approvals.query} />}
           options={
             <PhoneOption Icon={RefreshCwIcon} disabled={isPending} onSelect={refresh}>
               {gt`Refresh approvals`}
             </PhoneOption>
           }
         />
-        <Content {...approvals} />
+        <Content
+          {...approvals}
+          place={{
+            search,
+            go: (next, options) => void navigate({ to: "/approvals", search: next, ...options }),
+          }}
+        />
       </div>
     </SidebarInset>
+  );
+}
+
+/** The same in a thread's right panel, whose tab keeps the place. */
+export function ApprovalsTab({
+  at,
+  onNavigate,
+}: {
+  readonly at: string | undefined;
+  readonly onNavigate: (at: string) => void;
+}) {
+  const approvals = useApprovals();
+  return (
+    <div className="@container/approvals flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden">
+      <Content
+        {...approvals}
+        beside
+        place={{
+          search: approvalsAt(at),
+          go: (next) => onNavigate(approvalsPlace(next)),
+          actions: <RefreshButton {...approvals.query} />,
+        }}
+      />
+    </div>
   );
 }

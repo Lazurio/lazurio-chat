@@ -1,4 +1,5 @@
 // oxlint-disable t3code/no-mock-soup-in-tests -- The whole app runs here; only its connection, sign-in and the Platform script are fake, as in the other tests of the whole app.
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ApprovalsError } from "@t3tools/contracts/lazurioApprovals";
 import { sentBody } from "@t3tools/shared/lazurioApprovals";
 import type * as Context from "effect/Context";
@@ -9,11 +10,13 @@ import "~/index.css";
 
 import * as primaryAuth from "~/environments/primary/auth";
 import { startWorkspaceFocus } from "~/lib/workspaceFocus";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { EVA, fakeApprovals, JAN, PETRA } from "../../test/fakeApprovals";
-import type { FakeDriver } from "../../test/fakeEnvironment";
+import { ENVIRONMENT_ID, type FakeDriver, threadWithHistory } from "../../test/fakeEnvironment";
 import * as fakeShell from "../../test/fakeShell";
 import { openApp } from "../../test/openApp";
+import { act } from "../../test/render";
 
 vi.mock("~/environments/primary/auth", { spy: true });
 vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
@@ -32,7 +35,7 @@ const withoutShell = shell.load;
 vi.mock("./shellScript", () => ({ loadShell: () => shell.load() }));
 
 let github: ReturnType<typeof fakeApprovals>;
-const start = async () => {
+const start = async (...threads: NonNullable<Parameters<typeof fakeApprovals>[0]>) => {
   await using stack = new AsyncDisposableStack();
   // What one test read and decided is not there for the next.
   stack.defer(() => appAtomRegistry.reset());
@@ -43,7 +46,7 @@ const start = async () => {
   vi.spyOn(primaryAuth, "resolveInitialServerAuthGateState").mockResolvedValue({
     status: "authenticated",
   });
-  github = stack.use(fakeApprovals());
+  github = stack.use(fakeApprovals(threads));
   return stack.move();
 };
 
@@ -451,6 +454,79 @@ describe("the open item beside the list", () => {
     await page.viewport(390, 844);
     await expect.element(edge()).not.toBeInTheDocument();
     await vi.waitFor(() => expect(pane().offsetWidth).toBe(window.innerWidth));
+  });
+});
+
+describe("beside a Chat", () => {
+  const chat = threadWithHistory("beside", 1);
+  const ref = scopeThreadRef(ENVIRONMENT_ID, chat.id);
+  const openBeside = async (at?: string) => {
+    const screen = await openApp(`/${ref.environmentId}/${ref.threadId}`);
+    await act(() => useRightPanelStore.getState().openScreen(ref, "approvals", at));
+    return screen;
+  };
+  const startBeside = async () => {
+    await using stack = new AsyncDisposableStack();
+    stack.use(await start(chat));
+    stack.defer(() => void useRightPanelStore.setState(useRightPanelStore.getInitialState()));
+    return stack.move();
+  };
+
+  it.each([
+    ["the page", 1280, "beside"],
+    ["the page", 390, "instead"],
+    ["the panel", 1280, "instead"],
+    ["the panel", 390, "instead"],
+  ])("keeps the place in the list of %s, %i px", async (where, width, opens) => {
+    await using _github = await startBeside();
+    await page.viewport(width, 844);
+    const [first] = github.list.issues.items;
+    github.list = {
+      ...github.list,
+      issues: {
+        ...github.list.issues,
+        items: Array.from({ length: 30 }, (_, index) => ({
+          ...first!,
+          number: 100 + index,
+          title: `Otázka ${index}`,
+        })),
+      },
+    };
+    await using screen = await (where === "the page" ? openApp("/approvals") : openBeside());
+    const before = screen.router.state.location.pathname;
+    const item = row(/Otázka 20/);
+    await expect.element(item).toBeInTheDocument();
+    item.element().scrollIntoView({ block: "center" });
+    const top = () => Math.round(item.element().getBoundingClientRect().top);
+    const place = top();
+    await userEvent.click(item);
+    await expect.element(page.getByRole("region", { name: "Otázka 20" })).toBeVisible();
+    expect(screen.router.state.location.pathname).toBe(before);
+    // The item takes the place of the list only where there is no room for both.
+    expect(item.query()?.checkVisibility() ?? false).toBe(opens === "beside");
+    if (opens === "instead") await click("Back to the list");
+    await expect.element(item).toBeVisible();
+    await expect.element(item).toHaveFocus();
+    // Beside the item the list is narrower, so its rows move a little.
+    expect(Math.abs(top() - place)).toBeLessThanOrEqual(opens === "beside" ? 40 : 0);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  });
+
+  it("decides there too, in a tab that keeps its place, and everything else follows", async () => {
+    await using _github = await startBeside();
+    await page.viewport(1440, 900);
+    await using _screen = await openBeside("filter=reviews");
+    await vi.waitFor(() => expect(rows()).toEqual(["review/acme/web/42", "review/acme/web/40"]));
+    await entry("Approvals, 4 waiting");
+    await userEvent.click(row(/Počítat pouze/));
+    await expect.element(detail()).toBeVisible();
+    const tab = () =>
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, ref).surfaces[0];
+    expect(tab()).toMatchObject({ at: "filter=reviews&item=review%2Facme%2Fweb%2F42" });
+    await click("Approve");
+    await see("Approve this version?");
+    await click("Approve");
+    await entry("Approvals, 3 waiting");
   });
 });
 
