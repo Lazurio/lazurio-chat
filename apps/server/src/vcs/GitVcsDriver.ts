@@ -682,8 +682,8 @@ export const LargeCaptureFileSystems = Context.Reference<ReadonlySet<number>>(
 );
 /** Compressing a bigger object again for a pack takes longer than the flush it saves. */
 const PACKED_OBJECT_MAX_BYTES = 64 * 1024;
-/** Tells a checkpoint's .keep files from those other Git users wrote. */
-const CHECKPOINT_KEEP_CONTENTS = "t3 checkpoint\n";
+/** A checkpoint's .keep file names the private folder of its capture, which a running one still has. */
+const CHECKPOINT_KEEP_CONTENTS = /^t3 checkpoint (tmp_objdir-t3-checkpoint-\w+)\n$/;
 const LOOSE_FANOUT = /^[0-9a-f]{2}$/;
 const LOOSE_OBJECT = /^(?:[0-9a-f]{38}|[0-9a-f]{62})$/;
 /** Packing a large capture failed; capture again with a flush per object. */
@@ -1751,7 +1751,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
         yield* fileSystem.remove(target, { recursive, force: true }).pipe(Effect.ignore);
       }
     }
-    // A server killed while it published a large capture leaves the pack's .keep file behind.
+    // A large capture that did not get to its ref leaves the pack's .keep file behind.
     const packs = path.join(sharedObjects, "pack");
     for (const name of yield* fileSystem
       .readDirectory(packs)
@@ -1759,8 +1759,12 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       const keep = path.join(packs, name);
       if (!name.endsWith(".keep") || !(yield* isOld(keep, true))) continue;
       const contents = yield* fileSystem.readFileString(keep).pipe(Effect.orElseSucceed(() => ""));
-      if (contents === CHECKPOINT_KEEP_CONTENTS)
-        yield* fileSystem.remove(keep, { force: true }).pipe(Effect.ignore);
+      const owner = CHECKPOINT_KEEP_CONTENTS.exec(contents)?.[1];
+      if (owner === undefined) continue;
+      const running = yield* fileSystem
+        .exists(path.join(sharedObjects, owner))
+        .pipe(Effect.orElseSucceed(() => true));
+      if (!running) yield* fileSystem.remove(keep, { force: true }).pipe(Effect.ignore);
     }
   });
 
@@ -2424,6 +2428,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
 
         // `git repack -a -d` drops unreachable packed objects at once, unlike loose ones. As Git's own
         // fetch does, a .keep file, linked before its pack, protects the pack until the ref exists.
+        // The names are this capture's own, so neither file is ever shared with an identical pack.
+        // Without a ref the .keep stays for the hourly cleanup: a capture may rely on the objects.
+        const ownPackName = (name: string) => name.replace(/^pack-/, `pack-${indexId}-`);
         const keeps: Array<string> = [];
         const releaseKeeps = Effect.suspend(() =>
           Effect.forEach(
@@ -2480,13 +2487,16 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
             env: commitEnv,
             ...(preparing ? { timeoutMs: CHECKPOINT_PREPARATION_TIMEOUT_MS } : {}),
           });
-          if (!preparing) {
-            for (const name of yield* fileSystem.readDirectory(packs)) {
-              if (!name.endsWith(".pack")) continue;
-              const keep = `${name.slice(0, -5)}.keep`;
-              yield* fileSystem.writeFileString(path.join(packs, keep), CHECKPOINT_KEEP_CONTENTS);
-              keeps.push(path.join(sharedObjects, "pack", keep));
-            }
+          for (const name of yield* fileSystem.readDirectory(packs)) {
+            if (!name.endsWith(".pack")) continue;
+            const keep = `${name.slice(0, -5)}.keep`;
+            yield* fileSystem.writeFileString(
+              path.join(packs, keep),
+              `t3 checkpoint ${path.basename(privateObjects)}\n`,
+            );
+            // Without its text after a power cut, nobody could tell whose it is.
+            yield* flushPath(path.join(packs, keep));
+            keeps.push(path.join(sharedObjects, "pack", ownPackName(keep)));
           }
           // What the pack holds needs no loose copy.
           yield* Effect.forEach(
@@ -2529,7 +2539,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
                   // Per-object spans would swamp the capture span for large workspaces.
                   const linkObject = Effect.fnUntraced(function* (name: string) {
                     const from = path.join(source, name);
-                    const to = path.join(destination, name);
+                    const to = path.join(destination, large ? ownPackName(name) : name);
                     yield* fileSystem.link(from, to).pipe(
                       Effect.catchIf(
                         (cause) =>
@@ -3037,7 +3047,7 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
               args: [...durableWrite, ...updateRef, input.checkpointRef, commitOid],
             }),
           ),
-          Effect.ensuring(releaseKeeps),
+          Effect.andThen(releaseKeeps),
         );
         // A skipped NUL file is in the folder but not in the tree.
         if (captureIncomplete || nulFileFolders.has(input.cwd)) {
